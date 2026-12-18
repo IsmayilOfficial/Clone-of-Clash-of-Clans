@@ -1,0 +1,6 @@
+{
+  "name": "Yungul Android Emulator - Clash of Clans",
+  "description": "Brauzerdə işləyən yüngül Android emulator və Clash of Clans kənd simulyasiyası.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

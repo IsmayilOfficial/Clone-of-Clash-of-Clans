@@ -1,0 +1,470 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import {
+  BatteryCharging,
+  BatteryFull,
+  ChevronDown,
+  ChevronLeft,
+  Circle,
+  Grid3x3,
+  RotateCcw,
+  Shield,
+  Square,
+  Sun,
+  Volume2,
+  VolumeX,
+  Wifi,
+  X,
+} from 'lucide-react';
+import type { AndroidScreen } from '../../game/types';
+import { formatNumber } from '../../game/config';
+
+const WALLPAPER_URL = '/src/assets/images/android_wallpaper_1797633740216.jpg';
+const APP_ICON_URL = '/src/assets/images/clash_app_icon_1797633741836.jpg';
+
+const AZ_WEEKDAYS = ['Bazar', 'Bazar ertəsi', 'Çərşənbə axşamı', 'Çərşənbə', 'Cümə axşamı', 'Cümə', 'Şənbə'];
+const AZ_MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr'];
+
+interface AndroidShellProps {
+  screen: AndroidScreen;
+  onScreenChange: (screen: AndroidScreen) => void;
+  gameRunning: boolean;
+  onLaunchGame: () => void;
+  onCloseGame: () => void;
+  onBackPress: () => void;
+  muted: boolean;
+  onToggleMute: () => void;
+  brightness: number;
+  onBrightnessChange: (value: number) => void;
+  showGrid: boolean;
+  onToggleGrid: () => void;
+  batteryPct: number;
+  lastSavedAt: number;
+  onResetSave: () => void;
+  snapshot: {
+    thLevel: number;
+    gold: number;
+    elixir: number;
+    trophies: number;
+    armyReady: number;
+    pendingLoot: number;
+  };
+  children: ReactNode;
+}
+
+export function AndroidShell({
+  screen,
+  onScreenChange,
+  gameRunning,
+  onLaunchGame,
+  onCloseGame,
+  onBackPress,
+  muted,
+  onToggleMute,
+  brightness,
+  onBrightnessChange,
+  showGrid,
+  onToggleGrid,
+  batteryPct,
+  lastSavedAt,
+  onResetSave,
+  snapshot,
+  children,
+}: AndroidShellProps) {
+  const [now, setNow] = useState(() => new Date());
+  const [shadeOpen, setShadeOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [wallpaperFailed, setWallpaperFailed] = useState(false);
+  const [iconFailed, setIconFailed] = useState(false);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const dateLabel = `${AZ_WEEKDAYS[now.getDay()]}, ${now.getDate()} ${AZ_MONTHS[now.getMonth()]}`;
+
+  const savedDate = new Date(lastSavedAt);
+  const savedLabel = `${String(savedDate.getHours()).padStart(2, '0')}:${String(savedDate.getMinutes()).padStart(2, '0')}`;
+
+  const handleBack = () => {
+    if (shadeOpen) {
+      setShadeOpen(false);
+      setConfirmReset(false);
+      return;
+    }
+    if (screen === 'recents') {
+      onScreenChange(gameRunning ? 'game' : 'home');
+      return;
+    }
+    if (screen === 'game') {
+      onBackPress();
+    }
+  };
+
+  return (
+    <div
+      className="relative flex flex-col h-screen w-screen overflow-hidden bg-neutral-950 text-white"
+      style={{ filter: `brightness(${brightness})` }}
+    >
+      {/* Slim Android Status Bar */}
+      <header className="relative z-50 flex items-center justify-between h-8 px-4 bg-neutral-950/90 border-b border-white/10 text-xs font-medium shrink-0">
+        <div className="flex items-center gap-3 tabular-nums">
+          <span className="font-semibold text-white">{hours}:{minutes}</span>
+          <span className="hidden sm:inline text-neutral-400">{dateLabel}</span>
+          {screen === 'game' && (
+            <>
+              <span className="text-neutral-600" aria-hidden="true">·</span>
+              <span className="text-amber-300 font-medium truncate max-w-[140px]">Clash of Clans</span>
+            </>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShadeOpen((v) => !v);
+            setConfirmReset(false);
+          }}
+          className="flex items-center gap-2.5 px-2 py-1 -mr-2 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          aria-expanded={shadeOpen}
+          aria-label="Sürətli tənzimləmələri aç"
+        >
+          {muted ? (
+            <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+          ) : (
+            <Volume2 className="w-3.5 h-3.5 text-neutral-200" />
+          )}
+          <Wifi className="w-3.5 h-3.5 text-neutral-200" />
+          <span className="flex items-center gap-1 tabular-nums text-neutral-200">
+            {batteryPct >= 80 ? (
+              <BatteryCharging className="w-4 h-4 text-emerald-400" />
+            ) : (
+              <BatteryFull className="w-4 h-4 text-neutral-200" />
+            )}
+            {batteryPct}%
+          </span>
+          <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${shadeOpen ? 'rotate-180' : ''}`} />
+        </button>
+      </header>
+
+      {/* Pull-down Quick Settings Shade */}
+      {shadeOpen && (
+        <div className="fixed inset-0 z-40" onClick={() => { setShadeOpen(false); setConfirmReset(false); }}>
+          <div
+            className="absolute top-8 right-3 sm:right-4 w-[min(360px,calc(100vw-24px))] bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-4 shadow-2xl animate-pop-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <h2 className="font-display text-sm font-bold text-white">Sürətli Tənzimləmələr</h2>
+                <p className="text-xs text-neutral-400">Son yaddaş: {savedLabel} · Avtomatik</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setShadeOpen(false); setConfirmReset(false); }}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-300 cursor-pointer"
+                aria-label="Bağla"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 mb-4">
+              <button
+                type="button"
+                onClick={onToggleMute}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  !muted
+                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-100'
+                    : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
+                }`}
+              >
+                {muted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 shrink-0" />}
+                <span className="text-xs font-semibold whitespace-nowrap">{muted ? 'Səs bağlıdır' : 'Səs açıqdır'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleGrid}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  showGrid
+                    ? 'bg-amber-500/20 border-amber-400/40 text-amber-100'
+                    : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
+                }`}
+              >
+                <Grid3x3 className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-semibold whitespace-nowrap">{showGrid ? 'Tor görünür' : 'Tor gizlidir'}</span>
+              </button>
+            </div>
+
+            {/* Brightness Control */}
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-xs text-neutral-300 mb-1.5">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Sun className="w-3.5 h-3.5 text-amber-300" />
+                  Ekran parlaqlığı
+                </span>
+                <span className="tabular-nums text-neutral-400">{Math.round(brightness * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.5}
+                max={1}
+                step={0.05}
+                value={brightness}
+                onChange={(e) => onBrightnessChange(Number(e.target.value))}
+                className="w-full accent-amber-400 cursor-pointer"
+                aria-label="Ekran parlaqlığı"
+              />
+            </div>
+
+            {/* Reset Save */}
+            <div className="pt-3 border-t border-white/10">
+              {!confirmReset ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-rose-500/20 text-neutral-200 hover:text-rose-200 border border-white/10 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Kəndi sıfırla
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetSave();
+                      setConfirmReset(false);
+                      setShadeOpen(false);
+                    }}
+                    className="flex-1 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Bəli, sıfırla
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="flex-1 px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Ləğv et
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="relative flex-1 min-h-0 overflow-hidden">
+        {/* Android Home Launcher */}
+        {screen === 'home' && (
+          <div className="relative flex flex-col items-center justify-between h-full w-full p-6 sm:p-10 overflow-hidden">
+            {!wallpaperFailed ? (
+              <img
+                src={WALLPAPER_URL}
+                alt="Android fon şəkli"
+                referrerPolicy="no-referrer"
+                onError={() => setWallpaperFailed(true)}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-b from-slate-800 via-slate-900 to-emerald-950" />
+            )}
+            <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/55" />
+
+            {/* Top Live Clock Widget */}
+            <div className="relative z-10 flex flex-col items-center text-center mt-4 sm:mt-8">
+              <div className="font-display text-6xl sm:text-8xl font-bold tracking-tight text-white tabular-nums drop-shadow-lg">
+                {hours}:{minutes}
+              </div>
+              <div className="mt-1 text-sm sm:text-base font-medium text-white/90 drop-shadow">
+                {dateLabel}
+              </div>
+
+              {/* Quiet inline village status */}
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 rounded-2xl bg-black/35 backdrop-blur-md border border-white/15 text-xs sm:text-sm text-white/90 tabular-nums">
+                <span>Town Hall {snapshot.thLevel}</span>
+                <span className="text-white/40" aria-hidden="true">·</span>
+                <span>{formatNumber(snapshot.gold)} qızıl</span>
+                <span className="text-white/40" aria-hidden="true">·</span>
+                <span>{formatNumber(snapshot.elixir)} eliksir</span>
+                <span className="text-white/40" aria-hidden="true">·</span>
+                <span>{snapshot.armyReady} əsgər hazır</span>
+              </div>
+            </div>
+
+            {/* Center Single App Icon */}
+            <div className="relative z-10 flex flex-col items-center my-auto">
+              <button
+                type="button"
+                onClick={onLaunchGame}
+                className="group flex flex-col items-center gap-3 focus-visible:outline-amber-400 cursor-pointer"
+              >
+                <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
+                  {!iconFailed ? (
+                    <img
+                      src={APP_ICON_URL}
+                      alt="Clash of Clans"
+                      referrerPolicy="no-referrer"
+                      onError={() => setIconFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Shield className="w-12 h-12 text-amber-300" />
+                  )}
+                  {snapshot.pendingLoot > 0 && (
+                    <span className="absolute top-1.5 right-1.5 min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-neutral-950 text-[11px] font-bold flex items-center justify-center shadow">
+                      !
+                    </span>
+                  )}
+                </div>
+                <span className="font-display text-lg font-bold text-white drop-shadow">
+                  Clash of Clans
+                </span>
+              </button>
+              <p className="mt-1 text-xs sm:text-sm text-white/80 drop-shadow">
+                {snapshot.pendingLoot > 0
+                  ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
+                  : 'Oyunu açmaq üçün ikona toxun'}
+              </p>
+            </div>
+
+            {/* Quiet bottom launcher hint */}
+            <div className="relative z-10 text-xs text-white/70">
+              Yüngül Android Emulator · Yalnız Clash of Clans
+            </div>
+          </div>
+        )}
+
+        {/* Recents Multitasking Switcher */}
+        {screen === 'recents' && (
+          <div className="relative flex flex-col items-center justify-center h-full w-full p-6 overflow-hidden">
+            {!wallpaperFailed ? (
+              <img
+                src={WALLPAPER_URL}
+                alt="Android fon şəkli"
+                referrerPolicy="no-referrer"
+                className="absolute inset-0 w-full h-full object-cover scale-105 blur-md opacity-55"
+              />
+            ) : (
+              <div className="absolute inset-0 bg-neutral-900" />
+            )}
+            <div className="absolute inset-0 bg-black/55" />
+
+            <div className="relative z-10 flex flex-col items-center w-full max-w-md animate-pop-in">
+              <h2 className="font-display text-lg font-bold text-white mb-5">Son tətbiqlər</h2>
+
+              {gameRunning ? (
+                <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                    <div className="flex items-center gap-2.5">
+                      <img
+                        src={APP_ICON_URL}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="w-6 h-6 rounded-md object-cover"
+                      />
+                      <span className="text-sm font-semibold text-white">Clash of Clans</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onCloseGame}
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Bağla
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={onLaunchGame}
+                    className="w-full text-left p-5 bg-gradient-to-br from-emerald-900/90 via-emerald-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                  >
+                    <div className="text-xs text-emerald-300 font-medium mb-1">Davam etmək üçün toxun</div>
+                    <div className="font-display text-xl font-bold text-white mb-4">
+                      Town Hall — Səviyyə {snapshot.thLevel}
+                    </div>
+                    <div className="grid grid-cols-3 gap-3 text-xs tabular-nums">
+                      <div>
+                        <div className="text-neutral-400">Qızıl</div>
+                        <div className="font-bold text-amber-300 text-sm">{formatNumber(snapshot.gold)}</div>
+                      </div>
+                      <div>
+                        <div className="text-neutral-400">Eliksir</div>
+                        <div className="font-bold text-fuchsia-300 text-sm">{formatNumber(snapshot.elixir)}</div>
+                      </div>
+                      <div>
+                        <div className="text-neutral-400">Kubok</div>
+                        <div className="font-bold text-sky-300 text-sm">{snapshot.trophies}</div>
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              ) : (
+                <div className="w-full rounded-2xl bg-neutral-900/80 border border-white/10 p-8 text-center">
+                  <p className="text-sm text-neutral-300 mb-4">Açıq tətbiq yoxdur.</p>
+                  <button
+                    type="button"
+                    onClick={onLaunchGame}
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-bold transition-colors cursor-pointer"
+                  >
+                    Clash of Clans aç
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Active Game Screen (kept mounted when running for instant resume) */}
+        <div className={`h-full w-full ${screen === 'game' ? 'block' : 'hidden'}`}>
+          {children}
+        </div>
+      </main>
+
+      {/* Slim Android Navigation Bar */}
+      <nav
+        className="relative z-50 flex items-center justify-around h-10 bg-neutral-950/95 border-t border-white/10 shrink-0"
+        aria-label="Android naviqasiya paneli"
+      >
+        <button
+          type="button"
+          onClick={handleBack}
+          className="flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white cursor-pointer"
+          aria-label="Geri"
+        >
+          <ChevronLeft className="w-5 h-5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShadeOpen(false);
+            onScreenChange('home');
+          }}
+          className="flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white cursor-pointer"
+          aria-label="Ana ekran"
+        >
+          <Circle className="w-4 h-4 fill-current" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setShadeOpen(false);
+            onScreenChange(screen === 'recents' ? (gameRunning ? 'game' : 'home') : 'recents');
+          }}
+          className="flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white cursor-pointer"
+          aria-label="Son tətbiqlər"
+        >
+          <Square className="w-3.5 h-3.5" />
+        </button>
+      </nav>
+    </div>
+  );
+}

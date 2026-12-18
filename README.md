@@ -1,11 +1,47 @@
-<div align="center">
+# 🎮 Yüngül Android Emulator - Clash of Clans
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Yüngül, onlayn işləyən Android emulator simulyasiyası. İçində təkcə **Clash of Clans** var — başqa heç bir tətbiq yoxdur.
 
-  <h1>Built with AI Studio</h2>
+> ⚠️ Qeyd: Bu, Supercell-in əsl Clash of Clans oyunu deyil. Bu, brauzerdə işləyən yüngül demo / fan-made simulyasiyadır. Əsl oyun üçün Google Play-dən yükləyin.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## ✨ Nə iş görür?
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+- 📱 **Android telefon interfeysi** — Status bar, Ana ekran, Geri / Home düymələri
+- 🛡️ **Təkcə 1 tətbiq** — Clash of Clans ikonu
+- 🏰 **Kənd simulyasiyası** — Town Hall, evlər, Qızıl Mədəni, Eliksir Anbarı
+- 💰 **Resurs sistemi** — Qızıl, Eliksir, Daş (hərəkət etdikcə dəyişir)
+- ⚔️ **Hücum Et** — Hücum edib qızıl qazan
+- 🏗️ **Bina Tik** — Kəndə yeni bina əlavə et
+- 🪖 **Əsgər Yarat** — Barbar, Oxçu, Nəhəng seç
 
-</div>
+## 📸 Screenshots
+
+### Ana Ekran - Təkcə Clash of Clans
+[Ana Ekran](screenshots/01-home.jpg)
+
+### Kənd - Town Hall
+[Kənd](screenshots/02-village.jpg)
+
+## 🚀 Necə işlətmək olar?
+
+1. Bu repodan `index.html` faylını endir
+2. Brauzerdə aç — vəssalam, quraşdırma lazım deyil
+3. Və ya GitHub Pages-i yandır:
+   `Settings > Pages > Branch: main > / (root)` → link hazırdır
+
+### Online demo
+`https://ismayilofficial.github.io/FM/`
+
+## 🛠️ Texnologiya
+
+- Tək fayl — `index.html` (HTML + CSS + JS)
+- Heç bir ağır kitabxana, server, quraşdırma lazım deyil
+- Mobil və desktop-da işləyir
+
+## 👤 Müəllif
+
+**IsmayilOfficial** — https://github.com/IsmayilOfficial
+
+## 📄 Lisenziya
+
+Fan-made demo — təhsil məqsədlidir.
