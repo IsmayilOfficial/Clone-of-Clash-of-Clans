@@ -1,9 +1,21 @@
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private musicEnabled = false;
+  private musicTimer: number | null = null;
+  private musicStep = 0;
 
   setMuted(muted: boolean) {
     this.muted = muted;
+  }
+
+  setMusicEnabled(enabled: boolean) {
+    this.musicEnabled = enabled;
+    if (enabled) {
+      this.startMusicLoop();
+    } else {
+      this.stopMusicLoop();
+    }
   }
 
   isMuted(): boolean {
@@ -11,10 +23,10 @@ class SoundEngine {
   }
 
   private ensureContext(): AudioContext | null {
-    if (this.muted) return null;
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
@@ -22,6 +34,63 @@ class SoundEngine {
       this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private startMusicLoop() {
+    if (this.musicTimer !== null || typeof window === 'undefined') return;
+    // Gentle medieval D-Dorian harp arpeggio notes (Hz)
+    const melody = [
+      293.66, 349.23, 440.0, 523.25,
+      440.0, 392.0, 349.23, 329.63,
+      293.66, 440.0, 587.33, 523.25,
+      440.0, 349.23, 329.63, 293.66,
+    ];
+    const bass = [146.83, 146.83, 130.81, 110.0];
+
+    this.musicTimer = window.setInterval(() => {
+      if (!this.musicEnabled || this.muted) return;
+      const ctx = this.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+
+      const now = ctx.currentTime;
+      const note = melody[this.musicStep % melody.length];
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note, now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.018, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.7);
+
+      if (this.musicStep % 4 === 0) {
+        const bNote = bass[Math.floor(this.musicStep / 4) % bass.length];
+        const bOsc = ctx.createOscillator();
+        const bGain = ctx.createGain();
+        bOsc.type = 'sine';
+        bOsc.frequency.setValueAtTime(bNote, now);
+        bGain.gain.setValueAtTime(0.0001, now);
+        bGain.gain.linearRampToValueAtTime(0.022, now + 0.08);
+        bGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.5);
+        bOsc.connect(bGain);
+        bGain.connect(ctx.destination);
+        bOsc.start(now);
+        bOsc.stop(now + 1.6);
+      }
+
+      this.musicStep += 1;
+    }, 520);
+  }
+
+  private stopMusicLoop() {
+    if (this.musicTimer !== null) {
+      window.clearInterval(this.musicTimer);
+      this.musicTimer = null;
+    }
   }
 
   private tone(
@@ -32,6 +101,7 @@ class SoundEngine {
     gainPeak = 0.08,
     delay = 0
   ) {
+    if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime + delay;
@@ -52,6 +122,7 @@ class SoundEngine {
   }
 
   private noise(duration: number, filterFreq: number, gainPeak = 0.07, delay = 0) {
+    if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime + delay;
@@ -99,6 +170,11 @@ class SoundEngine {
     this.tone(620, 920, 0.16, 'sine', 0.055, 0.06);
   }
 
+  playGem() {
+    this.tone(1046, 1568, 0.14, 'sine', 0.085);
+    this.tone(1318, 2093, 0.22, 'triangle', 0.07, 0.06);
+  }
+
   playBuild() {
     this.tone(150, 72, 0.12, 'square', 0.055);
     this.noise(0.09, 900, 0.05, 0.01);
@@ -134,9 +210,44 @@ class SoundEngine {
     this.noise(0.18, 420, 0.065);
   }
 
+  playMortar() {
+    this.tone(110, 36, 0.32, 'sine', 0.11);
+    this.noise(0.28, 260, 0.085);
+  }
+
+  playFireball() {
+    this.noise(0.14, 1200, 0.045);
+    this.tone(420, 180, 0.14, 'sawtooth', 0.035);
+  }
+
+  playSpellHeal() {
+    this.tone(523, 784, 0.28, 'sine', 0.07);
+    this.tone(659, 1046, 0.32, 'triangle', 0.055, 0.08);
+  }
+
+  playSpellRage() {
+    this.tone(190, 420, 0.34, 'sawtooth', 0.055);
+    this.tone(285, 620, 0.34, 'triangle', 0.05, 0.05);
+  }
+
+  playLightning() {
+    this.noise(0.32, 3200, 0.11);
+    this.tone(180, 42, 0.35, 'sawtooth', 0.08, 0.04);
+  }
+
+  playKingAbility() {
+    this.tone(160, 320, 0.22, 'sawtooth', 0.085);
+    this.tone(320, 640, 0.35, 'triangle', 0.08, 0.12);
+  }
+
   playExplosion() {
     this.noise(0.28, 300, 0.1);
     this.tone(110, 38, 0.3, 'sawtooth', 0.06);
+  }
+
+  playNotification() {
+    this.tone(659, 880, 0.12, 'sine', 0.05);
+    this.tone(880, 1175, 0.16, 'sine', 0.04, 0.08);
   }
 
   playVictory() {

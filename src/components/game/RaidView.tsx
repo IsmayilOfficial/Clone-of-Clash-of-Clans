@@ -2,12 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Coins,
+  Crown,
   Droplet,
+  FastForward,
   Flag,
+  FlaskConical,
   RefreshCw,
+  Shield,
+  Sparkles,
   Star,
   Timer,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import {
   BUILDING_DEFS,
@@ -15,14 +21,20 @@ import {
   formatNumber,
   getBuildingMaxHp,
   getDefenseDamage,
+  getKingStats,
+  getTroopScaledStats,
   GRID_COLS,
   GRID_ROWS,
+  SPELL_DEFS,
+  SPELL_ORDER,
   TROOP_DEFS,
   TROOP_ORDER,
 } from '../../game/config';
 import { sound } from '../../game/sound';
 import type {
+  ActiveSpellState,
   ArmyCounts,
+  BuildingInstance,
   EnemyBaseTemplate,
   ExplosionState,
   FloatingText,
@@ -30,28 +42,49 @@ import type {
   RaidBuildingState,
   RaidSummary,
   RaidUnitState,
+  SpellCounts,
+  SpellType,
+  TroopLevels,
   TroopType,
 } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { TroopSprite } from '../sprites/TroopSprite';
 
 const RAID_BACKDROP_URL = '/src/assets/images/raid_meadow_backdrop_1797633741041.jpg';
-const BATTLE_DURATION_SEC = 90;
+const VILLAGE_BACKDROP_URL = '/src/assets/images/village_grass_backdrop_1797633740763.jpg';
+const BATTLE_DURATION_SEC = 100;
 
 interface RaidViewProps {
   availableArmy: ArmyCounts;
-  onCompleteRaid: (summary: RaidSummary, remainingArmy: ArmyCounts) => void;
+  troopLevels: TroopLevels;
+  kingLevel: number;
+  availableSpells: SpellCounts;
+  playerBuildings?: BuildingInstance[];
+  isDefenseMode?: boolean;
+  warTarget?: { slotId: string; base: EnemyBaseTemplate } | null;
+  isNight: boolean;
+  onCompleteRaid: (
+    summary: RaidSummary,
+    remainingArmy: ArmyCounts,
+    remainingSpells: SpellCounts
+  ) => void;
   onExitWithoutAttack: () => void;
 }
 
-function buildEnemyBuildings(template: EnemyBaseTemplate): RaidBuildingState[] {
-  const totalCount = template.buildings.length;
-  const goldPer = Math.round(template.rewardGold / Math.max(1, totalCount));
-  const elixirPer = Math.round(template.rewardElixir / Math.max(1, totalCount));
+type DeploySelection =
+  | { kind: 'troop'; type: TroopType }
+  | { kind: 'king' }
+  | { kind: 'spell'; type: SpellType };
+
+function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingState[] {
+  const nonWall = template.buildings.filter((b) => b.type !== 'wall').length;
+  const goldPer = Math.round(template.rewardGold / Math.max(1, nonWall));
+  const elixirPer = Math.round(template.rewardElixir / Math.max(1, nonWall));
 
   return template.buildings.map((b, idx) => {
     const def = BUILDING_DEFS[b.type];
     const maxHp = getBuildingMaxHp(b.type, b.level);
+    const isWall = b.type === 'wall';
     return {
       id: `eb-${idx}-${b.type}`,
       type: b.type,
@@ -65,8 +98,32 @@ function buildEnemyBuildings(template: EnemyBaseTemplate): RaidBuildingState[] {
       destroyed: false,
       lastFireAt: 0,
       lastHitAt: 0,
-      goldShare: idx === 0 ? Math.round(goldPer * 1.6) : goldPer,
-      elixirShare: idx === 0 ? Math.round(elixirPer * 1.6) : elixirPer,
+      goldShare: isWall ? 0 : b.type === 'town_hall' ? Math.round(goldPer * 1.7) : goldPer,
+      elixirShare: isWall ? 0 : b.type === 'town_hall' ? Math.round(elixirPer * 1.7) : elixirPer,
+      aimAngle: 0,
+    };
+  });
+}
+
+function buildBuildingsFromPlayer(list: BuildingInstance[]): RaidBuildingState[] {
+  return list.map((b) => {
+    const def = BUILDING_DEFS[b.type];
+    const maxHp = getBuildingMaxHp(b.type, b.level);
+    return {
+      id: b.id,
+      type: b.type,
+      level: b.level,
+      x: b.x,
+      y: b.y,
+      width: def.width,
+      height: def.height,
+      hp: maxHp,
+      maxHp,
+      destroyed: false,
+      lastFireAt: 0,
+      lastHitAt: 0,
+      goldShare: 0,
+      elixirShare: 0,
       aimAngle: 0,
     };
   });
@@ -81,10 +138,11 @@ function isPerimeterCell(x: number, y: number): boolean {
 }
 
 function calculateStars(buildings: RaidBuildingState[]): { stars: number; destructionPct: number } {
-  const total = buildings.length;
-  const destroyed = buildings.filter((b) => b.destroyed).length;
+  const countable = buildings.filter((b) => b.type !== 'wall');
+  const total = countable.length;
+  const destroyed = countable.filter((b) => b.destroyed).length;
   const destructionPct = total > 0 ? Math.round((destroyed / total) * 100) : 0;
-  const thDestroyed = buildings.some((b) => b.type === 'town_hall' && b.destroyed);
+  const thDestroyed = countable.some((b) => b.type === 'town_hall' && b.destroyed);
 
   if (destructionPct >= 100) return { stars: 3, destructionPct };
   if (thDestroyed && destructionPct >= 50) return { stars: 2, destructionPct };
@@ -92,44 +150,168 @@ function calculateStars(buildings: RaidBuildingState[]): { stars: number; destru
   return { stars: 0, destructionPct };
 }
 
-export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }: RaidViewProps) {
-  const [baseIndex, setBaseIndex] = useState(() => Math.floor(Math.random() * ENEMY_BASE_TEMPLATES.length));
-  const [phase, setPhase] = useState<'scout' | 'battle' | 'result'>('scout');
+function makeUnit(
+  type: TroopType | 'king',
+  gx: number,
+  gy: number,
+  level: number,
+  isEnemy = false
+): RaidUnitState {
+  if (type === 'king') {
+    const k = getKingStats(level);
+    return {
+      id: `king-${Date.now()}`,
+      type: 'king',
+      isEnemy,
+      x: gx,
+      y: gy,
+      hp: k.hp,
+      maxHp: k.hp,
+      damage: k.damage,
+      speed: k.speed,
+      range: k.range,
+      attackInterval: k.attackInterval,
+      facing: gx < GRID_COLS / 2 ? 1 : -1,
+      targetId: null,
+      lastAttackAt: 0,
+      lastHitAt: 0,
+      alive: true,
+      isAttacking: false,
+    };
+  }
+  const def = TROOP_DEFS[type];
+  const scaled = getTroopScaledStats(type, level);
+  return {
+    id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    type,
+    isEnemy,
+    x: gx,
+    y: gy,
+    hp: scaled.hp,
+    maxHp: scaled.hp,
+    damage: scaled.damage,
+    speed: def.speed,
+    range: def.range,
+    attackInterval: def.attackInterval,
+    splashRadius: def.splashRadius,
+    wallDamageMultiplier: def.wallDamageMultiplier,
+    prefersDefense: def.prefersDefense,
+    prefersWalls: def.prefersWalls,
+    isFlying: def.isFlying,
+    facing: gx < GRID_COLS / 2 ? 1 : -1,
+    targetId: null,
+    lastAttackAt: 0,
+    lastHitAt: 0,
+    alive: true,
+    isAttacking: false,
+  };
+}
+
+export function RaidView({
+  availableArmy,
+  troopLevels,
+  kingLevel,
+  availableSpells,
+  playerBuildings,
+  isDefenseMode = false,
+  warTarget = null,
+  isNight,
+  onCompleteRaid,
+  onExitWithoutAttack,
+}: RaidViewProps) {
+  const [baseIndex, setBaseIndex] = useState(() =>
+    Math.floor(Math.random() * ENEMY_BASE_TEMPLATES.length)
+  );
+  const [phase, setPhase] = useState<'scout' | 'battle' | 'result'>(
+    isDefenseMode ? 'battle' : 'scout'
+  );
+  const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [remainingArmy, setRemainingArmy] = useState<ArmyCounts>({ ...availableArmy });
-  const [selectedTroop, setSelectedTroop] = useState<TroopType>(() => {
-    if (availableArmy.giant > 0) return 'giant';
-    if (availableArmy.barbarian > 0) return 'barbarian';
-    return 'archer';
+  const [remainingSpells, setRemainingSpells] = useState<SpellCounts>({ ...availableSpells });
+  const [kingReady, setKingReady] = useState(!isDefenseMode);
+  const [kingDeployed, setKingDeployed] = useState(false);
+  const [kingAbilityUsed, setKingAbilityUsed] = useState(false);
+  const [selection, setSelection] = useState<DeploySelection>(() => {
+    if (availableArmy.giant > 0) return { kind: 'troop', type: 'giant' };
+    const first = TROOP_ORDER.find((t) => availableArmy[t] > 0);
+    return first ? { kind: 'troop', type: first } : { kind: 'king' };
   });
+
   const [timeLeft, setTimeLeft] = useState(BATTLE_DURATION_SEC);
   const [summary, setSummary] = useState<RaidSummary | null>(null);
   const [shake, setShake] = useState(false);
+  const [lightningBolts, setLightningBolts] = useState<Array<{ id: string; x: number; y: number }>>([]);
   const [backdropFailed, setBackdropFailed] = useState(false);
-
-  // Render snapshot mirrored from mutable sim refs
   const [, setTick] = useState(0);
 
-  const template = ENEMY_BASE_TEMPLATES[baseIndex];
-  const buildingsRef = useRef<RaidBuildingState[]>(buildEnemyBuildings(template));
+  const template = warTarget ? warTarget.base : ENEMY_BASE_TEMPLATES[baseIndex];
+  const buildingsRef = useRef<RaidBuildingState[]>(
+    isDefenseMode && playerBuildings
+      ? buildBuildingsFromPlayer(playerBuildings)
+      : buildBuildingsFromTemplate(template)
+  );
   const unitsRef = useRef<RaidUnitState[]>([]);
+  const spellsRef = useRef<ActiveSpellState[]>([]);
   const projectilesRef = useRef<ProjectileState[]>([]);
   const explosionsRef = useRef<ExplosionState[]>([]);
   const floatsRef = useRef<FloatingText[]>([]);
   const goldEarnedRef = useRef(0);
   const elixirEarnedRef = useRef(0);
   const deployedCountRef = useRef(0);
+  const spellsUsedRef = useRef(0);
   const simTimeRef = useRef(0);
   const finishedRef = useRef(false);
   const remainingArmyRef = useRef<ArmyCounts>({ ...availableArmy });
-  const phaseRef = useRef<'scout' | 'battle' | 'result'>('scout');
+  const remainingSpellsRef = useRef<SpellCounts>({ ...availableSpells });
+  const phaseRef = useRef<'scout' | 'battle' | 'result'>(phase);
+  const speedRef = useRef<1 | 2>(1);
+  const holdTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
 
   useEffect(() => {
+    speedRef.current = speedMult;
+  }, [speedMult]);
+
+  useEffect(() => {
     remainingArmyRef.current = remainingArmy;
   }, [remainingArmy]);
+
+  useEffect(() => {
+    remainingSpellsRef.current = remainingSpells;
+  }, [remainingSpells]);
+
+  // Spawn invading wave in Defense Test mode
+  useEffect(() => {
+    if (!isDefenseMode) return;
+    const wave: Array<{ type: TroopType; x: number; y: number }> = [
+      { type: 'giant', x: 0.5, y: 3.2 },
+      { type: 'giant', x: 11.4, y: 4.5 },
+      { type: 'wall_breaker', x: 5.5, y: 7.5 },
+      { type: 'barbarian', x: 0.6, y: 2.3 },
+      { type: 'barbarian', x: 0.6, y: 4.8 },
+      { type: 'barbarian', x: 11.4, y: 2.8 },
+      { type: 'archer', x: 1.0, y: 6.5 },
+      { type: 'archer', x: 10.8, y: 6.5 },
+      { type: 'archer', x: 6.2, y: 7.5 },
+      { type: 'wizard', x: 4.5, y: 7.4 },
+    ];
+    unitsRef.current = wave.map((w) => makeUnit(w.type, w.x, w.y, 2, true));
+    deployedCountRef.current = wave.length;
+    sound.playDeploy();
+    setTick((t) => t + 1);
+  }, [isDefenseMode]);
+
+  const stopHoldDeploy = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => stopHoldDeploy, []);
 
   const pushFloat = (gx: number, gy: number, text: string, color: string) => {
     floatsRef.current.push({
@@ -140,9 +322,7 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
       color,
       createdAt: performance.now(),
     });
-    if (floatsRef.current.length > 26) {
-      floatsRef.current = floatsRef.current.slice(-26);
-    }
+    if (floatsRef.current.length > 30) floatsRef.current = floatsRef.current.slice(-30);
   };
 
   const pushExplosion = (gx: number, gy: number, size: number, color: string) => {
@@ -154,48 +334,58 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
       color,
       createdAt: performance.now(),
     });
-    if (explosionsRef.current.length > 16) {
-      explosionsRef.current = explosionsRef.current.slice(-16);
-    }
+    if (explosionsRef.current.length > 18) explosionsRef.current = explosionsRef.current.slice(-18);
   };
 
   const triggerShake = () => {
     setShake(true);
-    window.setTimeout(() => setShake(false), 220);
+    window.setTimeout(() => setShake(false), 200);
   };
 
   const finishBattle = (reasonVictoryOverride?: boolean) => {
     if (finishedRef.current) return;
+    stopHoldDeploy();
     finishedRef.current = true;
     const { stars, destructionPct } = calculateStars(buildingsRef.current);
-    const victory = reasonVictoryOverride ?? stars >= 1;
-    const survivingCount = unitsRef.current.filter((u) => u.alive).length;
-    const trophiesDelta = victory
-      ? Math.max(8, Math.round((template.rewardTrophies * (stars / 3))))
-      : -Math.max(4, Math.round(template.rewardTrophies * 0.35));
 
-    const goldEarned = Math.min(template.rewardGold, goldEarnedRef.current);
-    const elixirEarned = Math.min(template.rewardElixir, elixirEarnedRef.current);
+    let victory: boolean;
+    let goldEarned: number;
+    let elixirEarned: number;
+    let trophiesDelta: number;
 
-    if (victory) {
-      sound.playVictory();
+    if (isDefenseMode) {
+      // In defense mode, player wins if enemy got fewer than 2 stars!
+      victory = stars < 2;
+      goldEarned = victory ? 900 : 250;
+      elixirEarned = victory ? 700 : 200;
+      trophiesDelta = victory ? 16 : -6;
     } else {
-      sound.playDefeat();
+      victory = reasonVictoryOverride ?? stars >= 1;
+      goldEarned = Math.min(template.rewardGold, goldEarnedRef.current);
+      elixirEarned = Math.min(template.rewardElixir, elixirEarnedRef.current);
+      trophiesDelta = victory
+        ? Math.max(8, Math.round(template.rewardTrophies * (stars / 3)))
+        : -Math.max(4, Math.round(template.rewardTrophies * 0.35));
     }
 
-    const res: RaidSummary = {
-      stars,
+    if (victory) sound.playVictory();
+    else sound.playDefeat();
+
+    setSummary({
+      stars: isDefenseMode ? Math.max(0, 3 - stars) : stars,
       destructionPct,
       goldEarned,
       elixirEarned,
       trophiesDelta,
       victory,
-      enemyName: template.name,
+      enemyName: isDefenseMode ? 'Müdafiə Sınağı' : template.name,
       deployedCount: deployedCountRef.current,
-      survivingCount,
-    };
-
-    setSummary(res);
+      survivingCount: unitsRef.current.filter((u) => u.alive).length,
+      spellsUsed: spellsUsedRef.current,
+      isDefense: isDefenseMode,
+      isWarAttack: Boolean(warTarget),
+      warSlotId: warTarget?.slotId,
+    });
     setPhase('result');
     phaseRef.current = 'result';
   };
@@ -203,16 +393,17 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
   const switchNextTarget = () => {
     sound.playTap();
     const nextIdx = (baseIndex + 1) % ENEMY_BASE_TEMPLATES.length;
-    const nextTemplate = ENEMY_BASE_TEMPLATES[nextIdx];
     setBaseIndex(nextIdx);
-    buildingsRef.current = buildEnemyBuildings(nextTemplate);
+    buildingsRef.current = buildBuildingsFromTemplate(ENEMY_BASE_TEMPLATES[nextIdx]);
     unitsRef.current = [];
+    spellsRef.current = [];
     projectilesRef.current = [];
     explosionsRef.current = [];
     floatsRef.current = [];
     goldEarnedRef.current = 0;
     elixirEarnedRef.current = 0;
     deployedCountRef.current = 0;
+    spellsUsedRef.current = 0;
     simTimeRef.current = 0;
     finishedRef.current = false;
     setTimeLeft(BATTLE_DURATION_SEC);
@@ -220,66 +411,179 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
     setPhase('scout');
   };
 
-  const handleDeployAt = (gridX: number, gridY: number) => {
-    if (phaseRef.current === 'result') return;
-    if (!isPerimeterCell(gridX, gridY)) {
-      sound.playError();
-      pushFloat(gridX + 0.5, gridY + 0.5, 'Kənara yerləşdir!', '#fbbf24');
+  const activateKingAbility = () => {
+    const king = unitsRef.current.find((u) => u.type === 'king' && u.alive);
+    if (!king || kingAbilityUsed) return;
+    setKingAbilityUsed(true);
+    king.hp = Math.min(king.maxHp, king.hp + Math.round(king.maxHp * 0.35));
+    king.abilityUntil = simTimeRef.current + 6;
+    sound.playKingAbility();
+    triggerShake();
+    pushExplosion(king.x, king.y, 110, '#fbbf24');
+    pushFloat(king.x, king.y - 0.5, 'Dəmir Yumruq!', '#fde047');
+
+    // Summon 3 allied Barbarians around the King
+    const offsets = [
+      { dx: -0.55, dy: 0.25 },
+      { dx: 0.55, dy: 0.25 },
+      { dx: 0, dy: 0.6 },
+    ];
+    for (const off of offsets) {
+      unitsRef.current.push(
+        makeUnit(
+          'barbarian',
+          Math.max(0.35, Math.min(GRID_COLS - 0.35, king.x + off.dx)),
+          Math.max(0.35, Math.min(GRID_ROWS - 0.35, king.y + off.dy)),
+          troopLevels.barbarian || 1
+        )
+      );
+    }
+    setTick((t) => t + 1);
+  };
+
+  const handleInteractCell = (gridX: number, gridY: number) => {
+    if (isDefenseMode || phaseRef.current === 'result') return;
+
+    // Spell casting works ANYWHERE on the battlefield!
+    if (selection.kind === 'spell') {
+      const sType = selection.type;
+      const count = remainingSpellsRef.current[sType];
+      if (count <= 0) {
+        sound.playError();
+        return;
+      }
+
+      if (phaseRef.current === 'scout') {
+        setPhase('battle');
+        phaseRef.current = 'battle';
+      }
+
+      const def = SPELL_DEFS[sType];
+      const cx = gridX + 0.5;
+      const cy = gridY + 0.5;
+      spellsUsedRef.current += 1;
+
+      const updatedSpells = { ...remainingSpellsRef.current, [sType]: count - 1 };
+      remainingSpellsRef.current = updatedSpells;
+      setRemainingSpells(updatedSpells);
+
+      if (sType === 'lightning') {
+        sound.playLightning();
+        triggerShake();
+        const boltId = `bolt-${Date.now()}`;
+        setLightningBolts((prev) => [...prev, { id: boltId, x: (cx / GRID_COLS) * 100, y: (cy / GRID_ROWS) * 100 }]);
+        window.setTimeout(() => {
+          setLightningBolts((prev) => prev.filter((b) => b.id !== boltId));
+        }, 480);
+        pushExplosion(cx, cy, 120, '#38bdf8');
+        pushFloat(cx, cy - 0.4, 'İldırım!', '#7dd3fc');
+
+        for (const b of buildingsRef.current) {
+          if (b.destroyed) continue;
+          const bc = getBuildingCenter(b);
+          if (Math.hypot(bc.x - cx, bc.y - cy) <= def.radius + 0.45) {
+            const dmg = 260;
+            b.hp -= dmg;
+            b.lastHitAt = performance.now();
+            pushFloat(bc.x, bc.y - 0.2, `-${dmg}`, '#7dd3fc');
+            if (b.hp <= 0) {
+              b.hp = 0;
+              b.destroyed = true;
+              goldEarnedRef.current += b.goldShare;
+              elixirEarnedRef.current += b.elixirShare;
+              sound.playExplosion();
+              pushExplosion(bc.x, bc.y, 90, '#f97316');
+            }
+          }
+        }
+      } else {
+        if (sType === 'heal') sound.playSpellHeal();
+        else sound.playSpellRage();
+
+        spellsRef.current.push({
+          id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: sType,
+          x: cx,
+          y: cy,
+          radius: def.radius,
+          startedAt: simTimeRef.current,
+          endsAt: simTimeRef.current + def.duration,
+          lastPulseAt: -1,
+        });
+        pushFloat(cx, cy - 0.4, def.name, def.color);
+      }
+
       setTick((t) => t + 1);
       return;
     }
 
-    const available = remainingArmyRef.current[selectedTroop];
+    // Troops & King must deploy on outer perimeter
+    if (!isPerimeterCell(gridX, gridY)) {
+      sound.playError();
+      pushFloat(gridX + 0.5, gridY + 0.5, 'Sarı kənara yerləşdir!', '#fbbf24');
+      setTick((t) => t + 1);
+      return;
+    }
+
+    if (selection.kind === 'king') {
+      if (!kingReady || kingDeployed) return;
+      if (phaseRef.current === 'scout') {
+        setPhase('battle');
+        phaseRef.current = 'battle';
+      }
+      const king = makeUnit('king', gridX + 0.5, gridY + 0.5, kingLevel);
+      unitsRef.current.push(king);
+      deployedCountRef.current += 1;
+      setKingReady(false);
+      setKingDeployed(true);
+      sound.playKingAbility();
+      pushExplosion(king.x, king.y, 58, '#fbbf24');
+      pushFloat(king.x, king.y - 0.45, 'Barbar Kralı!', '#fde047');
+
+      const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
+      if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      setTick((t) => t + 1);
+      return;
+    }
+
+    const tType = selection.type;
+    const available = remainingArmyRef.current[tType];
     if (available <= 0) {
       sound.playError();
       return;
     }
-
     if (phaseRef.current === 'scout') {
       setPhase('battle');
       phaseRef.current = 'battle';
     }
 
-    const def = TROOP_DEFS[selectedTroop];
     const jitterX = (Math.random() - 0.5) * 0.35;
     const jitterY = (Math.random() - 0.5) * 0.35;
-    const unit: RaidUnitState = {
-      id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      type: selectedTroop,
-      x: Math.max(0.35, Math.min(GRID_COLS - 0.35, gridX + 0.5 + jitterX)),
-      y: Math.max(0.35, Math.min(GRID_ROWS - 0.35, gridY + 0.5 + jitterY)),
-      hp: def.hp,
-      maxHp: def.hp,
-      facing: gridX < GRID_COLS / 2 ? 1 : -1,
-      targetId: null,
-      lastAttackAt: 0,
-      lastHitAt: 0,
-      alive: true,
-      isAttacking: false,
-    };
-
+    const unit = makeUnit(
+      tType,
+      Math.max(0.35, Math.min(GRID_COLS - 0.35, gridX + 0.5 + jitterX)),
+      Math.max(0.35, Math.min(GRID_ROWS - 0.35, gridY + 0.5 + jitterY)),
+      troopLevels[tType] || 1
+    );
     unitsRef.current.push(unit);
     deployedCountRef.current += 1;
     sound.playDeploy();
-    pushExplosion(unit.x, unit.y, 38, def.color);
+    pushExplosion(unit.x, unit.y, 34, TROOP_DEFS[tType].color);
 
-    const updatedArmy = {
-      ...remainingArmyRef.current,
-      [selectedTroop]: available - 1,
-    };
+    const updatedArmy = { ...remainingArmyRef.current, [tType]: available - 1 };
     remainingArmyRef.current = updatedArmy;
     setRemainingArmy(updatedArmy);
 
-    // Auto-select next troop type if current ran out
-    if (updatedArmy[selectedTroop] === 0) {
+    if (updatedArmy[tType] === 0) {
+      stopHoldDeploy();
       const next = TROOP_ORDER.find((t) => updatedArmy[t] > 0);
-      if (next) setSelectedTroop(next);
+      if (next) setSelection({ kind: 'troop', type: next });
+      else if (kingReady) setSelection({ kind: 'king' });
     }
-
     setTick((t) => t + 1);
   };
 
-  // Real-time combat simulation loop
+  // Real-time simulation loop
   useEffect(() => {
     if (phase !== 'battle') return;
 
@@ -288,33 +592,68 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
 
     const step = (now: number) => {
       if (finishedRef.current || phaseRef.current !== 'battle') return;
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+      const rawDt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+      const dt = rawDt * speedRef.current;
       lastFrame = now;
       simTimeRef.current += dt;
 
       const t = simTimeRef.current;
       const buildings = buildingsRef.current;
       const units = unitsRef.current;
+      const activeSpells = spellsRef.current;
 
-      // Update timer
       const nextTimeLeft = Math.max(0, BATTLE_DURATION_SEC - t);
       setTimeLeft(nextTimeLeft);
 
-      // Update troops
+      // Process active spells (Heal / Rage)
+      for (const sp of activeSpells) {
+        if (sp.type === 'heal' && t - sp.lastPulseAt >= 0.5) {
+          sp.lastPulseAt = t;
+          for (const u of units) {
+            if (!u.alive || u.isEnemy) continue;
+            if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
+              const healAmt = Math.round(u.maxHp * 0.14);
+              u.hp = Math.min(u.maxHp, u.hp + healAmt);
+            }
+          }
+        }
+        if (sp.type === 'rage') {
+          for (const u of units) {
+            if (!u.alive || u.isEnemy) continue;
+            if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
+              u.ragedUntil = Math.max(u.ragedUntil ?? 0, t + 0.3);
+            }
+          }
+        }
+      }
+      spellsRef.current = activeSpells.filter((s) => s.endsAt > t);
+
+      // Update units
       for (const u of units) {
         if (!u.alive) continue;
-        const uDef = TROOP_DEFS[u.type];
+        const isRaged = (u.ragedUntil ?? 0) > t || (u.abilityUntil ?? 0) > t;
+        const spd = u.speed * (isRaged ? 1.5 : 1);
+        const dmgBase = Math.round(u.damage * (isRaged ? 1.7 : 1));
 
-        // Pick target if missing or destroyed
         let target = buildings.find((b) => b.id === u.targetId && !b.destroyed) ?? null;
         if (!target) {
           const intact = buildings.filter((b) => !b.destroyed);
           if (intact.length === 0) break;
 
-          const preferred = uDef.prefersDefense
-            ? intact.filter((b) => b.type === 'cannon' || b.type === 'archer_tower')
-            : intact;
-          const pool = preferred.length > 0 ? preferred : intact;
+          let pool = intact;
+          if (u.prefersWalls) {
+            const walls = intact.filter((b) => b.type === 'wall');
+            pool = walls.length > 0 ? walls : intact;
+          } else if (u.prefersDefense) {
+            const defs = intact.filter(
+              (b) => b.type === 'cannon' || b.type === 'archer_tower' || b.type === 'mortar'
+            );
+            pool = defs.length > 0 ? defs : intact.filter((b) => b.type !== 'wall');
+          } else {
+            const nonWalls = intact.filter((b) => b.type !== 'wall');
+            pool = nonWalls.length > 0 ? nonWalls : intact;
+          }
+          if (pool.length === 0) pool = intact;
 
           let bestDist = Infinity;
           for (const b of pool) {
@@ -329,62 +668,119 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
         }
 
         if (!target) continue;
+
+        // Ground melee units blocked by a wall will smash the wall first
+        if (!u.isFlying && u.range <= 1.2 && target.type !== 'wall') {
+          const blocker = buildings.find(
+            (b) =>
+              !b.destroyed &&
+              b.type === 'wall' &&
+              Math.hypot(b.x + 0.5 - u.x, b.y + 0.5 - u.y) < 0.95
+          );
+          if (blocker) {
+            target = blocker;
+          }
+        }
+
         const tc = getBuildingCenter(target);
         const dx = tc.x - u.x;
         const dy = tc.y - u.y;
         const dist = Math.hypot(dx, dy);
         u.facing = dx >= 0 ? 1 : -1;
 
-        const effectiveRange = uDef.range + Math.max(target.width, target.height) * 0.35;
+        const effectiveRange = u.range + Math.max(target.width, target.height) * 0.35;
         if (dist > effectiveRange) {
           u.isAttacking = false;
-          const move = Math.min(dist - effectiveRange * 0.75, uDef.speed * dt);
-          u.x += (dx / dist) * move;
-          u.y += (dy / dist) * move;
+          const move = Math.min(dist - effectiveRange * 0.72, spd * dt);
+          u.x += (dx / Math.max(0.01, dist)) * move;
+          u.y += (dy / Math.max(0.01, dist)) * move;
         } else {
           u.isAttacking = true;
-          if (t - u.lastAttackAt >= uDef.attackInterval) {
+          if (t - u.lastAttackAt >= u.attackInterval) {
             u.lastAttackAt = t;
-            target.hp -= uDef.damage;
-            target.lastHitAt = now;
+
+            const applyBuildingDmg = (b: RaidBuildingState, rawDmg: number) => {
+              const dmg =
+                b.type === 'wall' && u.wallDamageMultiplier
+                  ? rawDmg * u.wallDamageMultiplier
+                  : rawDmg;
+              b.hp -= dmg;
+              b.lastHitAt = now;
+              if (b.hp <= 0 && !b.destroyed) {
+                b.hp = 0;
+                b.destroyed = true;
+                if (!isDefenseMode) {
+                  goldEarnedRef.current += b.goldShare;
+                  elixirEarnedRef.current += b.elixirShare;
+                }
+                sound.playExplosion();
+                triggerShake();
+                pushExplosion(
+                  b.x + b.width / 2,
+                  b.y + b.height / 2,
+                  b.type === 'wall' ? 55 : b.width > 1 ? 115 : 75,
+                  '#f97316'
+                );
+                if (b.goldShare > 0 && !isDefenseMode) {
+                  pushFloat(b.x + b.width / 2, b.y + 0.2, `+${b.goldShare}`, '#fbbf24');
+                }
+              }
+            };
 
             if (u.type === 'archer') {
               sound.playArrow();
               projectilesRef.current.push({
-                id: `p-${Math.random().toString(36).slice(2, 8)}`,
+                id: `pa-${Math.random().toString(36).slice(2, 8)}`,
                 kind: 'arrow',
                 fromX: u.x,
                 fromY: u.y,
                 toX: tc.x,
                 toY: tc.y,
                 progress: 0,
-                speed: 3.4,
+                speed: 3.6,
                 color: '#f472b6',
+              });
+            } else if (u.type === 'wizard' || u.type === 'dragon') {
+              sound.playFireball();
+              projectilesRef.current.push({
+                id: `pf-${Math.random().toString(36).slice(2, 8)}`,
+                kind: u.type === 'dragon' ? 'flame' : 'fireball',
+                fromX: u.x,
+                fromY: u.y,
+                toX: tc.x,
+                toY: tc.y,
+                progress: 0,
+                speed: 3.1,
+                color: u.type === 'dragon' ? '#f97316' : '#a855f7',
               });
             } else {
               sound.playSword();
             }
 
-            pushFloat(tc.x, tc.y - 0.3, `-${uDef.damage}`, '#fef08a');
-
-            if (target.hp <= 0 && !target.destroyed) {
-              target.hp = 0;
-              target.destroyed = true;
-              goldEarnedRef.current += target.goldShare;
-              elixirEarnedRef.current += target.elixirShare;
-              sound.playExplosion();
-              triggerShake();
-              pushExplosion(tc.x, tc.y, target.width > 1 ? 115 : 75, '#f97316');
-              pushFloat(tc.x, tc.y - 0.55, `+${target.goldShare}`, '#fbbf24');
+            if (u.splashRadius) {
+              for (const b of buildings) {
+                if (b.destroyed) continue;
+                const bc = getBuildingCenter(b);
+                if (Math.hypot(bc.x - tc.x, bc.y - tc.y) <= u.splashRadius) {
+                  applyBuildingDmg(b, dmgBase);
+                }
+              }
+              if (u.type === 'wall_breaker') {
+                u.hp = 0;
+                u.alive = false;
+                pushExplosion(tc.x, tc.y, 92, '#f97316');
+              }
+            } else {
+              applyBuildingDmg(target, dmgBase);
             }
           }
         }
       }
 
-      // Update enemy defenses
+      // Defenses fire at troops
       for (const b of buildings) {
         if (b.destroyed) continue;
-        if (b.type !== 'cannon' && b.type !== 'archer_tower') continue;
+        if (b.type !== 'cannon' && b.type !== 'archer_tower' && b.type !== 'mortar') continue;
 
         const bDef = BUILDING_DEFS[b.type];
         const bc = getBuildingCenter(b);
@@ -394,25 +790,53 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
         let bestDist = Infinity;
         for (const u of units) {
           if (!u.alive) continue;
+          if (u.isFlying && !bDef.canTargetAir) continue;
           const d = Math.hypot(u.x - bc.x, u.y - bc.y);
           if (d <= range && d < bestDist) {
             bestDist = d;
             nearest = u;
           }
         }
-
         if (!nearest) continue;
         b.aimAngle = (Math.atan2(nearest.y - bc.y, nearest.x - bc.x) * 180) / Math.PI;
 
         if (t - b.lastFireAt >= (bDef.fireInterval ?? 1)) {
           b.lastFireAt = t;
           const dmg = getDefenseDamage(b.type, b.level);
-          nearest.hp -= dmg;
-          nearest.lastHitAt = now;
 
-          if (b.type === 'cannon') {
+          if (b.type === 'mortar') {
+            sound.playMortar();
+            triggerShake();
+            const splash = bDef.splashRadius ?? 1.15;
+            projectilesRef.current.push({
+              id: `pm-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'mortar',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 1.5,
+              color: '#0f172a',
+              splashRadius: splash,
+            });
+            pushExplosion(nearest.x, nearest.y, 92, '#f97316');
+            for (const u of units) {
+              if (!u.alive || u.isFlying) continue;
+              if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
+                u.hp -= dmg;
+                u.lastHitAt = now;
+                if (u.hp <= 0) {
+                  u.hp = 0;
+                  u.alive = false;
+                }
+              }
+            }
+          } else if (b.type === 'cannon') {
             sound.playCannon();
             triggerShake();
+            nearest.hp -= dmg;
+            nearest.lastHitAt = now;
             projectilesRef.current.push({
               id: `pc-${Math.random().toString(36).slice(2, 8)}`,
               kind: 'cannonball',
@@ -421,12 +845,19 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
               toX: nearest.x,
               toY: nearest.y,
               progress: 0,
-              speed: 2.9,
+              speed: 3.1,
               color: '#0f172a',
             });
             pushExplosion(nearest.x, nearest.y, 44, '#fb923c');
+            if (nearest.hp <= 0) {
+              nearest.hp = 0;
+              nearest.alive = false;
+              pushExplosion(nearest.x, nearest.y, 34, '#e2e8f0');
+            }
           } else {
             sound.playArrow();
+            nearest.hp -= dmg;
+            nearest.lastHitAt = now;
             projectilesRef.current.push({
               id: `pa-${Math.random().toString(36).slice(2, 8)}`,
               kind: 'arrow',
@@ -435,41 +866,35 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
               toX: nearest.x,
               toY: nearest.y,
               progress: 0,
-              speed: 4.2,
+              speed: 4.3,
               color: '#fde047',
             });
-          }
-
-          if (nearest.hp <= 0) {
-            nearest.hp = 0;
-            nearest.alive = false;
-            pushExplosion(nearest.x, nearest.y, 34, '#e2e8f0');
+            if (nearest.hp <= 0) {
+              nearest.hp = 0;
+              nearest.alive = false;
+            }
           }
         }
       }
 
-      // Advance projectiles
       projectilesRef.current = projectilesRef.current
         .map((p) => ({ ...p, progress: p.progress + p.speed * dt }))
         .filter((p) => p.progress < 1);
 
-      // Prune old floats & explosions
       floatsRef.current = floatsRef.current.filter((f) => now - f.createdAt < 900);
       explosionsRef.current = explosionsRef.current.filter((e) => now - e.createdAt < 460);
 
-      // Check end conditions
-      const allDestroyed = buildings.every((b) => b.destroyed);
+      const countable = buildings.filter((b) => b.type !== 'wall');
+      const allDestroyed = countable.every((b) => b.destroyed);
       const anyUnitAlive = units.some((u) => u.alive);
       const anyLeftToDeploy =
-        remainingArmyRef.current.barbarian +
-          remainingArmyRef.current.archer +
-          remainingArmyRef.current.giant >
-        0;
+        !isDefenseMode &&
+        (TROOP_ORDER.some((tr) => remainingArmyRef.current[tr] > 0) || kingReady);
 
       setTick((prev) => prev + 1);
 
       if (allDestroyed) {
-        finishBattle(true);
+        finishBattle(isDefenseMode ? false : true);
         return;
       }
       if (nextTimeLeft <= 0 || (!anyUnitAlive && !anyLeftToDeploy && deployedCountRef.current > 0)) {
@@ -482,22 +907,25 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [phase]);
+  }, [phase, isDefenseMode, kingReady]);
 
   const { stars, destructionPct } = calculateStars(buildingsRef.current);
-  const totalRemainingTroops = remainingArmy.barbarian + remainingArmy.archer + remainingArmy.giant;
+  const totalRemainingTroops = TROOP_ORDER.reduce((s, t) => s + remainingArmy[t], 0);
+  const totalRemainingAll = totalRemainingTroops + (kingReady ? 1 : 0);
+  const kingUnitAlive = unitsRef.current.find((u) => u.type === 'king' && u.alive);
   const nowPerf = performance.now();
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-stone-950 flex flex-col">
-      {/* Autumn Highlands Backdrop */}
       {!backdropFailed ? (
         <img
-          src={RAID_BACKDROP_URL}
+          src={isDefenseMode ? VILLAGE_BACKDROP_URL : RAID_BACKDROP_URL}
           alt="Döyüş meydançası"
           referrerPolicy="no-referrer"
           onError={() => setBackdropFailed(true)}
-          className="absolute inset-0 w-full h-full object-cover"
+          className={`absolute inset-0 w-full h-full object-cover ${
+            isNight ? 'brightness-70 saturate-75 hue-rotate-[10deg]' : ''
+          }`}
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-amber-950 via-stone-900 to-emerald-950" />
@@ -505,67 +933,99 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
       <div className="absolute inset-0 bg-black/20 pointer-events-none" />
 
       {/* Top Raid HUD */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2.5 bg-neutral-950/80 backdrop-blur-md border-b border-white/10">
-        <div className="flex items-center gap-3 min-w-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
-                {template.name}
-              </h2>
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2 bg-neutral-950/85 backdrop-blur-md border-b border-white/10">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            {isDefenseMode && <Shield className="w-4 h-4 text-sky-300 shrink-0" />}
+            <h2 className="font-display text-sm sm:text-base font-bold text-white truncate">
+              {isDefenseMode ? 'Müdafiə Sınağı' : template.name}
+            </h2>
+            {!isDefenseMode && (
               <span className="text-[11px] font-semibold text-amber-300 whitespace-nowrap">
-                TH {template.thLevel} · {template.difficultyLabel}
+                {warTarget ? `Klan Liqası · TH ${template.thLevel}` : `TH ${template.thLevel} · ${template.difficultyLabel}`}
               </span>
-            </div>
-            <div className="flex items-center gap-3 text-xs tabular-nums text-neutral-300">
-              <span className="flex items-center gap-1 text-amber-300 font-semibold">
-                <Coins className="w-3.5 h-3.5" />
-                {phase === 'scout' ? formatNumber(template.rewardGold) : `${formatNumber(goldEarnedRef.current)}/${formatNumber(template.rewardGold)}`}
+            )}
+          </div>
+          <div className="flex items-center gap-3 text-xs tabular-nums text-neutral-300">
+            {!isDefenseMode ? (
+              <>
+                <span className="flex items-center gap-1 text-amber-300 font-semibold">
+                  <Coins className="w-3.5 h-3.5" />
+                  {phase === 'scout'
+                    ? formatNumber(template.rewardGold)
+                    : `${formatNumber(goldEarnedRef.current)}/${formatNumber(template.rewardGold)}`}
+                </span>
+                <span className="flex items-center gap-1 text-fuchsia-300 font-semibold">
+                  <Droplet className="w-3.5 h-3.5" />
+                  {phase === 'scout'
+                    ? formatNumber(template.rewardElixir)
+                    : `${formatNumber(elixirEarnedRef.current)}/${formatNumber(template.rewardElixir)}`}
+                </span>
+                <span className="hidden sm:flex items-center gap-1 text-sky-300 font-semibold">
+                  <Trophy className="w-3.5 h-3.5" />
+                  +{template.rewardTrophies}
+                </span>
+              </>
+            ) : (
+              <span className="text-sky-200 font-medium">
+                Düşmən dalğasını 2 ulduzdan az saxla
               </span>
-              <span className="flex items-center gap-1 text-fuchsia-300 font-semibold">
-                <Droplet className="w-3.5 h-3.5" />
-                {phase === 'scout' ? formatNumber(template.rewardElixir) : `${formatNumber(elixirEarnedRef.current)}/${formatNumber(template.rewardElixir)}`}
-              </span>
-              <span className="hidden sm:flex items-center gap-1 text-sky-300 font-semibold">
-                <Trophy className="w-3.5 h-3.5" />
-                +{template.rewardTrophies}
-              </span>
-            </div>
+            )}
           </div>
         </div>
 
-        {/* Center/Right Stars & Timer */}
-        <div className="flex items-center gap-3 sm:gap-5 tabular-nums">
-          <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2.5 sm:gap-4 tabular-nums">
+          <div className="flex items-center gap-0.5">
             {[1, 2, 3].map((n) => (
               <Star
                 key={n}
-                className={`w-4 h-4 sm:w-5 sm:h-5 ${
+                className={`w-4 h-4 ${
                   stars >= n ? 'fill-amber-400 text-amber-300' : 'text-neutral-600'
                 }`}
               />
             ))}
-            <span className="ml-1 text-xs sm:text-sm font-bold text-white">{destructionPct}%</span>
+            <span className="ml-1 text-xs font-bold text-white">{destructionPct}%</span>
           </div>
 
-          <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-white">
-            <Timer className={`w-4 h-4 ${timeLeft <= 15 && phase === 'battle' ? 'text-rose-400' : 'text-neutral-300'}`} />
-            <span>{Math.ceil(timeLeft)}s</span>
+          <div className="flex items-center gap-1 text-xs font-bold text-white">
+            <Timer className={`w-3.5 h-3.5 ${timeLeft <= 15 && phase === 'battle' ? 'text-rose-400' : 'text-neutral-300'}`} />
+            {Math.ceil(timeLeft)}s
           </div>
+
+          {/* Battle Speed Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playTap();
+              setSpeedMult((s) => (s === 1 ? 2 : 1));
+            }}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer ${
+              speedMult === 2
+                ? 'bg-amber-400 text-neutral-950'
+                : 'bg-white/10 text-white hover:bg-white/15'
+            }`}
+            title="Döyüş sürəti"
+          >
+            <FastForward className="w-3.5 h-3.5" />
+            {speedMult}×
+          </button>
 
           {phase === 'scout' ? (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={switchNextTarget}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 text-xs font-bold whitespace-nowrap cursor-pointer"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Növbəti rəqib
-              </button>
+            <div className="flex items-center gap-1.5">
+              {!warTarget && (
+                <button
+                  type="button"
+                  onClick={switchNextTarget}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 text-xs font-bold whitespace-nowrap cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Növbəti
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExitWithoutAttack}
-                className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-semibold cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Geri
@@ -575,7 +1035,7 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
             <button
               type="button"
               onClick={() => finishBattle()}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-bold whitespace-nowrap cursor-pointer"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
             >
               <Flag className="w-3.5 h-3.5" />
               Bitir
@@ -591,7 +1051,7 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
             shake ? 'animate-screen-shake' : ''
           }`}
         >
-          {/* Deployment Grid */}
+          {/* Interactive Grid */}
           <div
             className="absolute inset-0 grid"
             style={{
@@ -603,23 +1063,76 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
               const x = idx % GRID_COLS;
               const y = Math.floor(idx / GRID_COLS);
               const perimeter = isPerimeterCell(x, y);
+              const isSpellMode = selection.kind === 'spell' && remainingSpells[selection.type] > 0;
+              const canDrop = !isDefenseMode && phase !== 'result' && (isSpellMode || (perimeter && totalRemainingAll > 0));
+
               return (
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => handleDeployAt(x, y)}
-                  aria-label={`Hücum xanəsi ${x + 1}, ${y + 1}`}
-                  className={`relative transition-colors ${
-                    perimeter && phase !== 'result' && totalRemainingTroops > 0
+                  onPointerDown={() => {
+                    if (!canDrop) return;
+                    handleInteractCell(x, y);
+                    if (selection.kind === 'troop') {
+                      stopHoldDeploy();
+                      holdTimerRef.current = window.setInterval(() => {
+                        handleInteractCell(x, y);
+                      }, 185);
+                    }
+                  }}
+                  onPointerUp={stopHoldDeploy}
+                  onPointerLeave={stopHoldDeploy}
+                  onPointerCancel={stopHoldDeploy}
+                  aria-label={`Döyüş xanəsi ${x + 1}, ${y + 1}`}
+                  className={`relative transition-colors touch-none ${
+                    isSpellMode && phase !== 'result'
+                      ? 'border border-sky-300/20 hover:bg-sky-400/25 cursor-crosshair'
+                      : perimeter && !isDefenseMode && phase !== 'result' && totalRemainingAll > 0
                       ? 'border border-dashed border-amber-300/35 hover:bg-amber-300/25 cursor-crosshair'
-                      : 'border border-white/[0.04] cursor-default'
+                      : 'border border-white/[0.04]'
                   }`}
                 />
               );
             })}
           </div>
 
-          {/* Enemy Buildings */}
+          {/* Active Spell Rings (Heal / Rage) */}
+          {spellsRef.current.map((sp) => (
+            <div
+              key={sp.id}
+              className="absolute pointer-events-none z-15 rounded-full border-2 animate-spell-pulse"
+              style={{
+                left: `${(sp.x / GRID_COLS) * 100}%`,
+                top: `${(sp.y / GRID_ROWS) * 100}%`,
+                width: `${((sp.radius * 2) / GRID_COLS) * 100}%`,
+                height: `${((sp.radius * 2) / GRID_ROWS) * 100}%`,
+                borderColor: SPELL_DEFS[sp.type].color,
+                backgroundColor: `${SPELL_DEFS[sp.type].color}30`,
+              }}
+            />
+          ))}
+
+          {/* Lightning Bolts */}
+          {lightningBolts.map((b) => (
+            <svg
+              key={b.id}
+              viewBox="0 0 60 220"
+              className="absolute z-40 pointer-events-none w-16 h-56 animate-lightning-flash"
+              style={{
+                left: `${b.x}%`,
+                top: `calc(${b.y}% - 200px)`,
+              }}
+            >
+              <polygon
+                points="36,0 14,96 30,96 18,220 50,82 32,82"
+                fill="#7dd3fc"
+                stroke="#ffffff"
+                strokeWidth="3"
+              />
+            </svg>
+          ))}
+
+          {/* Buildings */}
           {buildingsRef.current.map((b) => {
             const recentlyHit = nowPerf - b.lastHitAt < 140;
             const hpPct = Math.max(0, (b.hp / b.maxHp) * 100);
@@ -645,7 +1158,7 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
                   />
                 </div>
                 {!b.destroyed && b.hp < b.maxHp && (
-                  <div className="absolute top-0 inset-x-1.5 h-1.5 rounded-full bg-neutral-950/85 border border-white/20 overflow-hidden">
+                  <div className="absolute top-0 inset-x-1 h-1.5 rounded-full bg-neutral-950/85 border border-white/20 overflow-hidden">
                     <div
                       className={`h-full transition-all duration-75 ${
                         hpPct > 50 ? 'bg-emerald-400' : hpPct > 25 ? 'bg-amber-400' : 'bg-rose-500'
@@ -658,12 +1171,18 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
             );
           })}
 
-          {/* Live Troops */}
+          {/* Troops & Hero */}
           {unitsRef.current.map((u) => {
             if (!u.alive) return null;
             const recentlyHit = nowPerf - u.lastHitAt < 140;
+            const isRaged = (u.ragedUntil ?? 0) > simTimeRef.current || (u.abilityUntil ?? 0) > simTimeRef.current;
             const hpPct = Math.max(0, (u.hp / u.maxHp) * 100);
-            const sizeClass = u.type === 'giant' ? 'w-11 h-11 sm:w-13 sm:h-13' : 'w-8 h-8 sm:w-9 sm:h-9';
+            const sizeClass =
+              u.type === 'king' || u.type === 'dragon'
+                ? 'w-12 h-12 sm:w-14 sm:h-14'
+                : u.type === 'giant'
+                ? 'w-10 h-10 sm:w-12 sm:h-12'
+                : 'w-8 h-8 sm:w-9 sm:h-9';
             return (
               <div
                 key={u.id}
@@ -673,14 +1192,22 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
                 style={{
                   left: `${(u.x / GRID_COLS) * 100}%`,
                   top: `${(u.y / GRID_ROWS) * 100}%`,
+                  zIndex: u.isFlying ? 28 : 20,
                 }}
               >
-                <div className={`${sizeClass} ${u.isAttacking ? 'scale-110' : 'animate-bob-unit'} transition-transform`}>
-                  <TroopSprite type={u.type} facing={u.facing} />
+                <div
+                  className={`${sizeClass} ${u.isAttacking ? 'scale-110' : 'animate-bob-unit'} transition-transform ${
+                    isRaged ? 'drop-shadow-[0_0_8px_rgba(232,121,249,0.95)]' : ''
+                  }`}
+                >
+                  <TroopSprite type={u.type} facing={u.facing} isEnemy={u.isEnemy} />
                 </div>
                 {u.hp < u.maxHp && (
-                  <div className="mx-auto mt-0.5 w-7 h-1 rounded-full bg-neutral-950/85 overflow-hidden">
-                    <div className="h-full bg-sky-400" style={{ width: `${hpPct}%` }} />
+                  <div className="mx-auto mt-0.5 w-8 h-1 rounded-full bg-neutral-950/85 overflow-hidden">
+                    <div
+                      className={`h-full ${u.isEnemy ? 'bg-rose-500' : u.type === 'king' ? 'bg-amber-400' : 'bg-sky-400'}`}
+                      style={{ width: `${hpPct}%` }}
+                    />
                   </div>
                 )}
               </div>
@@ -690,7 +1217,8 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
           {/* Projectiles */}
           {projectilesRef.current.map((p) => {
             const cx = p.fromX + (p.toX - p.fromX) * p.progress;
-            const cy = p.fromY + (p.toY - p.fromY) * p.progress - Math.sin(p.progress * Math.PI) * 0.45;
+            const arcHeight = p.kind === 'mortar' ? 1.5 : 0.45;
+            const cy = p.fromY + (p.toY - p.fromY) * p.progress - Math.sin(p.progress * Math.PI) * arcHeight;
             return (
               <div
                 key={p.id}
@@ -698,10 +1226,10 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
                 style={{
                   left: `${(cx / GRID_COLS) * 100}%`,
                   top: `${(cy / GRID_ROWS) * 100}%`,
-                  width: p.kind === 'cannonball' ? 11 : 6,
-                  height: p.kind === 'cannonball' ? 11 : 6,
+                  width: p.kind === 'mortar' ? 15 : p.kind === 'cannonball' ? 11 : p.kind === 'flame' || p.kind === 'fireball' ? 12 : 6,
+                  height: p.kind === 'mortar' ? 15 : p.kind === 'cannonball' ? 11 : p.kind === 'flame' || p.kind === 'fireball' ? 12 : 6,
                   backgroundColor: p.color,
-                  border: p.kind === 'cannonball' ? '2px solid #f59e0b' : '1px solid #fff',
+                  border: p.kind === 'mortar' || p.kind === 'cannonball' ? '2px solid #f59e0b' : '1px solid #fff',
                 }}
               />
             );
@@ -722,7 +1250,7 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
             />
           ))}
 
-          {/* Floating Combat Numbers */}
+          {/* Floating Texts */}
           {floatsRef.current.map((ft) => (
             <div
               key={ft.id}
@@ -733,71 +1261,141 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
             </div>
           ))}
 
-          {/* Scout instruction overlay */}
-          {phase === 'scout' && totalRemainingTroops > 0 && (
+          {phase === 'scout' && totalRemainingAll > 0 && (
             <div className="absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none px-4 py-1.5 rounded-full bg-neutral-950/85 border border-amber-300/40 text-xs font-semibold text-amber-200 whitespace-nowrap shadow-lg">
-              Hücumu başlamaq üçün sarı kənar xanələrə toxun
-            </div>
-          )}
-
-          {totalRemainingTroops === 0 && phase === 'scout' && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4">
-              <div className="max-w-sm rounded-2xl bg-neutral-900 border border-white/15 p-6 text-center shadow-2xl">
-                <h3 className="font-display text-lg font-bold text-white mb-2">Hazır əsgərin yoxdur</h3>
-                <p className="text-sm text-neutral-300 mb-5">
-                  Hücuma başlamaq üçün əvvəlcə kənddəki Barakdan Barbar, Oxçu və ya Nəhəng hazırla.
-                </p>
-                <button
-                  type="button"
-                  onClick={onExitWithoutAttack}
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-bold cursor-pointer"
-                >
-                  Kəndə qayıt
-                </button>
-              </div>
+              {selection.kind === 'spell'
+                ? 'İksiri atmaq üçün istənilən xanəyə toxun'
+                : 'Hücum üçün sarı kənar xanələrə bas (basılı saxlayıb tez yerləşdir)'}
             </div>
           )}
         </div>
       </div>
 
-      {/* Bottom Troop Deploy Selector */}
-      <div className="relative z-20 flex items-center justify-center gap-2.5 sm:gap-4 px-3 py-2.5 bg-neutral-950/85 backdrop-blur-md border-t border-white/10">
-        {TROOP_ORDER.map((type) => {
-          const def = TROOP_DEFS[type];
-          const count = remainingArmy[type];
-          const active = selectedTroop === type && count > 0;
-          return (
+      {/* Bottom Deployment & Spells Bar (Attack Mode) */}
+      {!isDefenseMode && (
+        <div className="relative z-20 flex items-center justify-start sm:justify-center gap-1.5 sm:gap-2 px-2.5 py-2 bg-neutral-950/90 backdrop-blur-md border-t border-white/10 overflow-x-auto">
+          {/* Troops */}
+          {TROOP_ORDER.map((type) => {
+            const def = TROOP_DEFS[type];
+            const count = remainingArmy[type] || 0;
+            const active = selection.kind === 'troop' && selection.type === type && count > 0;
+            return (
+              <button
+                key={type}
+                type="button"
+                disabled={count <= 0 || phase === 'result'}
+                onClick={() => {
+                  sound.playTap();
+                  setSelection({ kind: 'troop', type });
+                }}
+                className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[54px] shrink-0 transition-all tabular-nums ${
+                  active
+                    ? 'bg-amber-500/25 border-amber-400 scale-105 cursor-pointer'
+                    : count > 0
+                    ? 'bg-neutral-800/85 border-white/15 hover:bg-neutral-700 cursor-pointer'
+                    : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
+                }`}
+              >
+                <div className="w-7 h-7 sm:w-8 sm:h-8">
+                  <TroopSprite type={type} />
+                </div>
+                <span className="text-[10px] font-bold text-white leading-tight truncate max-w-[58px]">
+                  {def.name.split(' ')[0]}
+                </span>
+                <span className={`text-[10px] font-extrabold leading-tight ${count > 0 ? 'text-amber-300' : 'text-neutral-500'}`}>
+                  ×{count}
+                </span>
+              </button>
+            );
+          })}
+
+          <div className="w-px h-10 bg-white/15 mx-0.5 shrink-0" />
+
+          {/* Hero King / Iron Fist Ability Button */}
+          {kingUnitAlive && !kingAbilityUsed ? (
             <button
-              key={type}
               type="button"
-              disabled={count <= 0 || phase === 'result'}
+              onClick={activateKingAbility}
+              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-amber-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer"
+            >
+              <Crown className="w-5 h-5" />
+              <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">Dəmir Yumruq</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!kingReady || phase === 'result'}
               onClick={() => {
                 sound.playTap();
-                setSelectedTroop(type);
+                setSelection({ kind: 'king' });
               }}
-              className={`relative flex items-center gap-2.5 px-3 sm:px-4 py-2 rounded-xl border transition-all tabular-nums ${
-                active
-                  ? 'bg-amber-500/20 border-amber-400 scale-[1.04] cursor-pointer'
-                  : count > 0
-                  ? 'bg-neutral-800/80 border-white/15 hover:bg-neutral-700 cursor-pointer'
-                  : 'bg-neutral-900/60 border-white/5 opacity-45 cursor-not-allowed'
+              className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[56px] shrink-0 transition-all tabular-nums ${
+                selection.kind === 'king' && kingReady
+                  ? 'bg-amber-500/25 border-amber-400 scale-105 cursor-pointer'
+                  : kingReady
+                  ? 'bg-amber-500/15 border-amber-400/50 hover:bg-amber-500/25 cursor-pointer'
+                  : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
               }`}
             >
-              <div className="w-9 h-9 sm:w-10 sm:h-10 shrink-0">
-                <TroopSprite type={type} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8">
+                <TroopSprite type="king" />
               </div>
-              <div className="text-left">
-                <div className="text-xs font-bold text-white leading-tight">{def.name}</div>
-                <div className={`text-xs font-extrabold leading-tight ${count > 0 ? 'text-amber-300' : 'text-neutral-500'}`}>
-                  ×{count}
-                </div>
-              </div>
+              <span className="text-[10px] font-bold text-amber-200 leading-tight">Kral</span>
+              <span className="text-[10px] font-extrabold text-amber-300 leading-tight">
+                {kingReady ? `Sv.${kingLevel}` : 'Döyüşdə'}
+              </span>
             </button>
-          );
-        })}
-      </div>
+          )}
 
-      {/* Result Summary Modal */}
+          <div className="w-px h-10 bg-white/15 mx-0.5 shrink-0" />
+
+          {/* Spells */}
+          {SPELL_ORDER.map((type) => {
+            const def = SPELL_DEFS[type];
+            const count = remainingSpells[type] || 0;
+            const active = selection.kind === 'spell' && selection.type === type && count > 0;
+            return (
+              <button
+                key={type}
+                type="button"
+                disabled={count <= 0 || phase === 'result'}
+                onClick={() => {
+                  sound.playTap();
+                  setSelection({ kind: 'spell', type });
+                }}
+                className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[54px] shrink-0 transition-all tabular-nums ${
+                  active
+                    ? 'bg-sky-500/25 border-sky-400 scale-105 cursor-pointer'
+                    : count > 0
+                    ? 'bg-neutral-800/85 border-white/15 hover:bg-neutral-700 cursor-pointer'
+                    : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
+                }`}
+              >
+                <div
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center"
+                  style={{ backgroundColor: `${def.color}25` }}
+                >
+                  {type === 'lightning' ? (
+                    <Zap className="w-4 h-4" style={{ color: def.color }} />
+                  ) : type === 'heal' ? (
+                    <Sparkles className="w-4 h-4" style={{ color: def.color }} />
+                  ) : (
+                    <FlaskConical className="w-4 h-4" style={{ color: def.color }} />
+                  )}
+                </div>
+                <span className="text-[10px] font-bold text-white leading-tight truncate max-w-[56px]">
+                  {def.name.split(' ')[0]}
+                </span>
+                <span className={`text-[10px] font-extrabold leading-tight ${count > 0 ? 'text-sky-300' : 'text-neutral-500'}`}>
+                  ×{count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Result Modal */}
       {phase === 'result' && summary && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
           <div className="w-full max-w-md rounded-2xl bg-neutral-900 border border-white/15 p-6 text-center shadow-2xl animate-pop-in">
@@ -805,15 +1403,21 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
               {[1, 2, 3].map((n) => (
                 <Star
                   key={n}
-                  className={`w-10 h-10 transition-transform ${
-                    summary.stars >= n ? 'fill-amber-400 text-amber-300 scale-110' : 'text-neutral-700'
+                  className={`w-10 h-10 ${
+                    summary.stars >= n ? 'fill-amber-400 text-amber-300' : 'text-neutral-700'
                   }`}
                 />
               ))}
             </div>
 
             <h2 className="font-display text-2xl font-extrabold text-white">
-              {summary.victory ? 'Qələbə!' : 'Məğlubiyyət'}
+              {isDefenseMode
+                ? summary.victory
+                  ? 'Müdafiə Uğurlu Oldu!'
+                  : 'Kənd Ələ Keçirildi'
+                : summary.victory
+                ? 'Qələbə!'
+                : 'Məğlubiyyət'}
             </h2>
             <p className="text-sm text-neutral-300 mt-1 tabular-nums">
               {summary.enemyName} · {summary.destructionPct}% dağıntı
@@ -840,14 +1444,10 @@ export function RaidView({ availableArmy, onCompleteRaid, onExitWithoutAttack }:
               </div>
             </div>
 
-            <p className="text-xs text-neutral-400 mb-5 tabular-nums">
-              Göndərilən: {summary.deployedCount} əsgər · Sağ qalan: {summary.survivingCount} əsgər
-            </p>
-
             <button
               type="button"
-              onClick={() => onCompleteRaid(summary, remainingArmy)}
-              className="w-full px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm transition-colors cursor-pointer"
+              onClick={() => onCompleteRaid(summary, remainingArmy, remainingSpells)}
+              className="w-full px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm cursor-pointer"
             >
               Kəndə qayıt
             </button>

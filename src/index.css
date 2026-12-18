@@ -119,6 +119,25 @@
   animation: bobUnit 0.55s ease-in-out infinite;
 }
 
+@keyframes lightningFlash {
+  0% { opacity: 1; transform: translateX(-50%) scaleX(1.2); }
+  50% { opacity: 0.7; transform: translateX(-50%) scaleX(0.9); }
+  100% { opacity: 0; transform: translateX(-50%) scaleX(0.4); }
+}
+
+@keyframes spellPulse {
+  0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.58; }
+  50% { transform: translate(-50%, -50%) scale(1.06); opacity: 0.78; }
+}
+
+.animate-lightning-flash {
+  animation: lightningFlash 0.45s ease-out forwards;
+}
+
+.animate-spell-pulse {
+  animation: spellPulse 1.3s ease-in-out infinite;
+}
+
 /* Custom slim scrollbar for drawers */
 .thin-scroll::-webkit-scrollbar {
   width: 6px;

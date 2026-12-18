@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ArrowUpCircle,
   Clock,
@@ -6,7 +6,10 @@ import {
   Droplet,
   Gem,
   Hammer,
+  Medal,
   Move,
+  ScrollText,
+  Shield,
   Sparkles,
   Swords,
   Trash2,
@@ -30,20 +33,37 @@ import {
   getDefenseDamage,
   getGemCostForSeconds,
   getResourceCapacities,
+  getTotalArmyCount,
   getTownHallLevel,
   GRID_COLS,
   GRID_ROWS,
 } from '../../game/config';
-import type { BuildingInstance, BuildingType, FloatingText, GameState } from '../../game/types';
+import type {
+  BuildingInstance,
+  BuildingType,
+  FloatingText,
+  GameState,
+  ObstacleInstance,
+} from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
+import { ObstacleSprite } from '../sprites/ObstacleSprite';
 
 const VILLAGE_BACKDROP_URL = '/src/assets/images/village_grass_backdrop_1797633740763.jpg';
+
+const OBSTACLE_LABELS: Record<ObstacleInstance['type'], string> = {
+  tree: 'Meşə ağacı',
+  rock: 'Qiymətli qaya',
+  bush: 'Yabanı kolluq',
+};
 
 interface VillageViewProps {
   state: GameState;
   nowMs: number;
+  isNight: boolean;
   selectedBuildingId: string | null;
   onSelectBuilding: (id: string | null) => void;
+  selectedObstacleId: string | null;
+  onSelectObstacle: (id: string | null) => void;
   placingType: BuildingType | null;
   movingBuildingId: string | null;
   onCancelMode: () => void;
@@ -55,8 +75,13 @@ interface VillageViewProps {
   onUpgradeBuilding: (id: string) => void;
   onFinishBuildWithGems: (id: string) => void;
   onDemolishBuilding: (id: string) => void;
+  onClearObstacle: (id: string) => void;
   onOpenBuildShop: () => void;
   onOpenTrainDrawer: () => void;
+  onOpenQuests: () => void;
+  questAlertCount: number;
+  onOpenWarLeague: () => void;
+  warAlert: boolean;
   onOpenRaid: () => void;
   floatingTexts: FloatingText[];
 }
@@ -64,8 +89,11 @@ interface VillageViewProps {
 export function VillageView({
   state,
   nowMs,
+  isNight,
   selectedBuildingId,
   onSelectBuilding,
+  selectedObstacleId,
+  onSelectObstacle,
   placingType,
   movingBuildingId,
   onCancelMode,
@@ -77,8 +105,13 @@ export function VillageView({
   onUpgradeBuilding,
   onFinishBuildWithGems,
   onDemolishBuilding,
+  onClearObstacle,
   onOpenBuildShop,
   onOpenTrainDrawer,
+  onOpenQuests,
+  questAlertCount,
+  onOpenWarLeague,
+  warAlert,
   onOpenRaid,
   floatingTexts,
 }: VillageViewProps) {
@@ -86,10 +119,24 @@ export function VillageView({
   const [confirmDemolish, setConfirmDemolish] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
 
+  // Direct drag-and-drop state
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const dragInfoRef = useRef<{
+    buildingId: string;
+    startClientX: number;
+    startClientY: number;
+    active: boolean;
+  } | null>(null);
+  const [dragState, setDragState] = useState<{
+    buildingId: string;
+    cellX: number;
+    cellY: number;
+  } | null>(null);
+
   const thLevel = getTownHallLevel(state.buildings);
   const { maxGold, maxElixir } = getResourceCapacities(state.buildings);
   const armyCap = getArmyCapacity(state.buildings);
-  const armyReady = state.army.barbarian + state.army.archer + state.army.giant;
+  const armyReady = getTotalArmyCount(state.army);
   const armyUsed = getArmyUsed(state.army);
   const buildersBusy = state.buildings.filter((b) => b.buildEndsAt !== null).length;
   const buildersTotal = getBuilderCapacity(state.buildings);
@@ -105,16 +152,88 @@ export function VillageView({
   const selectedBuilding: BuildingInstance | null = selectedBuildingId
     ? state.buildings.find((b) => b.id === selectedBuildingId) ?? null
     : null;
+  const selectedObstacle: ObstacleInstance | null = selectedObstacleId
+    ? state.obstacles.find((o) => o.id === selectedObstacleId) ?? null
+    : null;
 
   const movingBuilding = movingBuildingId
     ? state.buildings.find((b) => b.id === movingBuildingId) ?? null
     : null;
 
-  const ghostType: BuildingType | null = placingType ?? movingBuilding?.type ?? null;
+  const draggedBuilding = dragState
+    ? state.buildings.find((b) => b.id === dragState.buildingId) ?? null
+    : null;
+
+  const activeGhostType: BuildingType | null =
+    draggedBuilding?.type ?? placingType ?? movingBuilding?.type ?? null;
+  const activeGhostCell = dragState
+    ? { x: dragState.cellX, y: dragState.cellY }
+    : hoverCell;
+  const activeIgnoreId = dragState?.buildingId ?? movingBuildingId ?? undefined;
+
   const ghostValid =
-    ghostType && hoverCell
-      ? canPlaceBuildingAt(state.buildings, ghostType, hoverCell.x, hoverCell.y, movingBuildingId ?? undefined)
+    activeGhostType && activeGhostCell
+      ? canPlaceBuildingAt(
+          state.buildings,
+          state.obstacles,
+          activeGhostType,
+          activeGhostCell.x,
+          activeGhostCell.y,
+          activeIgnoreId
+        )
       : false;
+
+  const clientToGrid = (clientX: number, clientY: number, width: number, height: number) => {
+    const rect = gridRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const rawX = Math.floor(((clientX - rect.left) / rect.width) * GRID_COLS);
+    const rawY = Math.floor(((clientY - rect.top) / rect.height) * GRID_ROWS);
+    return {
+      x: Math.max(0, Math.min(GRID_COLS - width, rawX)),
+      y: Math.max(0, Math.min(GRID_ROWS - height, rawY)),
+    };
+  };
+
+  const handlePointerMoveGrid = (e: React.PointerEvent<HTMLDivElement>) => {
+    const info = dragInfoRef.current;
+    if (!info) return;
+    const dist = Math.hypot(e.clientX - info.startClientX, e.clientY - info.startClientY);
+    if (!info.active && dist > 9) {
+      info.active = true;
+    }
+    if (info.active) {
+      const b = state.buildings.find((item) => item.id === info.buildingId);
+      if (!b) return;
+      const def = BUILDING_DEFS[b.type];
+      const cell = clientToGrid(e.clientX, e.clientY, def.width, def.height);
+      if (cell) {
+        setDragState({ buildingId: info.buildingId, cellX: cell.x, cellY: cell.y });
+      }
+    }
+  };
+
+  const handlePointerUpGrid = () => {
+    const info = dragInfoRef.current;
+    if (!info) return;
+    if (info.active && dragState) {
+      const b = state.buildings.find((item) => item.id === info.buildingId);
+      if (
+        b &&
+        canPlaceBuildingAt(
+          state.buildings,
+          state.obstacles,
+          b.type,
+          dragState.cellX,
+          dragState.cellY,
+          b.id
+        )
+      ) {
+        onMoveAt(b.id, dragState.cellX, dragState.cellY);
+      }
+    }
+    dragInfoRef.current = null;
+    setDragState(null);
+  };
 
   const handleCellClick = (x: number, y: number) => {
     if (placingType) {
@@ -127,6 +246,7 @@ export function VillageView({
     }
     setConfirmDemolish(false);
     onSelectBuilding(null);
+    onSelectObstacle(null);
   };
 
   const renderBuildingStatLine = (b: BuildingInstance): string => {
@@ -144,10 +264,13 @@ export function VillageView({
       return `+${formatNumber(Math.round((def.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45)))} eliksir tutumu`;
     }
     if (b.type === 'army_camp') {
-      return `+${(def.armyCapacity ?? 10) + (b.level - 1) * 4} ordu yeri`;
+      return `+${(def.armyCapacity ?? 14) + (b.level - 1) * 5} ordu yeri`;
     }
-    if (b.type === 'cannon' || b.type === 'archer_tower') {
-      return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə`;
+    if (b.type === 'cannon' || b.type === 'archer_tower' || b.type === 'mortar') {
+      return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə${b.type === 'mortar' ? ' · sahəvi' : ''}${def.canTargetAir ? ' · hava+yer' : ''}`;
+    }
+    if (b.type === 'wall') {
+      return `HP ${formatNumber(getBuildingMaxHp(b.type, b.level))} · Düşməni ləngidir`;
     }
     if (b.type === 'barracks') {
       return `Təlim sürətini +${10 + (b.level - 1) * 10}% artırır`;
@@ -155,8 +278,14 @@ export function VillageView({
     if (b.type === 'house') {
       return `İnşaatçı dəstəyi · HP ${getBuildingMaxHp(b.type, b.level)}`;
     }
-    return `Maksimum səviyyəyə qədər yeni binalar açır`;
+    return `Yeni binalar, əsgərlər və iksirlər açır`;
   };
+
+  // Range circle for selected defense building
+  const selectedRangeDef =
+    selectedBuilding && BUILDING_DEFS[selectedBuilding.type].range
+      ? BUILDING_DEFS[selectedBuilding.type]
+      : null;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-emerald-950 flex flex-col">
@@ -167,10 +296,15 @@ export function VillageView({
           alt="Kənd meydançası"
           referrerPolicy="no-referrer"
           onError={() => setBackdropFailed(true)}
-          className="absolute inset-0 w-full h-full object-cover"
+          className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${
+            isNight ? 'brightness-70 contrast-110 saturate-75 hue-rotate-[12deg]' : ''
+          }`}
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-emerald-800 via-emerald-900 to-green-950" />
+      )}
+      {isNight && (
+        <div className="absolute inset-0 bg-indigo-950/30 mix-blend-multiply pointer-events-none transition-opacity duration-700" />
       )}
       <div className="absolute inset-0 bg-radial from-transparent via-transparent to-black/35 pointer-events-none" />
 
@@ -193,6 +327,16 @@ export function VillageView({
             <Gem className="w-4 h-4 shrink-0" />
             <span>{formatNumber(state.gems)}</span>
           </div>
+
+          <button
+            type="button"
+            onClick={onOpenWarLeague}
+            className="flex items-center gap-1.5 font-bold text-amber-200 hover:text-white transition-colors cursor-pointer"
+            title="Klan Müharibə Liqası"
+          >
+            <Medal className="w-4 h-4 shrink-0 text-amber-400" />
+            <span>{formatNumber(state.warMedals)}</span>
+          </button>
 
           <div className="hidden md:flex items-center gap-1.5 font-semibold text-sky-300">
             <Trophy className="w-4 h-4 shrink-0" />
@@ -236,15 +380,21 @@ export function VillageView({
       )}
 
       {/* Centered Interactive Village Grid */}
-      <div className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden">
+      <div
+        className="relative z-10 flex-1 min-h-0 flex items-center justify-center p-2 sm:p-4 overflow-hidden"
+        onPointerMove={handlePointerMoveGrid}
+        onPointerUp={handlePointerUpGrid}
+        onPointerCancel={handlePointerUpGrid}
+      >
         <div
+          ref={gridRef}
           className="relative w-full max-w-[980px] aspect-[3/2] max-h-full rounded-2xl overflow-visible"
           onMouseLeave={() => setHoverCell(null)}
         >
           {/* Underlying interactive grid cells */}
           <div
             className={`absolute inset-0 grid rounded-2xl overflow-hidden transition-colors ${
-              state.showGrid || ghostType
+              state.showGrid || activeGhostType
                 ? 'bg-emerald-950/20 border border-white/20 shadow-inner'
                 : 'border border-transparent'
             }`}
@@ -256,7 +406,7 @@ export function VillageView({
             {Array.from({ length: GRID_ROWS * GRID_COLS }).map((_, idx) => {
               const x = idx % GRID_COLS;
               const y = Math.floor(idx / GRID_COLS);
-              const showLines = state.showGrid || Boolean(ghostType);
+              const showLines = state.showGrid || Boolean(activeGhostType);
               return (
                 <button
                   key={idx}
@@ -271,14 +421,62 @@ export function VillageView({
                         ? 'bg-lime-300/[0.06] border border-white/[0.08]'
                         : 'bg-emerald-950/[0.06] border border-white/[0.08]'
                       : 'bg-transparent'
-                  } ${ghostType ? 'hover:bg-white/15' : ''}`}
+                  } ${activeGhostType ? 'hover:bg-white/15' : ''}`}
                 />
               );
             })}
           </div>
 
-          {/* Placement / Move Ghost Preview */}
-          {ghostType && hoverCell && (
+          {/* Selected Defense Range Ring */}
+          {selectedBuilding && selectedRangeDef && selectedRangeDef.range && !dragState && (
+            <div
+              className="absolute pointer-events-none z-15 rounded-full border-2 border-amber-300/75 bg-amber-300/12 -translate-x-1/2 -translate-y-1/2 animate-pop-in"
+              style={{
+                left: `${((selectedBuilding.x + selectedRangeDef.width / 2) / GRID_COLS) * 100}%`,
+                top: `${((selectedBuilding.y + selectedRangeDef.height / 2) / GRID_ROWS) * 100}%`,
+                width: `${((selectedRangeDef.range * 2) / GRID_COLS) * 100}%`,
+                height: `${((selectedRangeDef.range * 2) / GRID_ROWS) * 100}%`,
+              }}
+            />
+          )}
+
+          {/* Clearable Obstacles (trees, rocks, bushes) */}
+          {state.obstacles.map((obs) => {
+            const isSelected = selectedObstacleId === obs.id;
+            return (
+              <div
+                key={obs.id}
+                className={`absolute z-10 transition-transform ${isSelected ? 'z-20' : ''}`}
+                style={{
+                  left: `${(obs.x / GRID_COLS) * 100}%`,
+                  top: `${(obs.y / GRID_ROWS) * 100}%`,
+                  width: `${(1 / GRID_COLS) * 100}%`,
+                  height: `${(1 / GRID_ROWS) * 100}%`,
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (placingType || movingBuildingId) return;
+                    onSelectBuilding(null);
+                    onSelectObstacle(isSelected ? null : obs.id);
+                  }}
+                  className={`relative w-full h-full flex items-center justify-center rounded-xl transition-transform cursor-pointer ${
+                    isSelected ? 'ring-2 ring-emerald-300 bg-emerald-400/20 scale-105' : 'hover:scale-105'
+                  }`}
+                  aria-label={`${OBSTACLE_LABELS[obs.type]}, +${obs.gemReward} daş`}
+                >
+                  <div className="w-[92%] h-[92%]">
+                    <ObstacleSprite type={obs.type} />
+                  </div>
+                </button>
+              </div>
+            );
+          })}
+
+          {/* Placement / Move / Drag Ghost Preview */}
+          {activeGhostType && activeGhostCell && (
             <div
               className={`absolute pointer-events-none z-30 rounded-xl border-2 flex items-center justify-center transition-all duration-75 ${
                 ghostValid
@@ -286,14 +484,17 @@ export function VillageView({
                   : 'bg-rose-500/35 border-rose-400'
               }`}
               style={{
-                left: `${(Math.min(GRID_COLS - BUILDING_DEFS[ghostType].width, hoverCell.x) / GRID_COLS) * 100}%`,
-                top: `${(Math.min(GRID_ROWS - BUILDING_DEFS[ghostType].height, hoverCell.y) / GRID_ROWS) * 100}%`,
-                width: `${(BUILDING_DEFS[ghostType].width / GRID_COLS) * 100}%`,
-                height: `${(BUILDING_DEFS[ghostType].height / GRID_ROWS) * 100}%`,
+                left: `${(Math.min(GRID_COLS - BUILDING_DEFS[activeGhostType].width, activeGhostCell.x) / GRID_COLS) * 100}%`,
+                top: `${(Math.min(GRID_ROWS - BUILDING_DEFS[activeGhostType].height, activeGhostCell.y) / GRID_ROWS) * 100}%`,
+                width: `${(BUILDING_DEFS[activeGhostType].width / GRID_COLS) * 100}%`,
+                height: `${(BUILDING_DEFS[activeGhostType].height / GRID_ROWS) * 100}%`,
               }}
             >
-              <div className="w-[88%] h-[88%] opacity-80">
-                <BuildingSprite type={ghostType} level={movingBuilding?.level ?? 1} />
+              <div className="w-[88%] h-[88%] opacity-85">
+                <BuildingSprite
+                  type={activeGhostType}
+                  level={draggedBuilding?.level ?? movingBuilding?.level ?? 1}
+                />
               </div>
             </div>
           )}
@@ -302,12 +503,14 @@ export function VillageView({
           {state.buildings.map((b) => {
             const def = BUILDING_DEFS[b.type];
             const isSelected = selectedBuildingId === b.id;
-            const isMoving = movingBuildingId === b.id;
+            const isMoving = movingBuildingId === b.id || dragState?.buildingId === b.id;
             const isBuilding = b.buildEndsAt !== null;
             const buildRemSec = isBuilding ? Math.max(0, (b.buildEndsAt! - nowMs) / 1000) : 0;
             const targetLv = b.isNewBuild ? b.level : b.level + 1;
             const totalBuildTime = Math.max(1, getBuildingBuildTime(b.type, targetLv));
-            const buildPct = isBuilding ? Math.min(100, Math.max(0, ((totalBuildTime - buildRemSec) / totalBuildTime) * 100)) : 0;
+            const buildPct = isBuilding
+              ? Math.min(100, Math.max(0, ((totalBuildTime - buildRemSec) / totalBuildTime) * 100))
+              : 0;
 
             const isCollector = b.type === 'gold_mine' || b.type === 'elixir_collector';
             const collectAmount = isCollector ? Math.floor(b.storedResource) : 0;
@@ -318,7 +521,7 @@ export function VillageView({
                 key={b.id}
                 className={`absolute transition-transform duration-150 ${
                   isSelected ? 'z-20' : 'z-10'
-                } ${isMoving ? 'opacity-35 pointer-events-none' : ''}`}
+                } ${isMoving ? 'opacity-30 pointer-events-none' : ''}`}
                 style={{
                   left: `${(b.x / GRID_COLS) * 100}%`,
                   top: `${(b.y / GRID_ROWS) * 100}%`,
@@ -328,13 +531,24 @@ export function VillageView({
               >
                 <button
                   type="button"
+                  onPointerDown={(e) => {
+                    if (placingType || movingBuildingId) return;
+                    if (e.button !== 0 && e.pointerType === 'mouse') return;
+                    dragInfoRef.current = {
+                      buildingId: b.id,
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      active: false,
+                    };
+                  }}
                   onClick={(e) => {
                     e.stopPropagation();
                     if (placingType || movingBuildingId) return;
                     setConfirmDemolish(false);
+                    onSelectObstacle(null);
                     onSelectBuilding(isSelected ? null : b.id);
                   }}
-                  className={`relative w-full h-full flex items-center justify-center rounded-xl transition-transform cursor-pointer ${
+                  className={`relative w-full h-full flex items-center justify-center rounded-xl transition-transform cursor-grab active:cursor-grabbing touch-none ${
                     isSelected
                       ? 'ring-2 ring-amber-300 bg-amber-400/20 scale-[1.04]'
                       : 'hover:scale-[1.04]'
@@ -346,7 +560,7 @@ export function VillageView({
                   </div>
 
                   {/* Level marker */}
-                  <span className="absolute bottom-0.5 right-0.5 min-w-5 px-1 h-4 rounded bg-neutral-950/85 border border-white/20 text-[10px] font-bold text-amber-200 flex items-center justify-center tabular-nums">
+                  <span className="absolute bottom-0.5 right-0.5 min-w-4.5 px-1 h-4 rounded bg-neutral-950/85 border border-white/20 text-[10px] font-bold text-amber-200 flex items-center justify-center tabular-nums">
                     {b.level}
                   </span>
 
@@ -365,7 +579,7 @@ export function VillageView({
                 </button>
 
                 {/* Floating Collector Bubble */}
-                {collectReady && !placingType && !movingBuildingId && (
+                {collectReady && !placingType && !movingBuildingId && !dragState && (
                   <button
                     type="button"
                     onClick={(e) => {
@@ -379,11 +593,7 @@ export function VillageView({
                     }`}
                     aria-label={`${formatNumber(collectAmount)} ${b.type === 'gold_mine' ? 'qızıl' : 'eliksir'} yığ`}
                   >
-                    {b.type === 'gold_mine' ? (
-                      <Coins className="w-3 h-3" />
-                    ) : (
-                      <Droplet className="w-3 h-3" />
-                    )}
+                    {b.type === 'gold_mine' ? <Coins className="w-3 h-3" /> : <Droplet className="w-3 h-3" />}
                     {formatNumber(collectAmount)}
                   </button>
                 )}
@@ -404,9 +614,53 @@ export function VillageView({
         </div>
       </div>
 
+      {/* Selected Obstacle Panel */}
+      {selectedObstacle && !selectedBuilding && !placingType && !movingBuildingId && (
+        <div className="relative z-30 mx-auto w-[min(560px,calc(100%-24px))] mb-2 rounded-2xl bg-neutral-900/95 backdrop-blur-md border border-emerald-400/30 p-3.5 shadow-2xl animate-pop-in">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-950/70 border border-white/10 p-1 shrink-0">
+                <ObstacleSprite type={selectedObstacle.type} />
+              </div>
+              <div>
+                <h3 className="font-display text-base font-bold text-white">
+                  {OBSTACLE_LABELS[selectedObstacle.type]}
+                </h3>
+                <p className="text-xs text-emerald-300 tabular-nums">
+                  Təmizlədikdə +{selectedObstacle.gemReward} bonus daş qazanacaqsan
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onClearObstacle(selectedObstacle.id)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-extrabold tabular-nums cursor-pointer"
+              >
+                {selectedObstacle.clearResource === 'gold' ? (
+                  <Coins className="w-3.5 h-3.5" />
+                ) : (
+                  <Droplet className="w-3.5 h-3.5" />
+                )}
+                Təmizlə ({selectedObstacle.clearCost})
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectObstacle(null)}
+                className="p-2 rounded-xl hover:bg-white/10 text-neutral-400 hover:text-white cursor-pointer"
+                aria-label="Bağla"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Selected Building Contextual Inspector */}
       {selectedBuilding && !placingType && !movingBuildingId && (
-        <div className="relative z-30 mx-auto w-[min(680px,calc(100%-24px))] mb-2 rounded-2xl bg-neutral-900/95 backdrop-blur-md border border-white/15 p-3.5 shadow-2xl animate-pop-in">
+        <div className="relative z-30 mx-auto w-[min(700px,calc(100%-24px))] mb-2 rounded-2xl bg-neutral-900/95 backdrop-blur-md border border-white/15 p-3.5 shadow-2xl animate-pop-in">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-12 h-12 rounded-xl bg-emerald-950/70 border border-white/10 p-1 shrink-0">
@@ -520,11 +774,11 @@ export function VillageView({
       )}
 
       {/* Bottom Action Dock */}
-      <div className="relative z-20 flex items-center justify-center gap-2.5 sm:gap-4 px-3 sm:px-6 py-2.5 bg-neutral-950/80 backdrop-blur-md border-t border-white/10">
+      <div className="relative z-20 flex items-center justify-center gap-2 sm:gap-3 px-2 sm:px-5 py-2.5 bg-neutral-950/85 backdrop-blur-md border-t border-white/10 overflow-x-auto">
         <button
           type="button"
           onClick={onOpenBuildShop}
-          className="flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap"
+          className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
         >
           <Hammer className="w-4 h-4 text-amber-300" />
           İnşa et
@@ -533,7 +787,7 @@ export function VillageView({
         <button
           type="button"
           onClick={onOpenTrainDrawer}
-          className="flex items-center justify-center gap-2 px-4 sm:px-6 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap tabular-nums"
+          className="flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
         >
           <Users className="w-4 h-4 text-fuchsia-300" />
           Ordu ({armyUsed}/{armyCap})
@@ -541,8 +795,34 @@ export function VillageView({
 
         <button
           type="button"
+          onClick={onOpenQuests}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <ScrollText className="w-4 h-4 text-emerald-300" />
+          Tapşırıqlar
+          {questAlertCount > 0 && (
+            <span className="ml-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+              {questAlertCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenWarLeague}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Shield className="w-4 h-4 text-sky-300" />
+          Liqa
+          {warAlert && (
+            <span className="ml-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={onOpenRaid}
-          className="flex items-center justify-center gap-2 px-5 sm:px-8 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:brightness-110 text-white text-sm font-extrabold shadow-lg transition-transform active:scale-95 cursor-pointer whitespace-nowrap tabular-nums"
+          className="flex items-center justify-center gap-1.5 sm:gap-2 px-4 sm:px-7 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:brightness-110 text-white text-xs sm:text-sm font-extrabold shadow-lg transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
         >
           <Swords className="w-4 h-4" />
           Hücum et

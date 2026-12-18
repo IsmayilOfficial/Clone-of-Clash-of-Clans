@@ -1,32 +1,44 @@
 import {
+  createEmptyDailyQuests,
+  createInitialArmy,
   createInitialGameState,
+  createInitialSpells,
+  createInitialTroopLevels,
   getCollectorCapacity,
   getCollectorRatePerMinute,
+  getTodayDateKey,
   SAVE_KEY,
   SAVE_VERSION,
 } from './config';
-import type { GameState } from './types';
+import type { GameState, LightingMode } from './types';
 
-const PREFS_KEY = 'fm_android_prefs_v1';
+const PREFS_KEY = 'fm_android_prefs_v2';
+const LEGACY_SAVE_KEY = 'fm_coc_save_v1';
 
 export interface AndroidPrefs {
   muted: boolean;
-  brightness: number; // 0.5 .. 1
+  musicEnabled: boolean;
+  brightness: number;
   batteryPct: number;
+  lightingMode: LightingMode;
 }
 
 export function loadAndroidPrefs(): AndroidPrefs {
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) return { muted: false, brightness: 1, batteryPct: 82 };
+    if (!raw) {
+      return { muted: false, musicEnabled: false, brightness: 1, batteryPct: 82, lightingMode: 'auto' };
+    }
     const parsed = JSON.parse(raw) as Partial<AndroidPrefs>;
     return {
       muted: Boolean(parsed.muted),
+      musicEnabled: Boolean(parsed.musicEnabled),
       brightness: typeof parsed.brightness === 'number' ? Math.min(1, Math.max(0.5, parsed.brightness)) : 1,
       batteryPct: typeof parsed.batteryPct === 'number' ? Math.min(100, Math.max(12, Math.round(parsed.batteryPct))) : 82,
+      lightingMode: parsed.lightingMode === 'day' || parsed.lightingMode === 'night' ? parsed.lightingMode : 'auto',
     };
   } catch {
-    return { muted: false, brightness: 1, batteryPct: 82 };
+    return { muted: false, musicEnabled: false, brightness: 1, batteryPct: 82, lightingMode: 'auto' };
   }
 }
 
@@ -40,20 +52,20 @@ export function saveAndroidPrefs(prefs: AndroidPrefs) {
 
 export function loadGameState(): { state: GameState; offlineCollectedMinutes: number } {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(SAVE_KEY) || localStorage.getItem(LEGACY_SAVE_KEY);
     if (!raw) {
       return { state: createInitialGameState(), offlineCollectedMinutes: 0 };
     }
-    const parsed = JSON.parse(raw) as GameState;
-    if (!parsed || parsed.version !== SAVE_VERSION || !Array.isArray(parsed.buildings)) {
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    if (!parsed || !Array.isArray(parsed.buildings)) {
       return { state: createInitialGameState(), offlineCollectedMinutes: 0 };
     }
 
+    const base = createInitialGameState();
     const now = Date.now();
-    const elapsedMs = Math.max(0, Math.min(now - (parsed.lastSavedAt || now), 1000 * 60 * 60 * 12)); // cap 12h
+    const elapsedMs = Math.max(0, Math.min(now - (parsed.lastSavedAt || now), 1000 * 60 * 60 * 12));
     const elapsedMinutes = elapsedMs / 60000;
 
-    // Catch up collectors & finished builds
     const buildings = parsed.buildings.map((b) => {
       const next = { ...b };
       if (next.buildEndsAt && next.buildEndsAt <= now) {
@@ -71,8 +83,7 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
       return next;
     });
 
-    // Catch up training queue
-    const army = { ...parsed.army };
+    const army = { ...createInitialArmy(), ...(parsed.army ?? {}) };
     const trainingQueue = (parsed.trainingQueue || []).filter((item) => {
       if (item.endsAt <= now) {
         army[item.type] = (army[item.type] || 0) + 1;
@@ -81,12 +92,29 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
       return true;
     });
 
+    const todayKey = getTodayDateKey();
+    const dailyQuests =
+      parsed.dailyQuests && parsed.dailyQuests.dateKey === todayKey
+        ? { ...createEmptyDailyQuests(todayKey), ...parsed.dailyQuests }
+        : createEmptyDailyQuests(todayKey);
+
     return {
       state: {
-        ...createInitialGameState(),
+        ...base,
         ...parsed,
+        version: SAVE_VERSION,
         buildings,
+        obstacles: Array.isArray(parsed.obstacles) ? parsed.obstacles : base.obstacles,
         army,
+        troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
+        spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
+        kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
+        dailyQuests,
+        stats: { ...base.stats, ...(parsed.stats ?? {}) },
+        warMedals: typeof parsed.warMedals === 'number' ? parsed.warMedals : 0,
+        warLeague: parsed.warLeague
+          ? { ...base.warLeague, ...parsed.warLeague }
+          : base.warLeague,
         trainingQueue,
         lastSavedAt: now,
       },
@@ -112,6 +140,7 @@ export function saveGameState(state: GameState) {
 export function clearGameState(): GameState {
   try {
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(LEGACY_SAVE_KEY);
   } catch {
     // ignore
   }

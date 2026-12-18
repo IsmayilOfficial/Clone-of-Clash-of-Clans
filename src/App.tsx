@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AndroidShell } from './components/android/AndroidShell';
 import { ClashGame } from './components/game/ClashGame';
-import { getTownHallLevel } from './game/config';
+import { getTotalArmyCount, getTownHallLevel } from './game/config';
 import { sound } from './game/sound';
 import {
   clearGameState,
@@ -10,23 +10,27 @@ import {
   saveAndroidPrefs,
   saveGameState,
 } from './game/storage';
-import type { AndroidScreen, GameState } from './game/types';
+import type { AndroidNotification, AndroidScreen, GameState } from './game/types';
 
 export default function App() {
   const [initial] = useState(() => loadGameState());
   const [prefs, setPrefs] = useState(() => {
     const loaded = loadAndroidPrefs();
     sound.setMuted(loaded.muted);
+    sound.setMusicEnabled(loaded.musicEnabled);
     return loaded;
   });
 
   const [gameState, setGameState] = useState<GameState>(initial.state);
   const [screen, setScreen] = useState<AndroidScreen>('home');
   const [gameRunning, setGameRunning] = useState(false);
-  const [gameMode, setGameMode] = useState<'village' | 'raid'>('village');
+  const [gameMode, setGameMode] = useState<'village' | 'raid' | 'defense'>('village');
   const [backSignal, setBackSignal] = useState(0);
+  const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [notification, setNotification] = useState<AndroidNotification | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const notifTimerRef = useRef<number | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -34,14 +38,40 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const pushNotification = useCallback(
+    (title: string, body: string, action?: 'village' | 'quests' | 'army') => {
+      sound.playNotification();
+      setNotification({
+        id: `n-${Date.now()}`,
+        title,
+        body,
+        action,
+        createdAt: Date.now(),
+      });
+      if (notifTimerRef.current) window.clearTimeout(notifTimerRef.current);
+      notifTimerRef.current = window.setTimeout(() => setNotification(null), 4500);
+    },
+    []
+  );
+
+  // Determine day/night mode
+  const currentHour = new Date().getHours();
+  const isNight =
+    prefs.lightingMode === 'night' ||
+    (prefs.lightingMode === 'auto' && (currentHour >= 20 || currentHour < 6));
+
   // Offline collector catch-up greeting
   useEffect(() => {
     if (initial.offlineCollectedMinutes > 0) {
-      notify(`Xoş gəldin! ${initial.offlineCollectedMinutes} dəq ərzində resurslar toplandı.`);
+      pushNotification(
+        'Xoş gəldin!',
+        `${initial.offlineCollectedMinutes} dəq ərzində mədənlərin resurs topladı.`,
+        'village'
+      );
     }
-  }, [initial.offlineCollectedMinutes, notify]);
+  }, [initial.offlineCollectedMinutes, pushNotification]);
 
-  // Automatic localStorage persistence (debounced lightly)
+  // Automatic localStorage persistence
   useEffect(() => {
     const id = window.setTimeout(() => {
       saveGameState(gameState);
@@ -49,13 +79,13 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [gameState]);
 
-  // Save Android prefs
+  // Sync audio & music prefs
   useEffect(() => {
     sound.setMuted(prefs.muted);
+    sound.setMusicEnabled(prefs.musicEnabled);
     saveAndroidPrefs(prefs);
   }, [prefs]);
 
-  // Save immediately before closing tab
   useEffect(() => {
     const handleUnload = () => saveGameState(gameState);
     window.addEventListener('beforeunload', handleUnload);
@@ -83,6 +113,17 @@ export default function App() {
     notify('Kənd başlanğıc vəziyyətinə sıfırlandı.');
   };
 
+  const handleNotificationClick = (notif: AndroidNotification) => {
+    setNotification(null);
+    sound.playOpenApp();
+    setGameRunning(true);
+    setScreen('game');
+    setGameMode('village');
+    if (notif.action === 'quests' || notif.action === 'army') {
+      setOpenDrawerSignal(notif.action);
+    }
+  };
+
   const pendingLoot = gameState.buildings
     .filter((b) => b.type === 'gold_mine' || b.type === 'elixir_collector')
     .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
@@ -92,7 +133,7 @@ export default function App() {
     gold: gameState.gold,
     elixir: gameState.elixir,
     trophies: gameState.trophies,
-    armyReady: gameState.army.barbarian + gameState.army.archer + gameState.army.giant,
+    armyReady: getTotalArmyCount(gameState.army),
     pendingLoot,
   };
 
@@ -121,6 +162,25 @@ export default function App() {
           return { ...p, muted: next };
         });
       }}
+      musicEnabled={prefs.musicEnabled}
+      onToggleMusic={() => {
+        setPrefs((p) => {
+          const next = !p.musicEnabled;
+          if (next && p.muted) {
+            return { ...p, musicEnabled: true, muted: false };
+          }
+          return { ...p, musicEnabled: next };
+        });
+      }}
+      lightingMode={prefs.lightingMode}
+      onCycleLighting={() => {
+        sound.playTap();
+        setPrefs((p) => ({
+          ...p,
+          lightingMode: p.lightingMode === 'auto' ? 'day' : p.lightingMode === 'day' ? 'night' : 'auto',
+        }));
+      }}
+      isNight={isNight}
       brightness={prefs.brightness}
       onBrightnessChange={(brightness) => setPrefs((p) => ({ ...p, brightness }))}
       showGrid={gameState.showGrid}
@@ -131,6 +191,9 @@ export default function App() {
       batteryPct={prefs.batteryPct}
       lastSavedAt={gameState.lastSavedAt}
       onResetSave={handleResetSave}
+      notification={notification}
+      onDismissNotification={() => setNotification(null)}
+      onNotificationClick={handleNotificationClick}
       snapshot={snapshot}
     >
       {gameRunning && (
@@ -139,12 +202,15 @@ export default function App() {
           setState={setGameState}
           mode={gameMode}
           setMode={setGameMode}
+          isNight={isNight}
           backSignal={backSignal}
+          openDrawerSignal={openDrawerSignal}
+          onClearDrawerSignal={() => setOpenDrawerSignal(null)}
+          onPushNotification={pushNotification}
           onNotify={notify}
         />
       )}
 
-      {/* Subtle in-app toast notification */}
       {toast && (
         <div className="fixed top-[88px] left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-xl bg-neutral-950/92 border border-amber-400/40 text-xs sm:text-sm font-semibold text-white shadow-2xl pointer-events-none animate-pop-in whitespace-nowrap max-w-[92vw] truncate">
           {toast}

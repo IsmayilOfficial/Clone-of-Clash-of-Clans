@@ -8,9 +8,21 @@ export type BuildingType =
   | 'barracks'
   | 'army_camp'
   | 'cannon'
-  | 'archer_tower';
+  | 'archer_tower'
+  | 'mortar'
+  | 'wall';
 
-export type TroopType = 'barbarian' | 'archer' | 'giant';
+export type TroopType =
+  | 'barbarian'
+  | 'archer'
+  | 'giant'
+  | 'wall_breaker'
+  | 'wizard'
+  | 'dragon';
+
+export type SpellType = 'heal' | 'rage' | 'lightning';
+
+export type ObstacleType = 'tree' | 'rock' | 'bush';
 
 export type ResourceType = 'gold' | 'elixir';
 
@@ -21,23 +33,24 @@ export interface BuildingDefinition {
   name: string;
   shortDesc: string;
   category: BuildingCategory;
-  width: number; // grid cells wide
-  height: number; // grid cells tall
+  width: number;
+  height: number;
   costResource: ResourceType;
   baseCost: number;
   costMultiplier: number;
-  baseBuildTime: number; // seconds
+  baseBuildTime: number;
   baseHp: number;
   hpPerLevel: number;
   maxLevel: number;
   maxCountByTH: Record<number, number>;
-  productionPerMinute?: number; // base rate at lv 1 for collectors
-  collectorCapacity?: number; // base buffer at lv 1
-  storageBonus?: number; // base storage capacity bonus
-  armyCapacity?: number; // for army_camp
-  damage?: number; // for defenses
-  range?: number; // in grid tiles
-  fireInterval?: number; // seconds between shots
+  productionPerMinute?: number;
+  collectorCapacity?: number;
+  storageBonus?: number;
+  armyCapacity?: number;
+  damage?: number;
+  range?: number;
+  fireInterval?: number;
+  splashRadius?: number;
   canTargetAir?: boolean;
   unlockTH: number;
 }
@@ -48,38 +61,81 @@ export interface TroopDefinition {
   shortDesc: string;
   housing: number;
   elixirCost: number;
-  trainTime: number; // seconds
+  trainTime: number;
   hp: number;
   damage: number;
-  range: number; // tiles
-  speed: number; // tiles per second
-  attackInterval: number; // seconds
+  range: number;
+  speed: number;
+  attackInterval: number;
   prefersDefense: boolean;
+  prefersWalls?: boolean;
+  splashRadius?: number;
+  wallDamageMultiplier?: number;
+  isFlying?: boolean;
+  unlockTH: number;
   color: string;
+}
+
+export interface SpellDefinition {
+  type: SpellType;
+  name: string;
+  shortDesc: string;
+  elixirCost: number;
+  radius: number;
+  duration: number; // 0 for instant
+  color: string;
+  unlockTH: number;
+}
+
+export interface ObstacleInstance {
+  id: string;
+  type: ObstacleType;
+  x: number;
+  y: number;
+  gemReward: number;
+  clearCost: number;
+  clearResource: ResourceType;
 }
 
 export interface BuildingInstance {
   id: string;
   type: BuildingType;
   level: number;
-  x: number; // top-left grid col
-  y: number; // top-left grid row
-  storedResource: number; // uncollected gold/elixir for collectors
-  buildEndsAt: number | null; // epoch ms while constructing/upgrading
+  x: number;
+  y: number;
+  storedResource: number;
+  buildEndsAt: number | null;
   isNewBuild?: boolean;
 }
 
 export interface TrainingItem {
   id: string;
   type: TroopType;
-  startedAt: number; // epoch ms (or queued)
-  endsAt: number; // epoch ms
+  startedAt: number;
+  endsAt: number;
 }
 
-export interface ArmyCounts {
-  barbarian: number;
-  archer: number;
-  giant: number;
+export type ArmyCounts = Record<TroopType, number>;
+export type TroopLevels = Record<TroopType, number>;
+export type SpellCounts = Record<SpellType, number>;
+
+export interface DailyQuestProgress {
+  dateKey: string;
+  raidsWon: number;
+  resourcesCollected: number;
+  troopsTrained: number;
+  spellsCast: number;
+  claimedIds: string[];
+}
+
+export interface LifetimeStats {
+  totalUpgrades: number;
+  totalStarsEarned: number;
+  obstaclesCleared: number;
+  spellsCast: number;
+  defensesWon: number;
+  totalDefenses: number;
+  claimedAchievements: string[];
 }
 
 export interface GameState {
@@ -87,10 +143,20 @@ export interface GameState {
   gold: number;
   elixir: number;
   gems: number;
+  warMedals: number;
   trophies: number;
   buildings: BuildingInstance[];
+  obstacles: ObstacleInstance[];
   army: ArmyCounts;
+  troopLevels: TroopLevels;
+  kingLevel: number;
+  spells: SpellCounts;
   trainingQueue: TrainingItem[];
+  starBonusStars: number; // 0..5
+  starBonusChestsClaimed: number;
+  dailyQuests: DailyQuestProgress;
+  stats: LifetimeStats;
+  warLeague: WarLeagueState;
   wins: number;
   totalRaids: number;
   lastSavedAt: number;
@@ -99,8 +165,8 @@ export interface GameState {
 
 export interface FloatingText {
   id: string;
-  x: number; // percentage 0..100
-  y: number; // percentage 0..100
+  x: number;
+  y: number;
   text: string;
   color: string;
   createdAt: number;
@@ -124,6 +190,16 @@ export interface EnemyBaseTemplate {
 
 export type AndroidScreen = 'home' | 'game' | 'recents';
 
+export type LightingMode = 'auto' | 'day' | 'night';
+
+export interface AndroidNotification {
+  id: string;
+  title: string;
+  body: string;
+  action?: 'village' | 'quests' | 'army';
+  createdAt: number;
+}
+
 export interface RaidBuildingState {
   id: string;
   type: BuildingType;
@@ -144,29 +220,53 @@ export interface RaidBuildingState {
 
 export interface RaidUnitState {
   id: string;
-  type: TroopType;
-  x: number; // continuous grid coords (center)
+  type: TroopType | 'king';
+  isEnemy?: boolean;
+  x: number;
   y: number;
   hp: number;
   maxHp: number;
-  facing: number; // 1 right, -1 left
+  damage: number;
+  speed: number;
+  range: number;
+  attackInterval: number;
+  splashRadius?: number;
+  wallDamageMultiplier?: number;
+  prefersDefense?: boolean;
+  prefersWalls?: boolean;
+  isFlying?: boolean;
+  facing: number;
   targetId: string | null;
   lastAttackAt: number;
   lastHitAt: number;
   alive: boolean;
   isAttacking: boolean;
+  ragedUntil?: number;
+  abilityUntil?: number;
+}
+
+export interface ActiveSpellState {
+  id: string;
+  type: SpellType;
+  x: number; // grid coords
+  y: number;
+  radius: number;
+  startedAt: number;
+  endsAt: number;
+  lastPulseAt: number;
 }
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame';
   fromX: number;
   fromY: number;
   toX: number;
   toY: number;
-  progress: number; // 0..1
+  progress: number;
   speed: number;
   color: string;
+  splashRadius?: number;
 }
 
 export interface ExplosionState {
@@ -188,4 +288,63 @@ export interface RaidSummary {
   enemyName: string;
   deployedCount: number;
   survivingCount: number;
+  spellsUsed: number;
+  isDefense?: boolean;
+  isWarAttack?: boolean;
+  warSlotId?: string;
 }
+
+export interface RivalClanInfo {
+  id: string;
+  name: string;
+  tag: string;
+  color: string;
+  leagueName: string;
+  powerScore: number;
+  wins: number;
+  members: number;
+}
+
+export interface WarTargetSlot {
+  id: string;
+  slotNumber: number;
+  defenderName: string;
+  thLevel: number;
+  difficultyLabel: string;
+  attacked: boolean;
+  starsEarned: number;
+  destructionPct: number;
+  base: EnemyBaseTemplate;
+}
+
+export interface WarHistoryEntry {
+  id: string;
+  rivalName: string;
+  rivalTag: string;
+  leagueName: string;
+  playerStars: number;
+  rivalStars: number;
+  outcome: 'win' | 'draw' | 'loss';
+  medalsEarned: number;
+  bonusGold: number;
+  bonusElixir: number;
+  completedAt: number;
+}
+
+export interface WarLeagueState {
+  status: 'idle' | 'matching' | 'active' | 'completed';
+  seasonNumber: number;
+  leagueId: string;
+  rivalClan: RivalClanInfo | null;
+  enemySlots: WarTargetSlot[];
+  attacksLeft: number;
+  playerStars: number;
+  rivalStars: number;
+  rewardsClaimed: boolean;
+  pendingMedals: number;
+  pendingBonusGold: number;
+  pendingBonusElixir: number;
+  lastOutcome: 'win' | 'draw' | 'loss' | null;
+  history: WarHistoryEntry[];
+}
+

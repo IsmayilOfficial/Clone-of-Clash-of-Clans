@@ -2,10 +2,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import {
   BatteryCharging,
   BatteryFull,
+  Bell,
   ChevronDown,
   ChevronLeft,
   Circle,
   Grid3x3,
+  Moon,
+  Music,
   RotateCcw,
   Shield,
   Square,
@@ -15,7 +18,7 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import type { AndroidScreen } from '../../game/types';
+import type { AndroidNotification, AndroidScreen, LightingMode } from '../../game/types';
 import { formatNumber } from '../../game/config';
 
 const WALLPAPER_URL = '/src/assets/images/android_wallpaper_1797633740216.jpg';
@@ -33,6 +36,11 @@ interface AndroidShellProps {
   onBackPress: () => void;
   muted: boolean;
   onToggleMute: () => void;
+  musicEnabled: boolean;
+  onToggleMusic: () => void;
+  lightingMode: LightingMode;
+  onCycleLighting: () => void;
+  isNight: boolean;
   brightness: number;
   onBrightnessChange: (value: number) => void;
   showGrid: boolean;
@@ -40,6 +48,9 @@ interface AndroidShellProps {
   batteryPct: number;
   lastSavedAt: number;
   onResetSave: () => void;
+  notification: AndroidNotification | null;
+  onDismissNotification: () => void;
+  onNotificationClick: (notif: AndroidNotification) => void;
   snapshot: {
     thLevel: number;
     gold: number;
@@ -60,6 +71,11 @@ export function AndroidShell({
   onBackPress,
   muted,
   onToggleMute,
+  musicEnabled,
+  onToggleMusic,
+  lightingMode,
+  onCycleLighting,
+  isNight,
   brightness,
   onBrightnessChange,
   showGrid,
@@ -67,6 +83,9 @@ export function AndroidShell({
   batteryPct,
   lastSavedAt,
   onResetSave,
+  notification,
+  onDismissNotification,
+  onNotificationClick,
   snapshot,
   children,
 }: AndroidShellProps) {
@@ -87,6 +106,9 @@ export function AndroidShell({
 
   const savedDate = new Date(lastSavedAt);
   const savedLabel = `${String(savedDate.getHours()).padStart(2, '0')}:${String(savedDate.getMinutes()).padStart(2, '0')}`;
+
+  const lightingLabel =
+    lightingMode === 'auto' ? `Avto (${isNight ? 'Gecə' : 'Gündüz'})` : lightingMode === 'night' ? 'Gecə' : 'Gündüz';
 
   const handleBack = () => {
     if (shadeOpen) {
@@ -109,7 +131,7 @@ export function AndroidShell({
       style={{ filter: `brightness(${brightness})` }}
     >
       {/* Slim Android Status Bar */}
-      <header className="relative z-50 flex items-center justify-between h-8 px-4 bg-neutral-950/90 border-b border-white/10 text-xs font-medium shrink-0">
+      <header className="relative z-50 flex items-center justify-between h-8 px-4 bg-neutral-950/92 border-b border-white/10 text-xs font-medium shrink-0">
         <div className="flex items-center gap-3 tabular-nums">
           <span className="font-semibold text-white">{hours}:{minutes}</span>
           <span className="hidden sm:inline text-neutral-400">{dateLabel}</span>
@@ -131,6 +153,12 @@ export function AndroidShell({
           aria-expanded={shadeOpen}
           aria-label="Sürətli tənzimləmələri aç"
         >
+          {musicEnabled && !muted && <Music className="w-3.5 h-3.5 text-amber-300" />}
+          {isNight ? (
+            <Moon className="w-3.5 h-3.5 text-indigo-300" />
+          ) : (
+            <Sun className="w-3.5 h-3.5 text-amber-300" />
+          )}
           {muted ? (
             <VolumeX className="w-3.5 h-3.5 text-rose-400" />
           ) : (
@@ -149,11 +177,40 @@ export function AndroidShell({
         </button>
       </header>
 
+      {/* Live Android Heads-Up Notification Banner */}
+      {notification && (
+        <div className="fixed top-10 left-1/2 -translate-x-1/2 z-[70] w-[min(420px,calc(100vw-24px))] animate-pop-in">
+          <div className="flex items-start gap-3 px-4 py-3 rounded-2xl bg-neutral-900/95 backdrop-blur-md border border-amber-400/40 shadow-2xl">
+            <button
+              type="button"
+              onClick={() => onNotificationClick(notification)}
+              className="flex items-start gap-3 flex-1 text-left cursor-pointer"
+            >
+              <div className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/35 flex items-center justify-center shrink-0 mt-0.5">
+                <Bell className="w-4 h-4 text-amber-300" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white">{notification.title}</div>
+                <div className="text-xs text-neutral-300 truncate">{notification.body}</div>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={onDismissNotification}
+              className="p-1 rounded hover:bg-white/10 text-neutral-400 hover:text-white cursor-pointer"
+              aria-label="Bildirişi bağla"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Pull-down Quick Settings Shade */}
       {shadeOpen && (
         <div className="fixed inset-0 z-40" onClick={() => { setShadeOpen(false); setConfirmReset(false); }}>
           <div
-            className="absolute top-8 right-3 sm:right-4 w-[min(360px,calc(100vw-24px))] bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-4 shadow-2xl animate-pop-in"
+            className="absolute top-8 right-3 sm:right-4 w-[min(370px,calc(100vw-24px))] bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-4 shadow-2xl animate-pop-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -183,6 +240,34 @@ export function AndroidShell({
               >
                 {muted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 shrink-0" />}
                 <span className="text-xs font-semibold whitespace-nowrap">{muted ? 'Səs bağlıdır' : 'Səs açıqdır'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleMusic}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  musicEnabled
+                    ? 'bg-amber-500/20 border-amber-400/40 text-amber-100'
+                    : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
+                }`}
+              >
+                <Music className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-semibold whitespace-nowrap">
+                  {musicEnabled ? 'Musiqi açıq' : 'Musiqi bağlı'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onCycleLighting}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  isNight
+                    ? 'bg-indigo-500/20 border-indigo-400/40 text-indigo-100'
+                    : 'bg-sky-500/15 border-sky-400/35 text-sky-100'
+                }`}
+              >
+                {isNight ? <Moon className="w-4 h-4 shrink-0" /> : <Sun className="w-4 h-4 shrink-0" />}
+                <span className="text-xs font-semibold truncate">{lightingLabel}</span>
               </button>
 
               <button
@@ -260,7 +345,6 @@ export function AndroidShell({
 
       {/* Main Content Area */}
       <main className="relative flex-1 min-h-0 overflow-hidden">
-        {/* Android Home Launcher */}
         {screen === 'home' && (
           <div className="relative flex flex-col items-center justify-between h-full w-full p-6 sm:p-10 overflow-hidden">
             {!wallpaperFailed ? (
@@ -269,14 +353,15 @@ export function AndroidShell({
                 alt="Android fon şəkli"
                 referrerPolicy="no-referrer"
                 onError={() => setWallpaperFailed(true)}
-                className="absolute inset-0 w-full h-full object-cover"
+                className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${
+                  isNight ? 'brightness-75 saturate-90' : 'brightness-105'
+                }`}
               />
             ) : (
               <div className="absolute inset-0 bg-gradient-to-b from-slate-800 via-slate-900 to-emerald-950" />
             )}
             <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/55" />
 
-            {/* Top Live Clock Widget */}
             <div className="relative z-10 flex flex-col items-center text-center mt-4 sm:mt-8">
               <div className="font-display text-6xl sm:text-8xl font-bold tracking-tight text-white tabular-nums drop-shadow-lg">
                 {hours}:{minutes}
@@ -285,7 +370,6 @@ export function AndroidShell({
                 {dateLabel}
               </div>
 
-              {/* Quiet inline village status */}
               <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 rounded-2xl bg-black/35 backdrop-blur-md border border-white/15 text-xs sm:text-sm text-white/90 tabular-nums">
                 <span>Town Hall {snapshot.thLevel}</span>
                 <span className="text-white/40" aria-hidden="true">·</span>
@@ -297,12 +381,11 @@ export function AndroidShell({
               </div>
             </div>
 
-            {/* Center Single App Icon */}
             <div className="relative z-10 flex flex-col items-center my-auto">
               <button
                 type="button"
                 onClick={onLaunchGame}
-                className="group flex flex-col items-center gap-3 focus-visible:outline-amber-400 cursor-pointer"
+                className="group flex flex-col items-center gap-3 cursor-pointer"
               >
                 <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
                   {!iconFailed ? (
@@ -333,14 +416,12 @@ export function AndroidShell({
               </p>
             </div>
 
-            {/* Quiet bottom launcher hint */}
             <div className="relative z-10 text-xs text-white/70">
               Yüngül Android Emulator · Yalnız Clash of Clans
             </div>
           </div>
         )}
 
-        {/* Recents Multitasking Switcher */}
         {screen === 'recents' && (
           <div className="relative flex flex-col items-center justify-center h-full w-full p-6 overflow-hidden">
             {!wallpaperFailed ? (
@@ -362,12 +443,7 @@ export function AndroidShell({
                 <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
                   <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
                     <div className="flex items-center gap-2.5">
-                      <img
-                        src={APP_ICON_URL}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="w-6 h-6 rounded-md object-cover"
-                      />
+                      <img src={APP_ICON_URL} alt="" referrerPolicy="no-referrer" className="w-6 h-6 rounded-md object-cover" />
                       <span className="text-sm font-semibold text-white">Clash of Clans</span>
                     </div>
                     <button
@@ -411,7 +487,7 @@ export function AndroidShell({
                   <button
                     type="button"
                     onClick={onLaunchGame}
-                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-bold transition-colors cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-bold cursor-pointer"
                   >
                     Clash of Clans aç
                   </button>
@@ -421,7 +497,6 @@ export function AndroidShell({
           </div>
         )}
 
-        {/* Active Game Screen (kept mounted when running for instant resume) */}
         <div className={`h-full w-full ${screen === 'game' ? 'block' : 'hidden'}`}>
           {children}
         </div>

@@ -1,28 +1,37 @@
 import type {
+  ArmyCounts,
   BuildingDefinition,
   BuildingInstance,
   BuildingType,
+  DailyQuestProgress,
   EnemyBaseTemplate,
   GameState,
+  ObstacleInstance,
+  SpellCounts,
+  SpellDefinition,
+  SpellType,
   TroopDefinition,
+  TroopLevels,
   TroopType,
 } from './types';
+import { createInitialWarLeagueState } from './warLeague';
 
 export const GRID_COLS = 12;
 export const GRID_ROWS = 8;
 
-export const SAVE_KEY = 'fm_coc_save_v1';
-export const SAVE_VERSION = 1;
+export const SAVE_KEY = 'fm_coc_save_v2';
+export const SAVE_VERSION = 2;
 
-export const BASE_GOLD_CAPACITY = 6000;
-export const BASE_ELIXIR_CAPACITY = 5000;
-export const BASE_ARMY_CAPACITY = 16;
+export const BASE_GOLD_CAPACITY = 7500;
+export const BASE_ELIXIR_CAPACITY = 6500;
+export const BASE_ARMY_CAPACITY = 20;
+export const MAX_SPELLS_CAPACITY = 6;
 
 export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
   town_hall: {
     type: 'town_hall',
     name: 'Town Hall',
-    shortDesc: 'Kəndin mərkəzi. Səviyyəsi yeni binaları və güclənmələri açır.',
+    shortDesc: 'Kəndin ürəyi. Səviyyəsi yeni binalar, əsgərlər və güclü müdafiə açır.',
     category: 'core',
     width: 2,
     height: 2,
@@ -30,8 +39,8 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 2200,
     costMultiplier: 1.55,
     baseBuildTime: 10,
-    baseHp: 900,
-    hpPerLevel: 260,
+    baseHp: 950,
+    hpPerLevel: 280,
     maxLevel: 8,
     maxCountByTH: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
     unlockTH: 1,
@@ -39,7 +48,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
   house: {
     type: 'house',
     name: 'Ev',
-    shortDesc: 'Əlavə inşaatçı yuvası və kənd əhalisi təmin edir.',
+    shortDesc: 'İnşaatçı sayını artırır və kəndin rifahını yüksəldir.',
     category: 'core',
     width: 1,
     height: 1,
@@ -47,7 +56,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 450,
     costMultiplier: 1.45,
     baseBuildTime: 5,
-    baseHp: 220,
+    baseHp: 230,
     hpPerLevel: 55,
     maxLevel: 6,
     maxCountByTH: { 1: 2, 2: 2, 3: 3, 4: 3, 5: 4, 6: 5, 7: 5, 8: 6 },
@@ -56,7 +65,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
   gold_mine: {
     type: 'gold_mine',
     name: 'Qızıl Mədəni',
-    shortDesc: 'Zamanla avtomatik qızıl istehsal edir. Yığmaq üçün üstünə bas.',
+    shortDesc: 'Zamanla avtomatik qızıl çıxarır. Üstündəki qızıl balona toxunaraq yığ.',
     category: 'resource',
     width: 1,
     height: 1,
@@ -68,14 +77,14 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     hpPerLevel: 60,
     maxLevel: 8,
     maxCountByTH: { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 4, 7: 4, 8: 5 },
-    productionPerMinute: 45,
-    collectorCapacity: 320,
+    productionPerMinute: 48,
+    collectorCapacity: 360,
     unlockTH: 1,
   },
   elixir_collector: {
     type: 'elixir_collector',
     name: 'Eliksir Toplayıcısı',
-    shortDesc: 'Zamanla avtomatik eliksir toplayır. Əsgər hazırlamaq üçün əsasdır.',
+    shortDesc: 'Sehrli eliksir yığır. Əsgər hazırlamaq və iksir yaratmaq üçün vacibdir.',
     category: 'resource',
     width: 1,
     height: 1,
@@ -87,14 +96,14 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     hpPerLevel: 60,
     maxLevel: 8,
     maxCountByTH: { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 4, 7: 4, 8: 5 },
-    productionPerMinute: 42,
-    collectorCapacity: 300,
+    productionPerMinute: 45,
+    collectorCapacity: 340,
     unlockTH: 1,
   },
   gold_storage: {
     type: 'gold_storage',
     name: 'Qızıl Anbarı',
-    shortDesc: 'Maksimum qızıl tutumunu artırır.',
+    shortDesc: 'Maksimum qızıl tutumunu artırır və sərvətini qoruyur.',
     category: 'resource',
     width: 1,
     height: 1,
@@ -102,11 +111,11 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 500,
     costMultiplier: 1.5,
     baseBuildTime: 6,
-    baseHp: 420,
+    baseHp: 440,
     hpPerLevel: 120,
     maxLevel: 8,
     maxCountByTH: { 1: 1, 2: 1, 3: 2, 4: 2, 5: 2, 6: 3, 7: 3, 8: 3 },
-    storageBonus: 5500,
+    storageBonus: 6500,
     unlockTH: 1,
   },
   elixir_storage: {
@@ -120,17 +129,17 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 500,
     costMultiplier: 1.5,
     baseBuildTime: 6,
-    baseHp: 420,
+    baseHp: 440,
     hpPerLevel: 120,
     maxLevel: 8,
     maxCountByTH: { 1: 1, 2: 1, 3: 2, 4: 2, 5: 2, 6: 3, 7: 3, 8: 3 },
-    storageBonus: 5000,
+    storageBonus: 6000,
     unlockTH: 1,
   },
   barracks: {
     type: 'barracks',
     name: 'Barak',
-    shortDesc: 'Barbar, Oxçu və Nəhəng hazırlanmasını sürətləndirir.',
+    shortDesc: 'Əsgərlərin hazırlanma sürətini artırır və orduya güc qatır.',
     category: 'army',
     width: 1,
     height: 1,
@@ -138,8 +147,8 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 600,
     costMultiplier: 1.5,
     baseBuildTime: 7,
-    baseHp: 340,
-    hpPerLevel: 80,
+    baseHp: 350,
+    hpPerLevel: 85,
     maxLevel: 6,
     maxCountByTH: { 1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 3, 8: 3 },
     unlockTH: 1,
@@ -147,7 +156,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
   army_camp: {
     type: 'army_camp',
     name: 'Ordu Düşərgəsi',
-    shortDesc: 'Hücum üçün saxlanılan maksimum əsgər sayını artırır.',
+    shortDesc: 'Döyüşə hazır əsgər tutumunu genişləndirir.',
     category: 'army',
     width: 2,
     height: 2,
@@ -155,17 +164,17 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 850,
     costMultiplier: 1.5,
     baseBuildTime: 8,
-    baseHp: 360,
-    hpPerLevel: 90,
+    baseHp: 370,
+    hpPerLevel: 95,
     maxLevel: 6,
     maxCountByTH: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 2 },
-    armyCapacity: 10,
+    armyCapacity: 14,
     unlockTH: 2,
   },
   cannon: {
     type: 'cannon',
     name: 'Top',
-    shortDesc: 'Güclü yerüstü müdafiə topu. Nəhəng və Barbarlara qarşı təsirlidir.',
+    shortDesc: 'Yerüstü hücumçulara güclü və sabit top atəşi açır.',
     category: 'defense',
     width: 1,
     height: 1,
@@ -173,19 +182,19 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 700,
     costMultiplier: 1.5,
     baseBuildTime: 7,
-    baseHp: 380,
-    hpPerLevel: 100,
+    baseHp: 400,
+    hpPerLevel: 105,
     maxLevel: 8,
     maxCountByTH: { 1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4 },
-    damage: 24,
+    damage: 25,
     range: 3.4,
-    fireInterval: 1.15,
+    fireInterval: 1.12,
     unlockTH: 1,
   },
   archer_tower: {
     type: 'archer_tower',
     name: 'Oxçu Qülləsi',
-    shortDesc: 'Uzaq məsafədən sürətli ox atan müdafiə qülləsi.',
+    shortDesc: 'Həm yerüstü, həm də uçan Əjdahaları uzaqdan vurur.',
     category: 'defense',
     width: 1,
     height: 1,
@@ -193,15 +202,54 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     baseCost: 950,
     costMultiplier: 1.5,
     baseBuildTime: 8,
-    baseHp: 350,
-    hpPerLevel: 95,
+    baseHp: 370,
+    hpPerLevel: 100,
     maxLevel: 8,
     maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 2, 5: 2, 6: 3, 7: 3, 8: 4 },
-    damage: 17,
+    damage: 19,
     range: 4.3,
     fireInterval: 0.78,
     canTargetAir: true,
     unlockTH: 2,
+  },
+  mortar: {
+    type: 'mortar',
+    name: 'Minomyot',
+    shortDesc: 'Ağır mərmilərlə bir qrup yerüstü əsgərə sahəvi zərər verir.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 1400,
+    costMultiplier: 1.55,
+    baseBuildTime: 9,
+    baseHp: 430,
+    hpPerLevel: 115,
+    maxLevel: 6,
+    maxCountByTH: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3 },
+    damage: 38,
+    range: 4.8,
+    fireInterval: 2.6,
+    splashRadius: 1.15,
+    canTargetAir: false,
+    unlockTH: 3,
+  },
+  wall: {
+    type: 'wall',
+    name: 'Divar',
+    shortDesc: 'Düşmənin yolunu kəsən möhkəm daş sədd. Uçan əsgərləri saxlamır.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 140,
+    costMultiplier: 1.6,
+    baseBuildTime: 2,
+    baseHp: 380,
+    hpPerLevel: 190,
+    maxLevel: 6,
+    maxCountByTH: { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 7: 28, 8: 32 },
+    unlockTH: 1,
   },
 };
 
@@ -211,7 +259,7 @@ export const TROOP_DEFS: Record<TroopType, TroopDefinition> = {
   barbarian: {
     type: 'barbarian',
     name: 'Barbar',
-    shortDesc: 'Sürətli yaxın döyüşçü. Hər binaya cəsarətlə hücum edir.',
+    shortDesc: 'Qılıncı ilə hər binaya qorxmadan hücum edən cəsur döyüşçü.',
     housing: 1,
     elixirCost: 60,
     trainTime: 2,
@@ -221,41 +269,161 @@ export const TROOP_DEFS: Record<TroopType, TroopDefinition> = {
     speed: 1.55,
     attackInterval: 0.85,
     prefersDefense: false,
+    unlockTH: 1,
     color: '#f59e0b',
   },
   archer: {
     type: 'archer',
     name: 'Oxçu',
-    shortDesc: 'Uzaq məsafədən dəqiq ox atır, divar və təhlükədən qaçır.',
+    shortDesc: 'Uzaqdan dəqiq ox yağdırır və divarın arxasından vura bilir.',
     housing: 1,
     elixirCost: 90,
-    trainTime: 2.5,
-    hp: 55,
+    trainTime: 2.4,
+    hp: 58,
     damage: 24,
-    range: 3.1,
+    range: 3.15,
     speed: 1.65,
     attackInterval: 0.75,
     prefersDefense: false,
+    unlockTH: 1,
     color: '#ec4899',
   },
   giant: {
     type: 'giant',
     name: 'Nəhəng',
-    shortDesc: 'Çox davamlıdır. İlk olaraq müdafiə toplarını və qüllələri hədəfləyir.',
+    shortDesc: 'Zərbələri öz üzərinə çəkir və ilk olaraq müdafiə qüllələrini dağıdır.',
     housing: 4,
-    elixirCost: 260,
-    trainTime: 4.5,
-    hp: 380,
+    elixirCost: 250,
+    trainTime: 4,
+    hp: 400,
     damage: 36,
     range: 0.9,
-    speed: 0.92,
-    attackInterval: 1.2,
+    speed: 0.95,
+    attackInterval: 1.18,
     prefersDefense: true,
+    unlockTH: 1,
     color: '#38bdf8',
+  },
+  wall_breaker: {
+    type: 'wall_breaker',
+    name: 'Divar Sındıran',
+    shortDesc: 'Sürətlə divara qaçıb partlayır və 10 qat çox divar zərəri vurur.',
+    housing: 2,
+    elixirCost: 140,
+    trainTime: 2.8,
+    hp: 52,
+    damage: 45,
+    range: 0.8,
+    speed: 2.15,
+    attackInterval: 0.9,
+    prefersDefense: false,
+    prefersWalls: true,
+    splashRadius: 1.1,
+    wallDamageMultiplier: 10,
+    unlockTH: 2,
+    color: '#f97316',
+  },
+  wizard: {
+    type: 'wizard',
+    name: 'Sehrbaz',
+    shortDesc: 'Alov kürələri ataraq yaxınlıqdakı binalara sahəvi zərər verir.',
+    housing: 3,
+    elixirCost: 220,
+    trainTime: 3.5,
+    hp: 105,
+    damage: 46,
+    range: 3.0,
+    speed: 1.4,
+    attackInterval: 1.15,
+    prefersDefense: false,
+    splashRadius: 0.95,
+    unlockTH: 3,
+    color: '#a855f7',
+  },
+  dragon: {
+    type: 'dragon',
+    name: 'Əjdaha',
+    shortDesc: 'Divarların üstündən uçub alov püskürür. Yalnız Oxçu Qülləsi ona dəyir.',
+    housing: 6,
+    elixirCost: 480,
+    trainTime: 5.5,
+    hp: 560,
+    damage: 68,
+    range: 2.3,
+    speed: 1.25,
+    attackInterval: 1.2,
+    prefersDefense: false,
+    splashRadius: 1.25,
+    isFlying: true,
+    unlockTH: 4,
+    color: '#ef4444',
   },
 };
 
-export const TROOP_ORDER: TroopType[] = ['barbarian', 'archer', 'giant'];
+export const TROOP_ORDER: TroopType[] = [
+  'barbarian',
+  'archer',
+  'giant',
+  'wall_breaker',
+  'wizard',
+  'dragon',
+];
+
+export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
+  heal: {
+    type: 'heal',
+    name: 'Şəfa İksiri',
+    shortDesc: '5 saniyə ərzində dairə daxilindəki əsgərləri davamlı sağaldır.',
+    elixirCost: 190,
+    radius: 1.95,
+    duration: 5.0,
+    color: '#22c55e',
+    unlockTH: 1,
+  },
+  rage: {
+    type: 'rage',
+    name: 'Qəzəb İksiri',
+    shortDesc: '6 saniyə ərzində əsgərlərin sürətini +50% və zərərini +70% artırır.',
+    elixirCost: 240,
+    radius: 2.1,
+    duration: 6.0,
+    color: '#c026d3',
+    unlockTH: 2,
+  },
+  lightning: {
+    type: 'lightning',
+    name: 'İldırım',
+    shortDesc: 'Seçilən nöqtəyə ani ildırım çaxaraq müdafiə qüllələrini sarsıdır.',
+    elixirCost: 210,
+    radius: 1.45,
+    duration: 0,
+    color: '#38bdf8',
+    unlockTH: 1,
+  },
+};
+
+export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning'];
+
+export function getKingStats(level: number) {
+  return {
+    hp: 620 + (level - 1) * 140,
+    damage: 44 + (level - 1) * 12,
+    range: 0.95,
+    speed: 1.25,
+    attackInterval: 0.95,
+    upgradeGold: Math.round(1600 * Math.pow(1.45, level - 1) / 50) * 50,
+  };
+}
+
+export function getTroopScaledStats(type: TroopType, level: number) {
+  const def = TROOP_DEFS[type];
+  const mult = 1 + (Math.max(1, level) - 1) * 0.18;
+  return {
+    hp: Math.round(def.hp * mult),
+    damage: Math.round(def.damage * mult),
+    upgradeCost: Math.round((850 + def.elixirCost * 3.5) * Math.pow(1.55, level - 1) / 50) * 50,
+  };
+}
 
 export function getBuildingUpgradeCost(type: BuildingType, currentLevel: number): number {
   const def = BUILDING_DEFS[type];
@@ -264,7 +432,8 @@ export function getBuildingUpgradeCost(type: BuildingType, currentLevel: number)
 
 export function getBuildingBuildTime(type: BuildingType, targetLevel: number): number {
   const def = BUILDING_DEFS[type];
-  return Math.round(def.baseBuildTime + (targetLevel - 1) * 3.5);
+  if (type === 'wall') return 1;
+  return Math.round(def.baseBuildTime + (targetLevel - 1) * 3.2);
 }
 
 export function getBuildingMaxHp(type: BuildingType, level: number): number {
@@ -309,12 +478,10 @@ export function getResourceCapacities(buildings: BuildingInstance[]): {
   let maxElixir = BASE_ELIXIR_CAPACITY;
   for (const b of buildings) {
     if (b.type === 'gold_storage') {
-      const def = BUILDING_DEFS.gold_storage;
-      maxGold += Math.round((def.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
+      maxGold += Math.round((BUILDING_DEFS.gold_storage.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
     }
     if (b.type === 'elixir_storage') {
-      const def = BUILDING_DEFS.elixir_storage;
-      maxElixir += Math.round((def.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
+      maxElixir += Math.round((BUILDING_DEFS.elixir_storage.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
     }
   }
   return { maxGold, maxElixir };
@@ -324,13 +491,13 @@ export function getArmyCapacity(buildings: BuildingInstance[]): number {
   let cap = BASE_ARMY_CAPACITY;
   for (const b of buildings) {
     if (b.type === 'army_camp') {
-      cap += (BUILDING_DEFS.army_camp.armyCapacity ?? 10) + (b.level - 1) * 4;
+      cap += (BUILDING_DEFS.army_camp.armyCapacity ?? 14) + (b.level - 1) * 5;
     }
   }
   return cap;
 }
 
-export function getArmyUsed(army: Record<TroopType, number>, queue: { type: TroopType }[] = []): number {
+export function getArmyUsed(army: ArmyCounts, queue: { type: TroopType }[] = []): number {
   let total = 0;
   for (const t of TROOP_ORDER) {
     total += (army[t] || 0) * TROOP_DEFS[t].housing;
@@ -339,6 +506,14 @@ export function getArmyUsed(army: Record<TroopType, number>, queue: { type: Troo
     total += TROOP_DEFS[item.type].housing;
   }
   return total;
+}
+
+export function getTotalArmyCount(army: ArmyCounts): number {
+  return TROOP_ORDER.reduce((sum, t) => sum + (army[t] || 0), 0);
+}
+
+export function getTotalSpellsCount(spells: SpellCounts): number {
+  return SPELL_ORDER.reduce((sum, s) => sum + (spells[s] || 0), 0);
 }
 
 export function getTrainingSpeedMultiplier(buildings: BuildingInstance[]): number {
@@ -360,6 +535,7 @@ export function getBuilderCapacity(buildings: BuildingInstance[]): number {
 
 export function canPlaceBuildingAt(
   buildings: BuildingInstance[],
+  obstacles: ObstacleInstance[],
   type: BuildingType,
   x: number,
   y: number,
@@ -379,18 +555,164 @@ export function canPlaceBuildingAt(
       y + def.height > other.y;
     if (overlaps) return false;
   }
+  for (const obs of obstacles) {
+    const overlaps = x < obs.x + 1 && x + def.width > obs.x && y < obs.y + 1 && y + def.height > obs.y;
+    if (overlaps) return false;
+  }
   return true;
 }
 
-export function findFirstFreeSlot(buildings: BuildingInstance[], type: BuildingType): { x: number; y: number } | null {
-  for (let y = 0; y < GRID_ROWS; y++) {
-    for (let x = 0; x < GRID_COLS; x++) {
-      if (canPlaceBuildingAt(buildings, type, x, y)) {
-        return { x, y };
-      }
-    }
-  }
-  return null;
+export function getTodayDateKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function createEmptyDailyQuests(dateKey = getTodayDateKey()): DailyQuestProgress {
+  return {
+    dateKey,
+    raidsWon: 0,
+    resourcesCollected: 0,
+    troopsTrained: 0,
+    spellsCast: 0,
+    claimedIds: [],
+  };
+}
+
+export interface QuestDefinition {
+  id: string;
+  title: string;
+  desc: string;
+  target: number;
+  rewardGold: number;
+  rewardElixir: number;
+  rewardGems: number;
+  getValue: (state: GameState) => number;
+}
+
+export const DAILY_QUEST_DEFS: QuestDefinition[] = [
+  {
+    id: 'dq_win_2',
+    title: 'Gündəlik Zəfər',
+    desc: 'Rəqib kəndlərinə 2 qalib hücum et',
+    target: 2,
+    rewardGold: 1200,
+    rewardElixir: 900,
+    rewardGems: 15,
+    getValue: (s) => s.dailyQuests.raidsWon,
+  },
+  {
+    id: 'dq_collect_400',
+    title: 'Bərəkətli Məhsul',
+    desc: 'Mədən və toplayıcılardan 400 resurs yığ',
+    target: 400,
+    rewardGold: 800,
+    rewardElixir: 800,
+    rewardGems: 10,
+    getValue: (s) => s.dailyQuests.resourcesCollected,
+  },
+  {
+    id: 'dq_train_6',
+    title: 'Ordu Çağırışı',
+    desc: 'Barakda 6 yeni əsgər hazırla',
+    target: 6,
+    rewardGold: 700,
+    rewardElixir: 1000,
+    rewardGems: 10,
+    getValue: (s) => s.dailyQuests.troopsTrained,
+  },
+  {
+    id: 'dq_spell_2',
+    title: 'Sehrli Zərbə',
+    desc: 'Döyüşdə 2 iksir işlət',
+    target: 2,
+    rewardGold: 900,
+    rewardElixir: 700,
+    rewardGems: 12,
+    getValue: (s) => s.dailyQuests.spellsCast,
+  },
+];
+
+export const ACHIEVEMENT_DEFS: QuestDefinition[] = [
+  {
+    id: 'ach_upgrades_5',
+    title: 'İnşaat Ustası',
+    desc: '5 bina tik və ya təkmilləşdir',
+    target: 5,
+    rewardGold: 1500,
+    rewardElixir: 1200,
+    rewardGems: 25,
+    getValue: (s) => s.stats.totalUpgrades,
+  },
+  {
+    id: 'ach_stars_10',
+    title: 'Ulduz Ovçusu',
+    desc: 'Hücumlarda cəmi 10 ulduz qazan',
+    target: 10,
+    rewardGold: 2200,
+    rewardElixir: 1800,
+    rewardGems: 35,
+    getValue: (s) => s.stats.totalStarsEarned,
+  },
+  {
+    id: 'ach_obstacles_3',
+    title: 'Təmiz Torpaq',
+    desc: 'Kənddən 3 ağac, kol və ya qaya təmizlə',
+    target: 3,
+    rewardGold: 600,
+    rewardElixir: 600,
+    rewardGems: 20,
+    getValue: (s) => s.stats.obstaclesCleared,
+  },
+  {
+    id: 'ach_defend_1',
+    title: 'Qala Qoruyucusu',
+    desc: 'Kəndinə edilən düşmən hücumunu dəf et',
+    target: 1,
+    rewardGold: 1800,
+    rewardElixir: 1400,
+    rewardGems: 30,
+    getValue: (s) => s.stats.defensesWon,
+  },
+  {
+    id: 'ach_spells_6',
+    title: 'Böyük Sehrbaz',
+    desc: 'Döyüşlərdə cəmi 6 iksir istifadə et',
+    target: 6,
+    rewardGold: 1600,
+    rewardElixir: 1600,
+    rewardGems: 28,
+    getValue: (s) => s.stats.spellsCast,
+  },
+];
+
+export function createInitialArmy(): ArmyCounts {
+  return {
+    barbarian: 6,
+    archer: 5,
+    giant: 2,
+    wall_breaker: 2,
+    wizard: 2,
+    dragon: 1,
+  };
+}
+
+export function createInitialTroopLevels(): TroopLevels {
+  return {
+    barbarian: 1,
+    archer: 1,
+    giant: 1,
+    wall_breaker: 1,
+    wizard: 1,
+    dragon: 1,
+  };
+}
+
+export function createInitialSpells(): SpellCounts {
+  return {
+    heal: 2,
+    rage: 1,
+    lightning: 1,
+  };
 }
 
 export function createInitialGameState(): GameState {
@@ -399,10 +721,10 @@ export function createInitialGameState(): GameState {
     { id: 'b-h1', type: 'house', level: 2, x: 3, y: 2, storedResource: 0, buildEndsAt: null },
     { id: 'b-h2', type: 'house', level: 2, x: 8, y: 2, storedResource: 0, buildEndsAt: null },
     { id: 'b-h3', type: 'house', level: 1, x: 3, y: 5, storedResource: 0, buildEndsAt: null },
-    { id: 'b-gm1', type: 'gold_mine', level: 3, x: 1, y: 2, storedResource: 140, buildEndsAt: null },
-    { id: 'b-gm2', type: 'gold_mine', level: 2, x: 1, y: 5, storedResource: 95, buildEndsAt: null },
-    { id: 'b-ec1', type: 'elixir_collector', level: 3, x: 10, y: 2, storedResource: 120, buildEndsAt: null },
-    { id: 'b-ec2', type: 'elixir_collector', level: 2, x: 10, y: 5, storedResource: 80, buildEndsAt: null },
+    { id: 'b-gm1', type: 'gold_mine', level: 3, x: 1, y: 2, storedResource: 165, buildEndsAt: null },
+    { id: 'b-gm2', type: 'gold_mine', level: 2, x: 1, y: 5, storedResource: 110, buildEndsAt: null },
+    { id: 'b-ec1', type: 'elixir_collector', level: 3, x: 10, y: 2, storedResource: 135, buildEndsAt: null },
+    { id: 'b-ec2', type: 'elixir_collector', level: 2, x: 10, y: 5, storedResource: 95, buildEndsAt: null },
     { id: 'b-gs1', type: 'gold_storage', level: 2, x: 4, y: 2, storedResource: 0, buildEndsAt: null },
     { id: 'b-es1', type: 'elixir_storage', level: 2, x: 7, y: 2, storedResource: 0, buildEndsAt: null },
     { id: 'b-bar1', type: 'barracks', level: 2, x: 8, y: 5, storedResource: 0, buildEndsAt: null },
@@ -410,21 +732,48 @@ export function createInitialGameState(): GameState {
     { id: 'b-can1', type: 'cannon', level: 2, x: 4, y: 5, storedResource: 0, buildEndsAt: null },
     { id: 'b-can2', type: 'cannon', level: 2, x: 7, y: 5, storedResource: 0, buildEndsAt: null },
     { id: 'b-at1', type: 'archer_tower', level: 2, x: 5, y: 1, storedResource: 0, buildEndsAt: null },
+    { id: 'b-mor1', type: 'mortar', level: 1, x: 6, y: 1, storedResource: 0, buildEndsAt: null },
+    // Protective front wall line
+    { id: 'b-w1', type: 'wall', level: 2, x: 4, y: 6, storedResource: 0, buildEndsAt: null },
+    { id: 'b-w2', type: 'wall', level: 2, x: 5, y: 6, storedResource: 0, buildEndsAt: null },
+    { id: 'b-w3', type: 'wall', level: 2, x: 6, y: 6, storedResource: 0, buildEndsAt: null },
+    { id: 'b-w4', type: 'wall', level: 2, x: 7, y: 6, storedResource: 0, buildEndsAt: null },
+  ];
+
+  const obstacles: ObstacleInstance[] = [
+    { id: 'obs-1', type: 'tree', x: 0, y: 0, gemReward: 6, clearCost: 120, clearResource: 'gold' },
+    { id: 'obs-2', type: 'rock', x: 11, y: 0, gemReward: 8, clearCost: 180, clearResource: 'elixir' },
+    { id: 'obs-3', type: 'bush', x: 0, y: 7, gemReward: 4, clearCost: 80, clearResource: 'gold' },
+    { id: 'obs-4', type: 'tree', x: 11, y: 7, gemReward: 7, clearCost: 140, clearResource: 'gold' },
   ];
 
   return {
     version: SAVE_VERSION,
-    gold: 12500,
-    elixir: 8300,
-    gems: 120,
-    trophies: 145,
+    gold: 13500,
+    elixir: 9200,
+    gems: 135,
+    warMedals: 0,
+    trophies: 155,
     buildings,
-    army: {
-      barbarian: 8,
-      archer: 6,
-      giant: 2,
-    },
+    obstacles,
+    army: createInitialArmy(),
+    troopLevels: createInitialTroopLevels(),
+    kingLevel: 1,
+    spells: createInitialSpells(),
     trainingQueue: [],
+    starBonusStars: 2,
+    starBonusChestsClaimed: 0,
+    dailyQuests: createEmptyDailyQuests(),
+    stats: {
+      totalUpgrades: 0,
+      totalStarsEarned: 0,
+      obstaclesCleared: 0,
+      spellsCast: 0,
+      defensesWon: 0,
+      totalDefenses: 0,
+      claimedAchievements: [],
+    },
+    warLeague: createInitialWarLeagueState(),
     wins: 0,
     totalRaids: 0,
     lastSavedAt: Date.now(),
@@ -438,17 +787,21 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
     name: 'Meşə Quldurları',
     thLevel: 2,
     difficultyLabel: 'Asan',
-    rewardGold: 950,
-    rewardElixir: 750,
+    rewardGold: 1150,
+    rewardElixir: 900,
     rewardTrophies: 18,
     buildings: [
       { type: 'town_hall', level: 2, x: 5, y: 3 },
       { type: 'gold_mine', level: 2, x: 3, y: 3 },
       { type: 'elixir_collector', level: 2, x: 8, y: 3 },
       { type: 'gold_storage', level: 1, x: 5, y: 1 },
-      { type: 'house', level: 1, x: 4, y: 5 },
-      { type: 'house', level: 1, x: 7, y: 5 },
-      { type: 'cannon', level: 1, x: 5, y: 5 },
+      { type: 'house', level: 1, x: 3, y: 5 },
+      { type: 'house', level: 1, x: 8, y: 5 },
+      { type: 'cannon', level: 1, x: 6, y: 5 },
+      { type: 'wall', level: 1, x: 4, y: 2 },
+      { type: 'wall', level: 1, x: 5, y: 2 },
+      { type: 'wall', level: 1, x: 6, y: 2 },
+      { type: 'wall', level: 1, x: 7, y: 2 },
     ],
   },
   {
@@ -456,19 +809,25 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
     name: 'Qaya İstehkamı',
     thLevel: 3,
     difficultyLabel: 'Orta',
-    rewardGold: 1550,
-    rewardElixir: 1250,
+    rewardGold: 1850,
+    rewardElixir: 1450,
     rewardTrophies: 24,
     buildings: [
       { type: 'town_hall', level: 3, x: 5, y: 3 },
       { type: 'cannon', level: 2, x: 4, y: 3 },
       { type: 'cannon', level: 2, x: 7, y: 3 },
-      { type: 'archer_tower', level: 1, x: 5, y: 1 },
+      { type: 'archer_tower', level: 2, x: 5, y: 1 },
+      { type: 'mortar', level: 1, x: 6, y: 5 },
       { type: 'gold_storage', level: 2, x: 3, y: 2 },
       { type: 'elixir_storage', level: 2, x: 8, y: 2 },
-      { type: 'gold_mine', level: 3, x: 3, y: 5 },
-      { type: 'elixir_collector', level: 3, x: 8, y: 5 },
-      { type: 'house', level: 2, x: 5, y: 5 },
+      { type: 'gold_mine', level: 3, x: 2, y: 5 },
+      { type: 'elixir_collector', level: 3, x: 9, y: 5 },
+      { type: 'wall', level: 2, x: 4, y: 2 },
+      { type: 'wall', level: 2, x: 5, y: 2 },
+      { type: 'wall', level: 2, x: 6, y: 2 },
+      { type: 'wall', level: 2, x: 7, y: 2 },
+      { type: 'wall', level: 2, x: 4, y: 4 },
+      { type: 'wall', level: 2, x: 7, y: 4 },
     ],
   },
   {
@@ -476,8 +835,8 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
     name: 'Dəmir Qala',
     thLevel: 4,
     difficultyLabel: 'Çətin',
-    rewardGold: 2300,
-    rewardElixir: 1850,
+    rewardGold: 2650,
+    rewardElixir: 2150,
     rewardTrophies: 32,
     buildings: [
       { type: 'town_hall', level: 4, x: 5, y: 3 },
@@ -485,12 +844,19 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'cannon', level: 3, x: 8, y: 3 },
       { type: 'archer_tower', level: 2, x: 4, y: 1 },
       { type: 'archer_tower', level: 2, x: 7, y: 5 },
-      { type: 'gold_storage', level: 3, x: 4, y: 5 },
+      { type: 'mortar', level: 2, x: 5, y: 5 },
+      { type: 'gold_storage', level: 3, x: 3, y: 5 },
       { type: 'elixir_storage', level: 3, x: 7, y: 1 },
-      { type: 'barracks', level: 2, x: 2, y: 4 },
       { type: 'gold_mine', level: 3, x: 9, y: 4 },
       { type: 'elixir_collector', level: 3, x: 9, y: 2 },
-      { type: 'house', level: 2, x: 2, y: 2 },
+      { type: 'wall', level: 3, x: 4, y: 2 },
+      { type: 'wall', level: 3, x: 5, y: 2 },
+      { type: 'wall', level: 3, x: 6, y: 2 },
+      { type: 'wall', level: 3, x: 7, y: 2 },
+      { type: 'wall', level: 3, x: 4, y: 3 },
+      { type: 'wall', level: 3, x: 7, y: 3 },
+      { type: 'wall', level: 3, x: 4, y: 4 },
+      { type: 'wall', level: 3, x: 7, y: 4 },
     ],
   },
   {
@@ -498,22 +864,27 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
     name: 'Qızıl Vadi',
     thLevel: 5,
     difficultyLabel: 'Usta',
-    rewardGold: 3200,
-    rewardElixir: 2600,
+    rewardGold: 3600,
+    rewardElixir: 2950,
     rewardTrophies: 42,
     buildings: [
       { type: 'town_hall', level: 5, x: 5, y: 3 },
       { type: 'cannon', level: 4, x: 3, y: 2 },
       { type: 'cannon', level: 4, x: 8, y: 2 },
-      { type: 'cannon', level: 3, x: 5, y: 5 },
+      { type: 'mortar', level: 2, x: 5, y: 5 },
+      { type: 'mortar', level: 2, x: 6, y: 1 },
       { type: 'archer_tower', level: 3, x: 3, y: 5 },
       { type: 'archer_tower', level: 3, x: 8, y: 5 },
       { type: 'gold_storage', level: 4, x: 4, y: 2 },
       { type: 'elixir_storage', level: 4, x: 7, y: 2 },
       { type: 'gold_mine', level: 4, x: 2, y: 3 },
       { type: 'elixir_collector', level: 4, x: 9, y: 3 },
-      { type: 'barracks', level: 3, x: 4, y: 5 },
-      { type: 'house', level: 2, x: 7, y: 5 },
+      { type: 'wall', level: 4, x: 4, y: 3 },
+      { type: 'wall', level: 4, x: 7, y: 3 },
+      { type: 'wall', level: 4, x: 4, y: 4 },
+      { type: 'wall', level: 4, x: 7, y: 4 },
+      { type: 'wall', level: 4, x: 5, y: 2 },
+      { type: 'wall', level: 4, x: 6, y: 2 },
     ],
   },
 ];

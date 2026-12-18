@@ -1,30 +1,27 @@
 import type { TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
-  type: TroopType;
+  type: TroopType | 'king';
   facing?: number;
+  isEnemy?: boolean;
   className?: string;
 }
 
-export function TroopSprite({ type, facing = 1, className = 'w-full h-full' }: TroopSpriteProps) {
+export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-full h-full' }: TroopSpriteProps) {
   const transform = facing < 0 ? 'scale(-1, 1)' : undefined;
+  const tunicColor = isEnemy ? '#dc2626' : '#d97706';
 
   switch (type) {
     case 'barbarian':
       return (
         <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
           <ellipse cx="32" cy="54" rx="16" ry="6" fill="#0f172a" opacity="0.38" />
-          {/* Sword */}
           <line x1="42" y1="36" x2="56" y2="16" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
           <line x1="40" y1="33" x2="48" y2="40" stroke="#f59e0b" strokeWidth="4" strokeLinecap="round" />
-          {/* Body */}
-          <rect x="21" y="30" width="22" height="22" rx="7" fill="#d97706" stroke="#451a03" strokeWidth="2.4" />
-          {/* Head */}
+          <rect x="21" y="30" width="22" height="22" rx="7" fill={tunicColor} stroke="#451a03" strokeWidth="2.4" />
           <circle cx="32" cy="22" r="12" fill="#fed7aa" stroke="#451a03" strokeWidth="2.4" />
-          {/* Blond hair & mustache */}
           <path d="M19 20 Q23 7 32 9 Q41 7 45 20 Q38 14 32 15 Q26 14 19 20 Z" fill="#facc15" stroke="#854d0e" strokeWidth="1.8" />
           <path d="M24 27 Q32 32 40 27" stroke="#eab308" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-          {/* Eyes */}
           <circle cx="28" cy="21" r="1.8" fill="#1c1917" />
           <circle cx="36" cy="21" r="1.8" fill="#1c1917" />
         </svg>
@@ -34,17 +31,12 @@ export function TroopSprite({ type, facing = 1, className = 'w-full h-full' }: T
       return (
         <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
           <ellipse cx="32" cy="54" rx="14" ry="5.5" fill="#0f172a" opacity="0.36" />
-          {/* Bow */}
           <path d="M41 14 Q55 30 41 46" fill="none" stroke="#92400e" strokeWidth="3.5" strokeLinecap="round" />
           <line x1="41" y1="14" x2="41" y2="46" stroke="#f8fafc" strokeWidth="1.5" />
           <line x1="32" y1="30" x2="54" y2="30" stroke="#e2e8f0" strokeWidth="2.6" strokeLinecap="round" />
-          {/* Cloak & body */}
-          <path d="M18 52 L22 30 L42 30 L46 52 Z" fill="#15803d" stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
-          {/* Head */}
+          <path d="M18 52 L22 30 L42 30 L46 52 Z" fill={isEnemy ? '#991b1b' : '#15803d'} stroke="#052e16" strokeWidth="2.4" strokeLinejoin="round" />
           <circle cx="32" cy="22" r="11" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
-          {/* Pink hair hood */}
           <path d="M20 23 Q22 8 34 10 Q43 12 43 24 Q37 15 30 16 Q25 16 20 23 Z" fill="#ec4899" stroke="#831843" strokeWidth="1.8" />
-          {/* Eyes */}
           <circle cx="29" cy="22" r="1.7" fill="#1c1917" />
           <circle cx="36" cy="22" r="1.7" fill="#1c1917" />
         </svg>
@@ -54,22 +46,105 @@ export function TroopSprite({ type, facing = 1, className = 'w-full h-full' }: T
       return (
         <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
           <ellipse cx="32" cy="56" rx="22" ry="7" fill="#0f172a" opacity="0.44" />
-          {/* Heavy broad torso */}
-          <rect x="13" y="24" width="38" height="30" rx="11" fill="#78350f" stroke="#291202" strokeWidth="2.6" />
-          {/* Big fists */}
+          <rect x="13" y="24" width="38" height="30" rx="11" fill={isEnemy ? '#7f1d1d' : '#78350f'} stroke="#291202" strokeWidth="2.6" />
           <circle cx="12" cy="39" r="7.5" fill="#fdba74" stroke="#451a03" strokeWidth="2.2" />
           <circle cx="52" cy="39" r="7.5" fill="#fdba74" stroke="#451a03" strokeWidth="2.2" />
-          {/* Belt */}
-          <rect x="14" y="42" width="36" height="6" fill="#38bdf8" stroke="#0c4a6e" strokeWidth="1.8" />
+          <rect x="14" y="42" width="36" height="6" fill={isEnemy ? '#ef4444' : '#38bdf8'} stroke="#0c4a6e" strokeWidth="1.8" />
           <circle cx="32" cy="45" r="4" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
-          {/* Head & beard */}
           <circle cx="32" cy="18" r="11" fill="#fed7aa" stroke="#451a03" strokeWidth="2.4" />
           <path d="M21 20 Q23 32 32 32 Q41 32 43 20 Q37 23 32 23 Q27 23 21 20 Z" fill="#c2410c" stroke="#431407" strokeWidth="1.6" />
-          {/* Thick brow eyes */}
           <line x1="25" y1="15" x2="30" y2="17" stroke="#431407" strokeWidth="2.5" strokeLinecap="round" />
           <line x1="39" y1="15" x2="34" y2="17" stroke="#431407" strokeWidth="2.5" strokeLinecap="round" />
           <circle cx="28" cy="19" r="1.6" fill="#1c1917" />
           <circle cx="36" cy="19" r="1.6" fill="#1c1917" />
+        </svg>
+      );
+
+    case 'wall_breaker':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="15" ry="5.5" fill="#0f172a" opacity="0.38" />
+          {/* Rib body */}
+          <rect x="22" y="32" width="20" height="20" rx="6" fill="#e2e8f0" stroke="#1e293b" strokeWidth="2.2" />
+          <line x1="25" y1="38" x2="39" y2="38" stroke="#475569" strokeWidth="2" />
+          <line x1="25" y1="44" x2="39" y2="44" stroke="#475569" strokeWidth="2" />
+          {/* Skull head */}
+          <circle cx="32" cy="21" r="11" fill="#f8fafc" stroke="#1e293b" strokeWidth="2.4" />
+          <circle cx="28" cy="20" r="2.8" fill="#0f172a" />
+          <circle cx="36" cy="20" r="2.8" fill="#0f172a" />
+          {/* Glowing carried bomb */}
+          <circle cx="48" cy="36" r="10" fill="#1e293b" stroke="#0f172a" strokeWidth="2" />
+          <path d="M51 27 Q54 20 58 22" fill="none" stroke="#a16207" strokeWidth="2.4" />
+          <circle cx="58" cy="22" r="4" fill="#f97316" />
+          <circle cx="58" cy="22" r="2" fill="#fef08a" />
+        </svg>
+      );
+
+    case 'wizard':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="16" ry="6" fill="#0f172a" opacity="0.4" />
+          {/* Robe */}
+          <path d="M16 52 L21 28 L43 28 L48 52 Z" fill="#6b21a8" stroke="#3b0764" strokeWidth="2.4" strokeLinejoin="round" />
+          <rect x="28" y="29" width="8" height="23" fill="#eab308" opacity="0.8" />
+          {/* Hood */}
+          <circle cx="32" cy="22" r="11" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
+          <path d="M17 24 Q20 6 32 7 Q44 6 47 24 Q38 14 32 14 Q26 14 17 24 Z" fill="#581c87" stroke="#2e1065" strokeWidth="2.2" />
+          {/* Beard */}
+          <path d="M25 27 Q32 34 39 27" stroke="#451a03" strokeWidth="3" fill="none" strokeLinecap="round" />
+          {/* Fireball hand */}
+          <circle cx="50" cy="30" r="8" fill="#f97316" />
+          <circle cx="50" cy="30" r="4.5" fill="#fef08a" />
+          <circle cx="29" cy="21" r="1.8" fill="#0f172a" />
+          <circle cx="35" cy="21" r="1.8" fill="#0f172a" />
+        </svg>
+      );
+
+    case 'dragon':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          {/* Flying shadow offset downward */}
+          <ellipse cx="36" cy="62" rx="18" ry="6" fill="#0f172a" opacity="0.3" />
+          {/* Wings */}
+          <path d="M32 34 L6 16 L12 40 L30 40 Z" fill="#991b1b" stroke="#450a0a" strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M40 34 L66 16 L60 40 L42 40 Z" fill="#991b1b" stroke="#450a0a" strokeWidth="2.4" strokeLinejoin="round" />
+          {/* Dragon body */}
+          <ellipse cx="36" cy="38" rx="14" ry="15" fill="#dc2626" stroke="#450a0a" strokeWidth="2.6" />
+          <ellipse cx="36" cy="40" rx="8" ry="9" fill="#fca5a5" opacity="0.6" />
+          {/* Head & horns */}
+          <circle cx="36" cy="22" r="10" fill="#ef4444" stroke="#450a0a" strokeWidth="2.4" />
+          <polygon points="28,15 24,5 32,12" fill="#fde047" stroke="#451a03" strokeWidth="1.5" />
+          <polygon points="44,15 48,5 40,12" fill="#fde047" stroke="#451a03" strokeWidth="1.5" />
+          {/* Glowing eyes & flame breath */}
+          <circle cx="32" cy="21" r="2.2" fill="#fef08a" />
+          <circle cx="40" cy="21" r="2.2" fill="#fef08a" />
+          <path d="M32 28 Q36 37 40 28" fill="#fb923c" />
+        </svg>
+      );
+
+    case 'king':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="36" cy="60" rx="24" ry="8" fill="#0f172a" opacity="0.48" />
+          {/* Golden hero aura */}
+          <ellipse cx="36" cy="58" rx="26" ry="9" fill="none" stroke="#fbbf24" strokeWidth="2.5" opacity="0.7" />
+          {/* Heavy cape */}
+          <path d="M16 56 L22 26 L50 26 L56 56 Z" fill="#b91c1c" stroke="#450a0a" strokeWidth="2.4" />
+          {/* Giant iron sword */}
+          <line x1="50" y1="42" x2="66" y2="12" stroke="#cbd5e1" strokeWidth="7" strokeLinecap="round" />
+          <line x1="46" y1="38" x2="58" y2="44" stroke="#fbbf24" strokeWidth="5" strokeLinecap="round" />
+          {/* Armored torso */}
+          <rect x="18" y="28" width="36" height="28" rx="10" fill="#d97706" stroke="#451a03" strokeWidth="2.6" />
+          <rect x="19" y="42" width="34" height="6" fill="#334155" stroke="#0f172a" strokeWidth="1.5" />
+          <circle cx="36" cy="45" r="4.5" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
+          {/* Head & Iron Gauntlet */}
+          <circle cx="14" cy="40" r="8" fill="#475569" stroke="#fbbf24" strokeWidth="2.2" />
+          <circle cx="36" cy="21" r="12" fill="#fed7aa" stroke="#451a03" strokeWidth="2.4" />
+          {/* Royal Crown */}
+          <polygon points="24,14 26,4 32,11 36,2 40,11 46,4 48,14" fill="#fbbf24" stroke="#78350f" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M26 27 Q36 33 46 27" stroke="#eab308" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+          <circle cx="32" cy="21" r="2" fill="#0f172a" />
+          <circle cx="40" cy="21" r="2" fill="#0f172a" />
         </svg>
       );
   }

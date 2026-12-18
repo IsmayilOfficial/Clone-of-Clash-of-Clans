@@ -282,5 +282,48 @@ export function BuildingSprite({
           <path d="M60 12 Q68 21 60 30" fill="none" stroke="#facc15" strokeWidth="2.4" strokeLinecap="round" />
         </svg>
       );
+
+    case 'mortar':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="76" rx="35" ry="15" fill="#102112" opacity="0.5" />
+          {/* Heavy stone bastion */}
+          <ellipse cx="50" cy="64" rx="31" ry="18" fill="#475569" stroke="#0f172a" strokeWidth="2.8" />
+          <ellipse cx="50" cy="58" rx="26" ry="14" fill="#64748b" stroke="#1e293b" strokeWidth="2" />
+          {/* Gold corner studs */}
+          <circle cx="26" cy="60" r="3" fill={trimGold} />
+          <circle cx="74" cy="60" r="3" fill={trimGold} />
+          <circle cx="50" cy="72" r="3" fill={trimGold} />
+          {/* Wide thick mortar barrel angled skyward */}
+          <path d="M32 60 L40 24 L60 24 L68 60 Z" fill={level >= 3 ? '#1e293b' : '#334155'} stroke="#0f172a" strokeWidth="2.8" strokeLinejoin="round" />
+          <ellipse cx="50" cy="24" rx="14" ry="6" fill={trimGold} stroke="#0f172a" strokeWidth="2.4" />
+          <ellipse cx="50" cy="24" rx="9" ry="3.8" fill="#090d16" />
+          {/* Side brass band */}
+          <rect x="34" y="42" width="32" height="6" rx="2" fill={trimGold} stroke="#0f172a" strokeWidth="1.6" />
+          {/* Ready shell stack */}
+          <circle cx="24" cy="48" r="5" fill="#1f2937" stroke="#f97316" strokeWidth="1.4" />
+        </svg>
+      );
+
+    case 'wall':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="76" rx="40" ry="12" fill="#102112" opacity="0.45" />
+          {/* Main masonry block */}
+          <rect x="10" y="34" width="80" height="42" rx="6" fill={level >= 4 ? '#cbd5e1' : level >= 2 ? '#94a3b8' : '#a8a29e'} stroke="#1e293b" strokeWidth="3" />
+          {/* Battlement top cap */}
+          <rect x="10" y="24" width="80" height="16" rx="4" fill={level >= 4 ? '#e2e8f0' : level >= 2 ? '#cbd5e1' : '#d6d3d1'} stroke="#1e293b" strokeWidth="2.6" />
+          {/* Crests */}
+          <rect x="16" y="16" width="16" height="12" rx="2" fill={level >= 4 ? '#fbbf24' : '#cbd5e1'} stroke="#1e293b" strokeWidth="2.2" />
+          <rect x="42" y="16" width="16" height="12" rx="2" fill={level >= 4 ? '#fbbf24' : '#cbd5e1'} stroke="#1e293b" strokeWidth="2.2" />
+          <rect x="68" y="16" width="16" height="12" rx="2" fill={level >= 4 ? '#fbbf24' : '#cbd5e1'} stroke="#1e293b" strokeWidth="2.2" />
+          {/* Brick lines */}
+          <line x1="12" y1="53" x2="88" y2="53" stroke="#334155" strokeWidth="2" opacity="0.55" />
+          <line x1="36" y1="40" x2="36" y2="53" stroke="#334155" strokeWidth="2" opacity="0.55" />
+          <line x1="64" y1="40" x2="64" y2="53" stroke="#334155" strokeWidth="2" opacity="0.55" />
+          <line x1="50" y1="53" x2="50" y2="75" stroke="#334155" strokeWidth="2" opacity="0.55" />
+          {level >= 5 && <rect x="10" y="50" width="80" height="6" fill="#fbbf24" opacity="0.7" />}
+        </svg>
+      );
   }
 }
