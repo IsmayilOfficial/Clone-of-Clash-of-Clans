@@ -82,7 +82,8 @@ export function WarBaseMiniMap({
           b.type === 'archer_tower' ||
           b.type === 'mortar' ||
           b.type === 'air_defense' ||
-          b.type === 'wizard_tower';
+          b.type === 'wizard_tower' ||
+          b.type === 'air_sweeper';
         const isTh = b.type === 'town_hall';
         return (
           <div
@@ -275,6 +276,8 @@ export function WarBaseInspector({
                       ? 'border-amber-300/90 bg-amber-400/15 z-10'
                       : b.type === 'air_defense'
                       ? 'border-red-400/50 bg-red-500/8'
+                      : b.type === 'air_sweeper'
+                      ? 'border-cyan-400/55 bg-cyan-500/10'
                       : b.type === 'wizard_tower'
                       ? 'border-fuchsia-400/45 bg-fuchsia-500/8'
                       : b.type === 'mortar'
@@ -351,6 +354,12 @@ export function WarBaseInspector({
                         <span className="inline-flex items-center gap-1">
                           <Crosshair className="w-3 h-3 text-sky-400" />
                           {selectedDef.range} xanə
+                        </span>
+                      )}
+                      {selectedDef.pushbackForce && (
+                        <span className="inline-flex items-center gap-1 text-cyan-300 font-semibold">
+                          <Wind className="w-3 h-3" />
+                          İtələmə {((selectedDef.pushbackForce ?? 1.6) + (selectedBuilding.level - 1) * 0.22).toFixed(1)}x
                         </span>
                       )}
                       {selectedDef.canTargetAir && (

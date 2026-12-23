@@ -1192,6 +1192,7 @@ export function RaidView({
                 b.type === 'mortar' ||
                 b.type === 'air_defense' ||
                 b.type === 'wizard_tower' ||
+                b.type === 'air_sweeper' ||
                 (b.type === 'hidden_tesla' && Boolean(b.triggered))
             );
             pool = defs.length > 0 ? defs : intact.filter((b) => b.type !== 'wall');
@@ -1577,6 +1578,7 @@ export function RaidView({
           b.type !== 'mortar' &&
           b.type !== 'air_defense' &&
           b.type !== 'wizard_tower' &&
+          b.type !== 'air_sweeper' &&
           !(b.type === 'hidden_tesla' && b.triggered)
         ) {
           continue;
@@ -1696,6 +1698,51 @@ export function RaidView({
             }
             if (splashHits >= 2) {
               pushFloat(nearest.x, nearest.y - 0.35, `Alov ×${splashHits}!`, '#fdba74');
+            }
+          } else if (b.type === 'air_sweeper') {
+            sound.playAirSweeper();
+            const splash = bDef.splashRadius ?? 1.35;
+            const pushDist = (bDef.pushbackForce ?? 1.6) + (b.level - 1) * 0.22;
+            projectilesRef.current.push({
+              id: `pas-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'wind',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 4.2,
+              color: 'rgba(165, 243, 252, 0.38)',
+              splashRadius: splash,
+            });
+            pushExplosion(nearest.x, nearest.y, 98, '#22d3ee');
+            let blownCount = 0;
+            for (const u of units) {
+              if (!u.alive || !u.isFlying) continue;
+              if ((u.cloakedUntil ?? 0) > t) continue;
+              if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+              if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
+                const vx = u.x - bc.x;
+                const vy = u.y - bc.y;
+                const vLen = Math.hypot(vx, vy);
+                const nx = vLen > 0.01 ? vx / vLen : 0;
+                const ny = vLen > 0.01 ? vy / vLen : -1;
+                const effectivePush = (u.invulnerableUntil ?? 0) > t ? pushDist * 0.45 : pushDist;
+                u.x = Math.max(0.25, Math.min(GRID_COLS - 0.25, u.x + nx * effectivePush));
+                u.y = Math.max(0.25, Math.min(GRID_ROWS - 0.25, u.y + ny * effectivePush));
+                u.isAttacking = false;
+                u.lastAttackAt = Math.max(u.lastAttackAt, t - u.attackInterval * 0.45);
+                if (dmg > 0) damageUnit(u, dmg);
+                blownCount += 1;
+              }
+            }
+            if (blownCount > 0) {
+              pushFloat(
+                nearest.x,
+                nearest.y - 0.4,
+                blownCount >= 2 ? `KÜLƏK ×${blownCount}!` : 'KÜLƏK!',
+                '#a5f3fc'
+              );
             }
           } else if (b.type === 'cannon') {
             sound.playCannon();
@@ -2190,10 +2237,13 @@ export function RaidView({
           {/* Projectiles */}
           {projectilesRef.current.map((p) => {
             const cx = p.fromX + (p.toX - p.fromX) * p.progress;
-            const arcHeight = p.kind === 'mortar' ? 1.5 : p.kind === 'rocket' ? 0.65 : 0.45;
+            const arcHeight =
+              p.kind === 'mortar' ? 1.5 : p.kind === 'rocket' ? 0.65 : p.kind === 'wind' ? 0.25 : 0.45;
             const cy = p.fromY + (p.toY - p.fromY) * p.progress - Math.sin(p.progress * Math.PI) * arcHeight;
             const sizePx =
-              p.kind === 'mortar'
+              p.kind === 'wind'
+                ? 24
+                : p.kind === 'mortar'
                 ? 15
                 : p.kind === 'rocket'
                 ? 14
@@ -2217,7 +2267,9 @@ export function RaidView({
                   height: sizePx,
                   backgroundColor: p.color,
                   boxShadow:
-                    p.kind === 'fireball' || p.kind === 'flame'
+                    p.kind === 'wind'
+                      ? '0 0 16px #22d3ee, 0 0 8px rgba(224,242,254,0.8) inset'
+                      : p.kind === 'fireball' || p.kind === 'flame'
                       ? '0 0 12px #f97316, 0 0 6px #fde047 inset'
                       : p.kind === 'arcane'
                       ? '0 0 10px #e879f9'
@@ -2229,7 +2281,9 @@ export function RaidView({
                       ? '0 0 10px #67e8f9'
                       : undefined,
                   border:
-                    p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket'
+                    p.kind === 'wind'
+                      ? '2px dashed #e0f2fe'
+                      : p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket'
                       ? '2px solid #f59e0b'
                       : p.kind === 'fireball' || p.kind === 'flame'
                       ? '2px solid #fef08a'

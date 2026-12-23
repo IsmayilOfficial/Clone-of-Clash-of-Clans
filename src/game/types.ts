@@ -20,7 +20,8 @@ export type BuildingType =
   | 'wizard_tower'
   | 'hidden_tesla'
   | 'seeking_air_mine'
-  | 'fireball_trap';
+  | 'fireball_trap'
+  | 'air_sweeper';
 
 export type TroopType =
   | 'barbarian'
@@ -85,6 +86,7 @@ export interface BuildingDefinition {
   range?: number;
   fireInterval?: number;
   splashRadius?: number;
+  pushbackForce?: number;
   canTargetAir?: boolean;
   onlyAir?: boolean;
   isTrap?: boolean;
@@ -439,7 +441,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind';
   fromX: number;
   fromY: number;
   toX: number;

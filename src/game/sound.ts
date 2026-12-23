@@ -257,6 +257,11 @@ class SoundEngine {
     this.noise(0.11, 2200, 0.04, 0.02);
   }
 
+  playAirSweeper() {
+    this.noise(0.28, 760, 0.085);
+    this.tone(290, 115, 0.26, 'sine', 0.045);
+  }
+
   playPekkaSwing() {
     this.tone(190, 58, 0.2, 'sawtooth', 0.075);
     this.noise(0.1, 1400, 0.045, 0.01);

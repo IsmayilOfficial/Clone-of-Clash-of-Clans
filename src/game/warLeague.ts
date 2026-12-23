@@ -371,6 +371,7 @@ export interface WarBaseIntel {
   mortarCount: number;
   airDefenseCount: number;
   wizardTowerCount: number;
+  airSweeperCount: number;
   wallCount: number;
   resourceCount: number;
   otherCount: number;
@@ -385,6 +386,7 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   let mortarCount = 0;
   let airDefenseCount = 0;
   let wizardTowerCount = 0;
+  let airSweeperCount = 0;
   let wallCount = 0;
   let resourceCount = 0;
   let otherCount = 0;
@@ -406,6 +408,7 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     else if (b.type === 'mortar') mortarCount += 1;
     else if (b.type === 'air_defense') airDefenseCount += 1;
     else if (b.type === 'wizard_tower') wizardTowerCount += 1;
+    else if (b.type === 'air_sweeper') airSweeperCount += 1;
     else if (b.type === 'wall') wallCount += 1;
     else if (
       b.type === 'gold_mine' ||
@@ -422,10 +425,14 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   }
 
   const defenseCount =
-    cannonCount + archerTowerCount + mortarCount + airDefenseCount + wizardTowerCount;
+    cannonCount + archerTowerCount + mortarCount + airDefenseCount + wizardTowerCount + airSweeperCount;
   let tacticalTip = 'Nəhəngləri önə ver, arxadan Sehrbaz və Oxçularla dəstəklə.';
-  if (airDefenseCount > 0) {
+  if (airDefenseCount > 0 && airSweeperCount > 0) {
+    tacticalTip = 'Hava Müdafiəsi və Hava Təmizləyicisi var — P.E.K.K.A və Donuz Süvariləri ilə yerüstü hücum daha təhlükəsizdir.';
+  } else if (airDefenseCount > 0) {
     tacticalTip = 'Hava Müdafiəsi var — P.E.K.K.A və Donuz Süvariləri ilə yerüstü hücum daha təhlükəsizdir.';
+  } else if (airSweeperCount > 0) {
+    tacticalTip = 'Hava Təmizləyicisi uçan qoşunları geri itələyir — yerüstü hücum və ya Dondurucu iksir daha effektivdir.';
   } else if (wizardTowerCount > 0) {
     tacticalTip = 'Sehrbaz Qülləsi sahəvi zərər vurur — kiçik qoşunları səpələ və Şəfa İksiri saxla.';
   } else if (archerTowerCount <= 1) {
@@ -446,10 +453,11 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     mortarCount,
     airDefenseCount,
     wizardTowerCount,
+    airSweeperCount,
     wallCount,
     resourceCount,
     otherCount,
-    hasAirCoverage: archerTowerCount + airDefenseCount + wizardTowerCount > 0,
+    hasAirCoverage: archerTowerCount + airDefenseCount + wizardTowerCount + airSweeperCount > 0,
     tacticalTip: `${tacticalTip} (${BUILDING_DEFS.town_hall.name} Lv.${base.thLevel})`,
   };
 }

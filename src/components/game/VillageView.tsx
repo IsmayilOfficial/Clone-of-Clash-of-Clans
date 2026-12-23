@@ -339,6 +339,10 @@ export function VillageView({
     if (b.type === 'fireball_trap') {
       return `Alov Tələsi: ${Math.round((def.trapDamage ?? 145) * (1 + (b.level - 1) * 0.28))} alov zərəri · ${def.range ?? 3.4} xanə · yalnız yer`;
     }
+    if (b.type === 'air_sweeper') {
+      const pushDist = ((def.pushbackForce ?? 1.6) + (b.level - 1) * 0.22).toFixed(1);
+      return `Külək itələməsi: ${pushDist} xanə · məsafə ${def.range} xanə · yalnız hava`;
+    }
     if (
       b.type === 'cannon' ||
       b.type === 'archer_tower' ||

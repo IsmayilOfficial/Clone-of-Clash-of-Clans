@@ -991,7 +991,8 @@ export function ClashGame({
             t === 'archer_tower' ||
             t === 'mortar' ||
             t === 'air_defense' ||
-            t === 'wizard_tower'
+            t === 'wizard_tower' ||
+            t === 'air_sweeper'
           ) {
             return 3;
           }
@@ -1003,7 +1004,8 @@ export function ClashGame({
           t === 'archer_tower' ||
           t === 'mortar' ||
           t === 'air_defense' ||
-          t === 'wizard_tower'
+          t === 'wizard_tower' ||
+          t === 'air_sweeper'
         ) {
           return 2;
         }

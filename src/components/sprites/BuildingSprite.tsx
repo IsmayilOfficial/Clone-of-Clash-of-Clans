@@ -555,5 +555,35 @@ export function BuildingSprite({
           <circle cx="50" cy="35.5" r="3" fill="#ffffff" />
         </svg>
       );
+
+    case 'air_sweeper':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="78" rx="34" ry="13" fill="#102112" opacity="0.48" />
+          {/* Heavy stone & iron turret pedestal */}
+          <ellipse cx="50" cy="68" rx="29" ry="15" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+          <ellipse cx="50" cy="63" rx="22" ry="11" fill={level >= 4 ? '#334155' : '#64748b'} stroke="#0f172a" strokeWidth="2" />
+          {/* Gold & bronze mounting ring */}
+          <circle cx="50" cy="54" r="14" fill="#1e293b" stroke={trimGold} strokeWidth="2.4" />
+          {/* Rotating wind blower cone & turbine */}
+          <g transform={`rotate(${aimAngle}, 50, 52)`}>
+            {/* Cylindrical steel housing */}
+            <rect x="34" y="40" width="24" height="24" rx="6" fill={level >= 4 ? '#1e3a8a' : '#334155'} stroke="#0f172a" strokeWidth="2.4" />
+            {/* Flared brass/cyan wind nozzle */}
+            <polygon points="56,37 82,29 82,75 56,67" fill="#0284c7" stroke="#0f172a" strokeWidth="2.4" strokeLinejoin="round" />
+            <rect x="77" y="29" width="7" height="46" rx="3" fill={trimGold} stroke="#0f172a" strokeWidth="2" />
+            {/* Turbine swirl inside nozzle */}
+            <ellipse cx="76" cy="52" rx="4" ry="16" fill="#082f49" />
+            {/* Wind gust arcs blowing from mouth */}
+            <path d="M87 40 Q94 46 88 52" fill="none" stroke="#a5f3fc" strokeWidth="2.6" strokeLinecap="round" opacity="0.9" />
+            <path d="M87 52 Q95 58 88 64" fill="none" stroke="#67e8f9" strokeWidth="2.4" strokeLinecap="round" opacity="0.85" />
+            {/* Top pressure fin */}
+            <rect x="38" y="34" width="16" height="6" rx="2" fill={trimGold} stroke="#0f172a" strokeWidth="1.6" />
+          </g>
+          {/* Central turbine cap */}
+          <circle cx="50" cy="52" r="7" fill="#0ea5e9" stroke="#e0f2fe" strokeWidth="1.8" />
+          <circle cx="50" cy="52" r="2.8" fill="#ffffff" />
+        </svg>
+      );
   }
 }
