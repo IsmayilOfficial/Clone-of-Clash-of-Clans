@@ -30,6 +30,7 @@ import {
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
+  getWardenStats,
   MAX_SPELLS_CAPACITY,
   SPELL_DEFS,
   SPELL_ORDER,
@@ -54,6 +55,7 @@ interface TrainDrawerProps {
   troopLevels: TroopLevels;
   kingLevel: number;
   queenLevel: number;
+  wardenLevel: number;
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
   gold: number;
@@ -71,6 +73,7 @@ interface TrainDrawerProps {
   onUpgradeTroop: (type: TroopType) => void;
   onUpgradeKing: () => void;
   onUpgradeQueen: () => void;
+  onUpgradeWarden: () => void;
   onClose: () => void;
 }
 
@@ -80,6 +83,7 @@ export function TrainDrawer({
   troopLevels,
   kingLevel,
   queenLevel,
+  wardenLevel,
   spells,
   trainingQueue,
   gold,
@@ -97,6 +101,7 @@ export function TrainDrawer({
   onUpgradeTroop,
   onUpgradeKing,
   onUpgradeQueen,
+  onUpgradeWarden,
   onClose,
 }: TrainDrawerProps) {
   const [tab, setTab] = useState<'army' | 'spells' | 'lab'>('army');
@@ -113,6 +118,7 @@ export function TrainDrawer({
   const gemFinishCost = getGemCostForSeconds(remainingSec);
   const kingStats = getKingStats(kingLevel);
   const queenStats = getQueenStats(queenLevel);
+  const wardenStats = getWardenStats(wardenLevel);
 
   return (
     <div
@@ -515,6 +521,46 @@ export function TrainDrawer({
                     <ArrowUpCircle className="w-4 h-4" />
                     <Flame className="w-3.5 h-3.5" />
                     {formatNumber(queenStats.upgradeDarkElixir)}
+                  </button>
+                ) : (
+                  <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
+                )}
+              </div>
+
+              {/* Grand Warden Hero Card */}
+              <div className="rounded-xl bg-gradient-to-r from-cyan-500/20 via-neutral-800 to-amber-500/15 border border-cyan-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-16 h-16 rounded-2xl bg-neutral-950/60 border border-cyan-300/40 p-1 shrink-0">
+                    <TroopSprite type="warden" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display text-lg font-bold text-white">Böyük Mühafiz</h3>
+                      <span className="text-xs font-bold text-cyan-300 tabular-nums">Sv. {wardenLevel}/8</span>
+                    </div>
+                    <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
+                      HP {wardenStats.hp} · Zərər {wardenStats.damage} · Bacarıq: Əbədi Kitab
+                    </p>
+                    <p className="text-[11px] text-neutral-400 mt-1">
+                      Həyat Aurası yaxındakı əsgərlərə -30% zərər qoruması verir; aktivləşdikdə onları toxunulmaz edir.
+                    </p>
+                  </div>
+                </div>
+
+                {wardenLevel < 8 ? (
+                  <button
+                    type="button"
+                    disabled={elixir < wardenStats.upgradeElixir}
+                    onClick={onUpgradeWarden}
+                    className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
+                      elixir >= wardenStats.upgradeElixir
+                        ? 'bg-cyan-300 hover:bg-cyan-200 text-neutral-950 cursor-pointer'
+                        : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <ArrowUpCircle className="w-4 h-4" />
+                    <Droplet className="w-3.5 h-3.5" />
+                    {formatNumber(wardenStats.upgradeElixir)}
                   </button>
                 ) : (
                   <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>

@@ -490,5 +490,48 @@ export function BuildingSprite({
           <rect x="22" y="72" width="56" height="8" rx="3" fill={trimGold} stroke="#1e1b4b" strokeWidth="2" />
         </svg>
       );
+
+    case 'hidden_tesla':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="32" ry="12" fill="#0f172a" opacity="0.5" />
+          {/* Wooden bunker hatch ring */}
+          <ellipse cx="50" cy="70" rx="28" ry="11" fill="#334155" stroke="#0f172a" strokeWidth="2.4" />
+          {/* Iron Tesla coil stalk */}
+          <rect x="42" y="28" width="16" height="42" rx="4" fill="#475569" stroke="#0f172a" strokeWidth="2.4" />
+          {/* Copper energy rings */}
+          <rect x="34" y="42" width="32" height="6" rx="3" fill="#f59e0b" stroke="#0f172a" strokeWidth="1.6" />
+          <rect x="36" y="54" width="28" height="6" rx="3" fill="#f59e0b" stroke="#0f172a" strokeWidth="1.6" />
+          {/* Top electric emitter forks */}
+          <path d="M36 28 Q30 14 42 12" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+          <path d="M64 28 Q70 14 58 12" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" />
+          {/* Glowing electric core sphere */}
+          <circle cx="50" cy="22" r="11" fill="#0ea5e9" opacity="0.45" />
+          <circle cx="50" cy="22" r="7" fill="#7dd3fc" stroke="#e0f2fe" strokeWidth="1.8" />
+          <circle cx="50" cy="22" r="3" fill="#ffffff" />
+          {/* Lightning arcs */}
+          <path d="M28 24 L36 20 L33 30" fill="none" stroke="#bae6fd" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M72 24 L64 20 L67 30" fill="none" stroke="#bae6fd" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'seeking_air_mine':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="70" rx="28" ry="11" fill="#0f172a" opacity="0.42" />
+          {/* Dashed anti-air warning halo */}
+          <ellipse cx="50" cy="64" rx="33" ry="15" fill="none" stroke="#ef4444" strokeWidth="2" strokeDasharray="5 5" opacity="0.72" />
+          {/* Black steel mine pod */}
+          <circle cx="50" cy="54" r="21" fill="#18181b" stroke="#52525b" strokeWidth="2.6" />
+          {/* Red hazard fins */}
+          <polygon points="24,54 32,44 32,64" fill="#dc2626" stroke="#450a0a" strokeWidth="1.8" />
+          <polygon points="76,54 68,44 68,64" fill="#dc2626" stroke="#450a0a" strokeWidth="1.8" />
+          {/* Glowing skull / target lens */}
+          <circle cx="50" cy="52" r="8" fill="#ef4444" opacity="0.9" />
+          <circle cx="50" cy="52" r="3.5" fill="#fef08a" />
+          {/* Upward seeker rocket tip */}
+          <polygon points="43,34 50,14 57,34" fill="#facc15" stroke="#450a0a" strokeWidth="2" strokeLinejoin="round" />
+        </svg>
+      );
   }
 }

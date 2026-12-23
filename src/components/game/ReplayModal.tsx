@@ -81,7 +81,10 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
             id: `tr-${i}`,
             x: ev.x,
             y: ev.y,
-            color: ev.trapType === 'spring_trap' ? '#38bdf8' : '#ef4444',
+            color:
+              ev.trapType === 'spring_trap' || ev.trapType === 'hidden_tesla'
+                ? '#38bdf8'
+                : '#ef4444',
             label: ev.label,
           });
         }
@@ -100,7 +103,15 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
         let ty = GRID_ROWS / 2;
         let bestDist = Infinity;
         for (const b of replay.buildings) {
-          if (destroyedIds.has(b.id) || b.type === 'bomb' || b.type === 'spring_trap') continue;
+          if (
+            destroyedIds.has(b.id) ||
+            b.type === 'bomb' ||
+            b.type === 'spring_trap' ||
+            b.type === 'hidden_tesla' ||
+            b.type === 'seeking_air_mine'
+          ) {
+            continue;
+          }
           const cx = b.x + b.width / 2;
           const cy = b.y + b.height / 2;
           const d = Math.hypot(cx - ev.x, cy - ev.y);
@@ -189,7 +200,11 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
 
             {/* Buildings */}
             {replay.buildings.map((b) => {
-              const isTrap = b.type === 'bomb' || b.type === 'spring_trap';
+              const isTrap =
+                b.type === 'bomb' ||
+                b.type === 'spring_trap' ||
+                b.type === 'hidden_tesla' ||
+                b.type === 'seeking_air_mine';
               const isDestroyed = frame.destroyedIds.has(b.id);
               const isTriggered = frame.triggeredTrapIds.has(b.id);
               if (isTrap && !isTriggered) return null;

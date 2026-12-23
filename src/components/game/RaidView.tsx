@@ -32,6 +32,8 @@ import {
   getQueenAbilityStats,
   getQueenStats,
   getTroopScaledStats,
+  getWardenAbilityStats,
+  getWardenStats,
   GRID_COLS,
   GRID_ROWS,
   SPELL_DEFS,
@@ -79,6 +81,7 @@ interface RaidViewProps {
   troopLevels: TroopLevels;
   kingLevel: number;
   queenLevel: number;
+  wardenLevel: number;
   availableSpells: SpellCounts;
   clanCastleTroops?: Record<string, number>;
   playerBuildings?: BuildingInstance[];
@@ -99,12 +102,18 @@ type DeploySelection =
   | { kind: 'troop'; type: TroopType }
   | { kind: 'king' }
   | { kind: 'queen' }
+  | { kind: 'warden' }
   | { kind: 'cc' }
   | { kind: 'spell'; type: SpellType };
 
 function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingState[] {
   const nonWall = template.buildings.filter(
-    (b) => b.type !== 'wall' && b.type !== 'bomb' && b.type !== 'spring_trap'
+    (b) =>
+      b.type !== 'wall' &&
+      b.type !== 'bomb' &&
+      b.type !== 'spring_trap' &&
+      b.type !== 'hidden_tesla' &&
+      b.type !== 'seeking_air_mine'
   ).length;
   const goldPer = Math.round(template.rewardGold / Math.max(1, nonWall));
   const elixirPer = Math.round(template.rewardElixir / Math.max(1, nonWall));
@@ -112,7 +121,12 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
   return template.buildings.map((b, idx) => {
     const def = BUILDING_DEFS[b.type];
     const maxHp = getBuildingMaxHp(b.type, b.level);
-    const isNonLoot = b.type === 'wall' || b.type === 'bomb' || b.type === 'spring_trap';
+    const isNonLoot =
+      b.type === 'wall' ||
+      b.type === 'bomb' ||
+      b.type === 'spring_trap' ||
+      b.type === 'hidden_tesla' ||
+      b.type === 'seeking_air_mine';
     return {
       id: `eb-${idx}-${b.type}`,
       type: b.type,
@@ -168,7 +182,12 @@ function isPerimeterCell(x: number, y: number): boolean {
 
 function calculateStars(buildings: RaidBuildingState[]): { stars: number; destructionPct: number } {
   const countable = buildings.filter(
-    (b) => b.type !== 'wall' && b.type !== 'bomb' && b.type !== 'spring_trap'
+    (b) =>
+      b.type !== 'wall' &&
+      b.type !== 'bomb' &&
+      b.type !== 'spring_trap' &&
+      b.type !== 'seeking_air_mine' &&
+      !(b.type === 'hidden_tesla' && !b.triggered)
   );
   const total = countable.length;
   const destroyed = countable.filter((b) => b.destroyed).length;
@@ -182,7 +201,7 @@ function calculateStars(buildings: RaidBuildingState[]): { stars: number; destru
 }
 
 function makeUnit(
-  type: TroopType | 'king' | 'queen',
+  type: TroopType | 'king' | 'queen' | 'warden',
   gx: number,
   gy: number,
   level: number,
@@ -232,6 +251,29 @@ function makeUnit(
       isAttacking: false,
     };
   }
+  if (type === 'warden') {
+    const w = getWardenStats(level);
+    return {
+      id: `warden-${Date.now()}`,
+      type: 'warden',
+      isEnemy,
+      x: gx,
+      y: gy,
+      hp: w.hp,
+      maxHp: w.hp,
+      damage: w.damage,
+      speed: w.speed,
+      range: w.range,
+      attackInterval: w.attackInterval,
+      auraRadius: w.auraRadius,
+      facing: gx < GRID_COLS / 2 ? 1 : -1,
+      targetId: null,
+      lastAttackAt: 0,
+      lastHitAt: 0,
+      alive: true,
+      isAttacking: false,
+    };
+  }
   const def = TROOP_DEFS[type];
   const scaled = getTroopScaledStats(type, level);
   return {
@@ -266,6 +308,7 @@ export function RaidView({
   troopLevels,
   kingLevel,
   queenLevel,
+  wardenLevel,
   availableSpells,
   clanCastleTroops,
   playerBuildings,
@@ -300,6 +343,9 @@ export function RaidView({
   const [queenReady, setQueenReady] = useState(!isDefenseMode);
   const [queenDeployed, setQueenDeployed] = useState(false);
   const [queenAbilityUsed, setQueenAbilityUsed] = useState(false);
+  const [wardenReady, setWardenReady] = useState(!isDefenseMode);
+  const [wardenDeployed, setWardenDeployed] = useState(false);
+  const [wardenAbilityUsed, setWardenAbilityUsed] = useState(false);
   const [ccDeployed, setCcDeployed] = useState(false);
   const [selection, setSelection] = useState<DeploySelection>(() => {
     if (availableArmy.giant > 0) return { kind: 'troop', type: 'giant' };
@@ -660,6 +706,41 @@ export function RaidView({
     setTick((t) => t + 1);
   };
 
+  const activateWardenAbility = () => {
+    const warden = unitsRef.current.find((u) => u.type === 'warden' && u.alive);
+    if (!warden || wardenAbilityUsed) return;
+    const stats = getWardenAbilityStats(wardenLevel);
+    const radius = stats.auraRadius;
+    const until = simTimeRef.current + stats.durationSec;
+    setWardenAbilityUsed(true);
+    warden.abilityUntil = until;
+    warden.invulnerableUntil = until;
+    warden.auraRadius = radius;
+    warden.hp = Math.min(warden.maxHp, warden.hp + stats.heal);
+    let blessed = 0;
+    for (const u of unitsRef.current) {
+      if (!u.alive || u.isEnemy) continue;
+      if (Math.hypot(u.x - warden.x, u.y - warden.y) <= radius) {
+        u.invulnerableUntil = Math.max(u.invulnerableUntil ?? 0, until);
+        u.hp = Math.min(u.maxHp, u.hp + stats.heal);
+        blessed += 1;
+      }
+    }
+    sound.playWardenAbility();
+    triggerShake();
+    triggerHitStop(60);
+    pushExplosion(warden.x, warden.y, 175, '#fde047');
+    pushFloat(warden.x, warden.y - 0.6, `${stats.name}! (${blessed})`, '#67e8f9');
+    replayEventsRef.current.push({
+      t: simTimeRef.current,
+      kind: 'ability',
+      x: warden.x,
+      y: warden.y,
+      label: stats.name,
+    });
+    setTick((t) => t + 1);
+  };
+
   const handleInteractCell = (gridX: number, gridY: number) => {
     if (isDefenseMode || phaseRef.current === 'result') return;
 
@@ -791,6 +872,32 @@ export function RaidView({
       const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
       if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
       else if (kingReady) setSelection({ kind: 'king' });
+      else if (wardenReady) setSelection({ kind: 'warden' });
+      else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
+      setTick((t) => t + 1);
+      return;
+    }
+
+    if (selection.kind === 'warden') {
+      if (!wardenReady || wardenDeployed) return;
+      if (phaseRef.current === 'scout') {
+        setPhase('battle');
+        phaseRef.current = 'battle';
+      }
+      const warden = makeUnit('warden', gridX + 0.5, gridY + 0.5, wardenLevel);
+      unitsRef.current.push(warden);
+      deployedCountRef.current += 1;
+      setWardenReady(false);
+      setWardenDeployed(true);
+      sound.playWardenAbility();
+      pushExplosion(warden.x, warden.y, 76, '#67e8f9');
+      pushFloat(warden.x, warden.y - 0.45, 'Böyük Mühafiz!', '#fde047');
+      replayEventsRef.current.push({ t: simTimeRef.current, kind: 'deploy', unitType: 'warden', x: warden.x, y: warden.y });
+
+      const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
+      if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      else if (kingReady) setSelection({ kind: 'king' });
+      else if (queenReady) setSelection({ kind: 'queen' });
       else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
       setTick((t) => t + 1);
       return;
@@ -1054,13 +1161,16 @@ export function RaidView({
           continue;
         }
 
-        let target = buildings.find(
-          (b) => b.id === u.targetId && !b.destroyed && b.type !== 'bomb' && b.type !== 'spring_trap'
-        ) ?? null;
+        const isTargetableBuilding = (b: RaidBuildingState) =>
+          !b.destroyed &&
+          b.type !== 'bomb' &&
+          b.type !== 'spring_trap' &&
+          b.type !== 'seeking_air_mine' &&
+          (b.type !== 'hidden_tesla' || Boolean(b.triggered));
+
+        let target = buildings.find((b) => b.id === u.targetId && isTargetableBuilding(b)) ?? null;
         if (!target) {
-          const intact = buildings.filter(
-            (b) => !b.destroyed && b.type !== 'bomb' && b.type !== 'spring_trap'
-          );
+          const intact = buildings.filter(isTargetableBuilding);
           if (intact.length === 0) break;
 
           let pool = intact;
@@ -1074,7 +1184,8 @@ export function RaidView({
                 b.type === 'archer_tower' ||
                 b.type === 'mortar' ||
                 b.type === 'air_defense' ||
-                b.type === 'wizard_tower'
+                b.type === 'wizard_tower' ||
+                (b.type === 'hidden_tesla' && Boolean(b.triggered))
             );
             pool = defs.length > 0 ? defs : intact.filter((b) => b.type !== 'wall');
           } else {
@@ -1193,6 +1304,19 @@ export function RaidView({
                 speed: u.type === 'minion' ? 3.9 : 3.1,
                 color: u.type === 'dragon' ? '#f97316' : u.type === 'minion' ? '#c084fc' : '#a855f7',
               });
+            } else if (u.type === 'warden') {
+              sound.playFireball();
+              projectilesRef.current.push({
+                id: `pw-${Math.random().toString(36).slice(2, 8)}`,
+                kind: 'warden_orb',
+                fromX: u.x,
+                fromY: u.y,
+                toX: tc.x,
+                toY: tc.y,
+                progress: 0,
+                speed: 3.4,
+                color: '#67e8f9',
+              });
             } else if (u.type === 'pekka') {
               sound.playPekkaSwing();
               triggerShake();
@@ -1220,26 +1344,107 @@ export function RaidView({
         }
       }
 
-      // Trigger hidden traps (Bomb & Spring Trap) against ground attackers
+      // Helper for defense/trap damage respecting Eternal Tome invulnerability & Grand Warden Life Aura
+      const aliveWarden = units.find((w) => w.type === 'warden' && w.alive && !w.isEnemy) ?? null;
+      const damageUnit = (u: RaidUnitState, rawDmg: number): boolean => {
+        if (!u.alive) return false;
+        if ((u.invulnerableUntil ?? 0) > t) return false;
+        let finalDmg = rawDmg;
+        if (
+          aliveWarden &&
+          !u.isEnemy &&
+          Math.hypot(u.x - aliveWarden.x, u.y - aliveWarden.y) <= (aliveWarden.auraRadius ?? 2.75)
+        ) {
+          finalDmg = Math.round(rawDmg * 0.7);
+        }
+        u.hp -= finalDmg;
+        u.lastHitAt = now;
+        if (u.hp <= 0) {
+          u.hp = 0;
+          u.alive = false;
+          return true;
+        }
+        return false;
+      };
+
+      // Trigger hidden traps (Bomb, Spring Trap, Hidden Tesla, Seeking Air Mine)
       for (const b of buildings) {
-        if ((b.type !== 'bomb' && b.type !== 'spring_trap') || b.triggered || b.destroyed) continue;
+        if (
+          (b.type !== 'bomb' &&
+            b.type !== 'spring_trap' &&
+            b.type !== 'hidden_tesla' &&
+            b.type !== 'seeking_air_mine') ||
+          b.triggered ||
+          b.destroyed
+        ) {
+          continue;
+        }
         const bDef = BUILDING_DEFS[b.type];
         const bc = getBuildingCenter(b);
         const trigR = bDef.triggerRadius ?? 1.15;
         const victim = units.find(
           (u) =>
             u.alive &&
-            !u.isFlying &&
             (isDefenseMode ? Boolean(u.isEnemy) : !u.isEnemy) &&
+            (b.type === 'seeking_air_mine'
+              ? Boolean(u.isFlying)
+              : b.type === 'hidden_tesla'
+              ? true
+              : !u.isFlying) &&
             Math.hypot(u.x - bc.x, u.y - bc.y) <= trigR
         );
         if (!victim) continue;
 
         b.triggered = true;
-        b.destroyed = true;
         b.lastHitAt = now;
 
-        if (b.type === 'bomb') {
+        if (b.type === 'hidden_tesla') {
+          sound.playTeslaZap();
+          pushExplosion(bc.x, bc.y, 76, '#38bdf8');
+          pushFloat(bc.x, bc.y - 0.35, 'TESLA!', '#7dd3fc');
+          replayEventsRef.current.push({
+            t: simTimeRef.current,
+            kind: 'trap',
+            buildingId: b.id,
+            trapType: 'hidden_tesla',
+            x: bc.x,
+            y: bc.y,
+            label: 'TESLA!',
+          });
+          continue;
+        }
+
+        b.destroyed = true;
+
+        if (b.type === 'seeking_air_mine') {
+          const dmg = Math.round((bDef.trapDamage ?? 320) * (1 + (b.level - 1) * 0.25));
+          sound.playAirDefense();
+          triggerShake();
+          triggerHitStop(52);
+          projectilesRef.current.push({
+            id: `psam-${Math.random().toString(36).slice(2, 8)}`,
+            kind: 'rocket',
+            fromX: bc.x,
+            fromY: bc.y,
+            toX: victim.x,
+            toY: victim.y,
+            progress: 0,
+            speed: 4.1,
+            color: '#f97316',
+          });
+          pushExplosion(victim.x, victim.y, 110, '#f97316');
+          pushFloat(victim.x, victim.y - 0.4, 'HAVA MİNASI!', '#fb923c');
+          damageUnit(victim, dmg);
+          replayEventsRef.current.push({
+            t: simTimeRef.current,
+            kind: 'trap',
+            buildingId: b.id,
+            trapType: 'seeking_air_mine',
+            x: bc.x,
+            y: bc.y,
+            label: 'HAVA MİNASI!',
+          });
+        } else if (b.type === 'bomb') {
           const splash = bDef.splashRadius ?? 1.55;
           const dmg = Math.round((bDef.trapDamage ?? 165) * (1 + (b.level - 1) * 0.28));
           sound.playExplosion();
@@ -1260,12 +1465,7 @@ export function RaidView({
             if (!u.alive || u.isFlying) continue;
             if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
             if (Math.hypot(u.x - bc.x, u.y - bc.y) <= splash) {
-              u.hp -= dmg;
-              u.lastHitAt = now;
-              if (u.hp <= 0) {
-                u.hp = 0;
-                u.alive = false;
-              }
+              damageUnit(u, dmg);
             }
           }
         } else {
@@ -1285,7 +1485,16 @@ export function RaidView({
           let flung = 0;
           for (const u of units) {
             if (flung >= cap) break;
-            if (!u.alive || u.isFlying || u.type === 'king' || u.type === 'queen') continue;
+            if (
+              !u.alive ||
+              u.isFlying ||
+              u.type === 'king' ||
+              u.type === 'queen' ||
+              u.type === 'warden' ||
+              (u.invulnerableUntil ?? 0) > t
+            ) {
+              continue;
+            }
             if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
             if (Math.hypot(u.x - bc.x, u.y - bc.y) <= trigR + 0.55) {
               u.hp = 0;
@@ -1304,7 +1513,8 @@ export function RaidView({
           b.type !== 'archer_tower' &&
           b.type !== 'mortar' &&
           b.type !== 'air_defense' &&
-          b.type !== 'wizard_tower'
+          b.type !== 'wizard_tower' &&
+          !(b.type === 'hidden_tesla' && b.triggered)
         ) {
           continue;
         }
@@ -1356,19 +1566,28 @@ export function RaidView({
               if (!u.alive || u.isFlying) continue;
               if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
               if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
-                u.hp -= dmg;
-                u.lastHitAt = now;
-                if (u.hp <= 0) {
-                  u.hp = 0;
-                  u.alive = false;
-                }
+                damageUnit(u, dmg);
               }
             }
+          } else if (b.type === 'hidden_tesla') {
+            sound.playTeslaZap();
+            projectilesRef.current.push({
+              id: `ptes-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'tesla',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 5.5,
+              color: '#38bdf8',
+            });
+            pushExplosion(nearest.x, nearest.y, 38, '#7dd3fc');
+            damageUnit(nearest, dmg);
           } else if (b.type === 'air_defense') {
             sound.playAirDefense();
             triggerShake();
-            nearest.hp -= dmg;
-            nearest.lastHitAt = now;
+            const died = damageUnit(nearest, dmg);
             projectilesRef.current.push({
               id: `pad-${Math.random().toString(36).slice(2, 8)}`,
               kind: 'rocket',
@@ -1381,9 +1600,7 @@ export function RaidView({
               color: '#ef4444',
             });
             pushExplosion(nearest.x, nearest.y, 68, '#facc15');
-            if (nearest.hp <= 0) {
-              nearest.hp = 0;
-              nearest.alive = false;
+            if (died) {
               pushExplosion(nearest.x, nearest.y, 64, '#ef4444');
             }
           } else if (b.type === 'wizard_tower') {
@@ -1407,19 +1624,13 @@ export function RaidView({
               if ((u.cloakedUntil ?? 0) > t) continue;
               if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
               if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
-                u.hp -= dmg;
-                u.lastHitAt = now;
-                if (u.hp <= 0) {
-                  u.hp = 0;
-                  u.alive = false;
-                }
+                damageUnit(u, dmg);
               }
             }
           } else if (b.type === 'cannon') {
             sound.playCannon();
             triggerShake();
-            nearest.hp -= dmg;
-            nearest.lastHitAt = now;
+            const died = damageUnit(nearest, dmg);
             projectilesRef.current.push({
               id: `pc-${Math.random().toString(36).slice(2, 8)}`,
               kind: 'cannonball',
@@ -1432,15 +1643,12 @@ export function RaidView({
               color: '#0f172a',
             });
             pushExplosion(nearest.x, nearest.y, 44, '#fb923c');
-            if (nearest.hp <= 0) {
-              nearest.hp = 0;
-              nearest.alive = false;
+            if (died) {
               pushExplosion(nearest.x, nearest.y, 34, '#e2e8f0');
             }
           } else {
             sound.playArrow();
-            nearest.hp -= dmg;
-            nearest.lastHitAt = now;
+            damageUnit(nearest, dmg);
             projectilesRef.current.push({
               id: `pa-${Math.random().toString(36).slice(2, 8)}`,
               kind: 'arrow',
@@ -1452,10 +1660,6 @@ export function RaidView({
               speed: 4.3,
               color: '#fde047',
             });
-            if (nearest.hp <= 0) {
-              nearest.hp = 0;
-              nearest.alive = false;
-            }
           }
         }
       }
@@ -1467,7 +1671,14 @@ export function RaidView({
       floatsRef.current = floatsRef.current.filter((f) => now - f.createdAt < 900);
       explosionsRef.current = explosionsRef.current.filter((e) => now - e.createdAt < 460);
 
-      const countable = buildings.filter((b) => b.type !== 'wall');
+      const countable = buildings.filter(
+        (b) =>
+          b.type !== 'wall' &&
+          b.type !== 'bomb' &&
+          b.type !== 'spring_trap' &&
+          b.type !== 'seeking_air_mine' &&
+          !(b.type === 'hidden_tesla' && !b.triggered)
+      );
       const allDestroyed = countable.every((b) => b.destroyed);
       const anyUnitAlive = isDefenseMode
         ? units.some((u) => u.alive && u.isEnemy)
@@ -1477,6 +1688,7 @@ export function RaidView({
         (TROOP_ORDER.some((tr) => remainingArmyRef.current[tr] > 0) ||
           kingReady ||
           queenReady ||
+          wardenReady ||
           (hasCcTroops && !ccDeployedRef.current));
 
       setTick((prev) => prev + 1);
@@ -1495,15 +1707,20 @@ export function RaidView({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, isDefenseMode, kingReady, queenReady]);
+  }, [phase, isDefenseMode, kingReady, queenReady, wardenReady]);
 
   const { stars, destructionPct } = calculateStars(buildingsRef.current);
   const totalRemainingTroops = TROOP_ORDER.reduce((s, t) => s + remainingArmy[t], 0);
   const ccRemainingCount = hasCcTroops && !ccDeployed ? ccTroopList.length : 0;
   const totalRemainingAll =
-    totalRemainingTroops + (kingReady ? 1 : 0) + (queenReady ? 1 : 0) + ccRemainingCount;
+    totalRemainingTroops +
+    (kingReady ? 1 : 0) +
+    (queenReady ? 1 : 0) +
+    (wardenReady ? 1 : 0) +
+    ccRemainingCount;
   const kingUnitAlive = unitsRef.current.find((u) => u.type === 'king' && u.alive);
   const queenUnitAlive = unitsRef.current.find((u) => u.type === 'queen' && u.alive);
+  const wardenUnitAlive = unitsRef.current.find((u) => u.type === 'warden' && u.alive);
   const nowPerf = performance.now();
 
   return (
@@ -1765,7 +1982,11 @@ export function RaidView({
 
           {/* Buildings */}
           {buildingsRef.current.map((b) => {
-            const isTrap = b.type === 'bomb' || b.type === 'spring_trap';
+            const isTrap =
+              b.type === 'bomb' ||
+              b.type === 'spring_trap' ||
+              b.type === 'hidden_tesla' ||
+              b.type === 'seeking_air_mine';
             // Hide enemy traps until triggered (visible dimly in defense mode for owner)
             if (isTrap && !b.triggered && !isDefenseMode) return null;
             const recentlyHit = nowPerf - b.lastHitAt < 140;
@@ -1813,16 +2034,38 @@ export function RaidView({
             );
           })}
 
+          {/* Grand Warden Protective Life Aura Ring */}
+          {wardenUnitAlive && (
+            <div
+              className="absolute pointer-events-none z-[14] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-cyan-300/70 bg-cyan-300/10"
+              style={{
+                left: `${(wardenUnitAlive.x / GRID_COLS) * 100}%`,
+                top: `${(wardenUnitAlive.y / GRID_ROWS) * 100}%`,
+                width: `${(((wardenUnitAlive.auraRadius ?? 2.75) * 2) / GRID_COLS) * 100}%`,
+                height: `${(((wardenUnitAlive.auraRadius ?? 2.75) * 2) / GRID_ROWS) * 100}%`,
+                boxShadow:
+                  (wardenUnitAlive.invulnerableUntil ?? 0) > simTimeRef.current
+                    ? '0 0 28px rgba(250,204,21,0.55) inset'
+                    : undefined,
+              }}
+            />
+          )}
+
           {/* Troops & Hero */}
           {unitsRef.current.map((u) => {
             if (!u.alive) return null;
             const recentlyHit = nowPerf - u.lastHitAt < 140;
             const isRaged = (u.ragedUntil ?? 0) > simTimeRef.current || (u.abilityUntil ?? 0) > simTimeRef.current;
             const isCloaked = (u.cloakedUntil ?? 0) > simTimeRef.current;
+            const isInvuln = (u.invulnerableUntil ?? 0) > simTimeRef.current;
             const hpPct = Math.max(0, (u.hp / u.maxHp) * 100);
             const isJumping = Boolean(u.lastJumpAt && nowPerf - u.lastJumpAt < 380);
             const sizeClass =
-              u.type === 'king' || u.type === 'queen' || u.type === 'dragon' || u.type === 'pekka'
+              u.type === 'king' ||
+              u.type === 'queen' ||
+              u.type === 'warden' ||
+              u.type === 'dragon' ||
+              u.type === 'pekka'
                 ? 'w-12 h-12 sm:w-14 sm:h-14'
                 : u.type === 'giant' || u.type === 'hog_rider'
                 ? 'w-10 h-10 sm:w-12 sm:h-12'
@@ -1841,7 +2084,11 @@ export function RaidView({
               >
                 <div
                   className={`${sizeClass} ${u.isAttacking ? 'scale-110' : 'animate-bob-unit'} transition-transform ${
-                    isRaged ? 'drop-shadow-[0_0_8px_rgba(232,121,249,0.95)]' : ''
+                    isInvuln
+                      ? 'rounded-full ring-2 ring-amber-200 drop-shadow-[0_0_12px_rgba(253,224,71,0.95)]'
+                      : isRaged
+                      ? 'drop-shadow-[0_0_8px_rgba(232,121,249,0.95)]'
+                      : ''
                   }`}
                 >
                   <TroopSprite type={u.type} facing={u.facing} isEnemy={u.isEnemy} />
@@ -1856,6 +2103,8 @@ export function RaidView({
                           ? 'bg-amber-400'
                           : u.type === 'queen'
                           ? 'bg-purple-400'
+                          : u.type === 'warden'
+                          ? 'bg-cyan-300'
                           : 'bg-sky-400'
                       }`}
                       style={{ width: `${hpPct}%` }}
@@ -1880,8 +2129,10 @@ export function RaidView({
                 ? 13
                 : p.kind === 'cannonball'
                 ? 11
-                : p.kind === 'flame' || p.kind === 'fireball'
+                : p.kind === 'flame' || p.kind === 'fireball' || p.kind === 'warden_orb'
                 ? 12
+                : p.kind === 'tesla'
+                ? 10
                 : 6;
             return (
               <div
@@ -1898,6 +2149,10 @@ export function RaidView({
                       ? '0 0 10px #e879f9'
                       : p.kind === 'rocket'
                       ? '0 0 8px #facc15'
+                      : p.kind === 'tesla'
+                      ? '0 0 14px #38bdf8'
+                      : p.kind === 'warden_orb'
+                      ? '0 0 10px #67e8f9'
                       : undefined,
                   border:
                     p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket'
@@ -2052,6 +2307,42 @@ export function RaidView({
               <span className="text-[10px] font-bold text-purple-200 leading-tight">Kraliça</span>
               <span className="text-[10px] font-extrabold text-purple-300 leading-tight">
                 {queenReady ? `Sv.${queenLevel}` : 'Döyüşdə'}
+              </span>
+            </button>
+          )}
+
+          {/* Hero Grand Warden / Eternal Tome Ability Button */}
+          {wardenUnitAlive && !wardenAbilityUsed ? (
+            <button
+              type="button"
+              onClick={activateWardenAbility}
+              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-cyan-300 hover:bg-cyan-200 border-2 border-amber-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer animate-hero-ready"
+            >
+              <Shield className="w-5 h-5" />
+              <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">Əbədi Kitab</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!wardenReady || phase === 'result'}
+              onClick={() => {
+                sound.playTap();
+                setSelection({ kind: 'warden' });
+              }}
+              className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[56px] shrink-0 transition-all tabular-nums ${
+                selection.kind === 'warden' && wardenReady
+                  ? 'bg-cyan-500/25 border-cyan-300 scale-105 cursor-pointer'
+                  : wardenReady
+                  ? 'bg-cyan-500/15 border-cyan-400/50 hover:bg-cyan-500/25 cursor-pointer'
+                  : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
+              }`}
+            >
+              <div className="w-7 h-7 sm:w-8 sm:h-8">
+                <TroopSprite type="warden" />
+              </div>
+              <span className="text-[10px] font-bold text-cyan-200 leading-tight">Mühafiz</span>
+              <span className="text-[10px] font-extrabold text-cyan-300 leading-tight">
+                {wardenReady ? `Sv.${wardenLevel}` : 'Döyüşdə'}
               </span>
             </button>
           )}

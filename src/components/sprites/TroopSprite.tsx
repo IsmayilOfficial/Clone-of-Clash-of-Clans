@@ -1,7 +1,7 @@
 import type { TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
-  type: TroopType | 'king' | 'queen';
+  type: TroopType | 'king' | 'queen' | 'warden';
   facing?: number;
   isEnemy?: boolean;
   className?: string;
@@ -252,6 +252,36 @@ export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-
           <rect x="27" y="16" width="18" height="6" rx="2" fill="#090d16" />
           <circle cx="32" cy="19" r="2.3" fill="#e879f9" />
           <circle cx="40" cy="19" r="2.3" fill="#e879f9" />
+        </svg>
+      );
+
+    case 'warden':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          {/* Floating ground shadow */}
+          <ellipse cx="36" cy="63" rx="18" ry="6" fill="#0f172a" opacity="0.34" />
+          {/* Golden protective aura ring */}
+          <ellipse cx="36" cy="60" rx="24" ry="8" fill="none" stroke="#fde047" strokeWidth="2.4" opacity="0.82" />
+          {/* Royal sapphire & gold cloak */}
+          <path d="M18 56 L22 24 L50 24 L54 56 Z" fill="#0369a1" stroke="#082f49" strokeWidth="2.4" strokeLinejoin="round" />
+          {/* Tome book in left hand */}
+          <rect x="10" y="34" width="13" height="16" rx="2" fill="#f59e0b" stroke="#78350f" strokeWidth="1.8" />
+          <line x1="16.5" y1="36" x2="16.5" y2="48" stroke="#fef3c7" strokeWidth="2" />
+          {/* Golden sun staff */}
+          <line x1="56" y1="54" x2="58" y2="12" stroke="#eab308" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="58" cy="11" r="7" fill="#fef08a" stroke="#ca8a04" strokeWidth="2" />
+          <circle cx="58" cy="11" r="3.2" fill="#ffffff" />
+          {/* Robe front trim */}
+          <rect x="30" y="27" width="12" height="29" fill="#e0f2fe" opacity="0.9" />
+          <rect x="33" y="27" width="6" height="29" fill="#fbbf24" />
+          {/* Head & flowing white beard */}
+          <circle cx="36" cy="21" r="10.5" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
+          <path d="M26 24 Q36 39 46 24 Q42 29 36 29 Q30 29 26 24 Z" fill="#f8fafc" stroke="#94a3b8" strokeWidth="1.4" />
+          {/* Grand golden crown hood */}
+          <path d="M24 20 Q27 7 36 6 Q45 7 48 20 Q42 13 36 13 Q30 13 24 20 Z" fill="#0284c7" stroke="#082f49" strokeWidth="1.8" />
+          <polygon points="30,10 36,2 42,10" fill="#facc15" stroke="#78350f" strokeWidth="1.4" />
+          <circle cx="32.5" cy="20" r="1.7" fill="#0f172a" />
+          <circle cx="39.5" cy="20" r="1.7" fill="#0f172a" />
         </svg>
       );
   }

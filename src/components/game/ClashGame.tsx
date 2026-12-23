@@ -27,6 +27,7 @@ import {
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
+  getWardenStats,
   GRID_COLS,
   GRID_ROWS,
   MAGIC_ITEM_DEFS,
@@ -235,9 +236,55 @@ export function ClashGame({
           return nextB;
         });
 
+        let nextGold = prev.gold;
+        let nextElixir = prev.elixir;
+        let nextDark = prev.darkElixir;
+        let nextDaily = prev.dailyQuests;
+        let finalBuildings = nextBuildings;
+
+        if (prev.autoCollectEnabled) {
+          const caps = getResourceCapacities(nextBuildings);
+          let autoCollectedSum = 0;
+          finalBuildings = nextBuildings.map((b) => {
+            if (b.buildEndsAt || b.storedResource < 1) return b;
+            if (b.type === 'gold_mine') {
+              const take = Math.min(Math.max(0, caps.maxGold - nextGold), Math.floor(b.storedResource));
+              if (take > 0) {
+                nextGold += take;
+                autoCollectedSum += take;
+                changed = true;
+                return { ...b, storedResource: b.storedResource - take };
+              }
+            }
+            if (b.type === 'elixir_collector') {
+              const take = Math.min(Math.max(0, caps.maxElixir - nextElixir), Math.floor(b.storedResource));
+              if (take > 0) {
+                nextElixir += take;
+                autoCollectedSum += take;
+                changed = true;
+                return { ...b, storedResource: b.storedResource - take };
+              }
+            }
+            if (b.type === 'dark_elixir_drill') {
+              const take = Math.min(Math.max(0, caps.maxDarkElixir - nextDark), Math.floor(b.storedResource));
+              if (take > 0) {
+                nextDark += take;
+                changed = true;
+                return { ...b, storedResource: b.storedResource - take };
+              }
+            }
+            return b;
+          });
+          if (autoCollectedSum > 0) {
+            nextDaily = {
+              ...nextDaily,
+              resourcesCollected: nextDaily.resourcesCollected + autoCollectedSum,
+            };
+          }
+        }
+
         let nextArmy = prev.army;
         let nextQueue = prev.trainingQueue;
-        let nextDaily = prev.dailyQuests;
 
         if (prev.trainingQueue.length > 0) {
           const completed = prev.trainingQueue.filter((item) => item.endsAt <= current);
@@ -249,8 +296,8 @@ export function ClashGame({
             }
             nextQueue = prev.trainingQueue.filter((item) => item.endsAt > current);
             nextDaily = {
-              ...prev.dailyQuests,
-              troopsTrained: prev.dailyQuests.troopsTrained + completed.length,
+              ...nextDaily,
+              troopsTrained: nextDaily.troopsTrained + completed.length,
             };
           }
         }
@@ -273,7 +320,10 @@ export function ClashGame({
         if (!changed) return prev;
         return {
           ...prev,
-          buildings: nextBuildings,
+          gold: nextGold,
+          elixir: nextElixir,
+          darkElixir: nextDark,
+          buildings: finalBuildings,
           army: nextArmy,
           trainingQueue: nextQueue,
           dailyQuests: nextDaily,
@@ -782,6 +832,67 @@ export function ClashGame({
     }));
     onLogActivity('army', 'Oxçu Kraliçası gücləndi', `Yeni səviyyə: Sv. ${prev.queenLevel + 1}`);
     onNotify(`Oxçu Kraliçası Sv. ${prev.queenLevel + 1} oldu!`);
+  };
+
+  const handleUpgradeWarden = () => {
+    const prev = stateRef.current;
+    const currentLv = prev.wardenLevel || 1;
+    if (currentLv >= 8) return;
+    const cost = getWardenStats(currentLv).upgradeElixir;
+    if (prev.elixir < cost) {
+      sound.playError();
+      onNotify('Eliksirin çatmır!');
+      return;
+    }
+    sound.playWardenAbility();
+    setState((curr) => ({
+      ...curr,
+      elixir: curr.elixir - cost,
+      wardenLevel: (curr.wardenLevel || 1) + 1,
+    }));
+    onLogActivity('army', 'Böyük Mühafiz gücləndi', `Yeni səviyyə: Sv. ${currentLv + 1}`);
+    onNotify(`Böyük Mühafiz Sv. ${currentLv + 1} oldu!`);
+  };
+
+  const handleToggleAutoCollect = () => {
+    const prev = stateRef.current;
+    const nextVal = !prev.autoCollectEnabled;
+    sound.playTap();
+    setState((curr) => ({ ...curr, autoCollectEnabled: nextVal }));
+    onNotify(nextVal ? 'Avto-Yığım aktivləşdirildi!' : 'Avto-Yığım söndürüldü.');
+  };
+
+  const handleBatchBoostResources = () => {
+    const prev = stateRef.current;
+    if ((prev.magicItems.resource_potion || 0) > 0) {
+      handleUseMagicItem('resource_potion');
+      return;
+    }
+    const gemCost = 15;
+    if (prev.gems < gemCost) {
+      sound.playError();
+      onNotify('Resurs gücləndirmə üçün 15 daş və ya Resurs İksiri lazımdır!');
+      return;
+    }
+    sound.playCoin();
+    const now = Date.now();
+    setState((curr) => {
+      if (curr.gems < gemCost) return curr;
+      const baseEnd =
+        curr.magicBoosts.resourceBoostEndsAt && curr.magicBoosts.resourceBoostEndsAt > now
+          ? curr.magicBoosts.resourceBoostEndsAt
+          : now;
+      return {
+        ...curr,
+        gems: curr.gems - gemCost,
+        magicBoosts: {
+          ...curr.magicBoosts,
+          resourceBoostEndsAt: baseEnd + RESOURCE_POTION_DURATION_SEC * 1000,
+        },
+      };
+    });
+    onLogActivity('magic', 'Mədənlər gücləndirildi', '15 daş ilə bütün mədənlər 2× hasilata keçdi.');
+    onNotify('Bütün mədənlər 2× sürətlə işləyir! (-15 daş)');
   };
 
   const handlePaintWallAt = (x: number, y: number) => {
@@ -1727,6 +1838,7 @@ export function ClashGame({
         troopLevels={state.troopLevels}
         kingLevel={state.kingLevel}
         queenLevel={state.queenLevel}
+        wardenLevel={state.wardenLevel || 1}
         availableSpells={state.spells}
         clanCastleTroops={state.clanCastleReinforcements.troops}
         playerBuildings={mode === 'defense' ? state.buildings : undefined}
@@ -1792,6 +1904,8 @@ export function ClashGame({
         }}
         onCollectBuilding={handleCollectBuilding}
         onCollectAll={handleCollectAll}
+        onToggleAutoCollect={handleToggleAutoCollect}
+        onBatchBoostResources={handleBatchBoostResources}
         onUpgradeBuilding={handleUpgradeBuilding}
         onFinishBuildWithGems={handleFinishBuildWithGems}
         onUseBookOnBuilding={(id) => handleUseMagicItem('book_of_building', id)}
@@ -1881,6 +1995,7 @@ export function ClashGame({
           troopLevels={state.troopLevels}
           kingLevel={state.kingLevel}
           queenLevel={state.queenLevel}
+          wardenLevel={state.wardenLevel || 1}
           spells={state.spells}
           trainingQueue={state.trainingQueue}
           gold={state.gold}
@@ -1898,6 +2013,7 @@ export function ClashGame({
           onUpgradeTroop={handleUpgradeTroop}
           onUpgradeKing={handleUpgradeKing}
           onUpgradeQueen={handleUpgradeQueen}
+          onUpgradeWarden={handleUpgradeWarden}
           onClose={() => setTrainOpen(false)}
         />
       )}

@@ -10,10 +10,13 @@ import {
   SAVE_KEY,
   SAVE_VERSION,
 } from './config';
-import type { GameState, LightingMode } from './types';
+import type { AndroidAccentTheme, AndroidWallpaper, GameState, LightingMode } from './types';
 
 const PREFS_KEY = 'fm_android_prefs_v2';
 const LEGACY_SAVE_KEY = 'fm_coc_save_v1';
+
+const VALID_WALLPAPERS: AndroidWallpaper[] = ['emerald', 'baku_sunset', 'midnight', 'obsidian', 'amber_gold'];
+const VALID_ACCENTS: AndroidAccentTheme[] = ['amber', 'emerald', 'sky', 'rose', 'violet'];
 
 export interface AndroidPrefs {
   muted: boolean;
@@ -21,14 +24,23 @@ export interface AndroidPrefs {
   brightness: number;
   batteryPct: number;
   lightingMode: LightingMode;
+  wallpaper: AndroidWallpaper;
+  accentTheme: AndroidAccentTheme;
 }
 
 export function loadAndroidPrefs(): AndroidPrefs {
+  const defaults: AndroidPrefs = {
+    muted: false,
+    musicEnabled: false,
+    brightness: 1,
+    batteryPct: 82,
+    lightingMode: 'auto',
+    wallpaper: 'emerald',
+    accentTheme: 'amber',
+  };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
-    if (!raw) {
-      return { muted: false, musicEnabled: false, brightness: 1, batteryPct: 82, lightingMode: 'auto' };
-    }
+    if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<AndroidPrefs>;
     return {
       muted: Boolean(parsed.muted),
@@ -36,9 +48,13 @@ export function loadAndroidPrefs(): AndroidPrefs {
       brightness: typeof parsed.brightness === 'number' ? Math.min(1, Math.max(0.5, parsed.brightness)) : 1,
       batteryPct: typeof parsed.batteryPct === 'number' ? Math.min(100, Math.max(12, Math.round(parsed.batteryPct))) : 82,
       lightingMode: parsed.lightingMode === 'day' || parsed.lightingMode === 'night' ? parsed.lightingMode : 'auto',
+      wallpaper:
+        parsed.wallpaper && VALID_WALLPAPERS.includes(parsed.wallpaper) ? parsed.wallpaper : 'emerald',
+      accentTheme:
+        parsed.accentTheme && VALID_ACCENTS.includes(parsed.accentTheme) ? parsed.accentTheme : 'amber',
     };
   } catch {
-    return { muted: false, musicEnabled: false, brightness: 1, batteryPct: 82, lightingMode: 'auto' };
+    return defaults;
   }
 }
 
@@ -116,6 +132,8 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
         kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
         queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
+        wardenLevel: typeof parsed.wardenLevel === 'number' ? Math.max(1, parsed.wardenLevel) : 1,
+        autoCollectEnabled: Boolean(parsed.autoCollectEnabled),
         dailyQuests,
         stats: { ...base.stats, ...(parsed.stats ?? {}) },
         warMedals: typeof parsed.warMedals === 'number' ? parsed.warMedals : 0,
@@ -222,6 +240,8 @@ export function importSaveJson(raw: string): GameState | null {
       spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
       kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
       queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
+      wardenLevel: typeof parsed.wardenLevel === 'number' ? Math.max(1, parsed.wardenLevel) : 1,
+      autoCollectEnabled: Boolean(parsed.autoCollectEnabled),
       dailyQuests:
         parsed.dailyQuests && parsed.dailyQuests.dateKey
           ? { ...createEmptyDailyQuests(parsed.dailyQuests.dateKey), ...parsed.dailyQuests }

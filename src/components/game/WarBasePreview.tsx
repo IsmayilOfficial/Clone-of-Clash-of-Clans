@@ -46,7 +46,13 @@ export function WarBaseMiniMap({
   className = '',
 }: WarBaseMiniMapProps) {
   const visible = hideTraps
-    ? buildings.filter((b) => b.type !== 'bomb' && b.type !== 'spring_trap')
+    ? buildings.filter(
+        (b) =>
+          b.type !== 'bomb' &&
+          b.type !== 'spring_trap' &&
+          b.type !== 'hidden_tesla' &&
+          b.type !== 'seeking_air_mine'
+      )
     : buildings;
 
   return (
@@ -137,7 +143,11 @@ export function WarBaseInspector({
 
   const slot = slots[slotIndex] ?? slots[0];
   const visibleBuildings = slot.base.buildings.filter(
-    (b) => b.type !== 'bomb' && b.type !== 'spring_trap'
+    (b) =>
+      b.type !== 'bomb' &&
+      b.type !== 'spring_trap' &&
+      b.type !== 'hidden_tesla' &&
+      b.type !== 'seeking_air_mine'
   );
   const intel = analyzeWarBase(slot.base);
   const selectedBuilding =
@@ -396,7 +406,7 @@ export function WarBaseInspector({
               <span className="font-bold text-amber-300">Kəşfiyyat tövsiyəsi: </span>
               {intel.tacticalTip}
               <span className="block text-[11px] text-neutral-400 mt-0.5">
-                Qeyd: Gizli Bombalar və Yaylı Tələlər kəşfiyyat zamanı gizli qalır.
+                Qeyd: Gizli Bombalar, Yaylı Tələlər, Gizli Tesla və Hava Minası kəşfiyyat zamanı gizli qalır.
               </span>
             </div>
           </div>

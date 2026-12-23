@@ -398,6 +398,51 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     canTargetAir: false,
     unlockTH: 3,
   },
+  hidden_tesla: {
+    type: 'hidden_tesla',
+    name: 'Gizli Tesla',
+    shortDesc: 'Düşmən yaxınlaşana qədər yer altında gizlənir, sonra sürətli elektrik zərbəsi vurur.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 1450,
+    costMultiplier: 1.55,
+    baseBuildTime: 8,
+    baseHp: 390,
+    hpPerLevel: 95,
+    maxLevel: 6,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2, 6: 2, 7: 3, 8: 4 },
+    isTrap: true,
+    triggerRadius: 2.3,
+    damage: 34,
+    range: 3.1,
+    fireInterval: 0.72,
+    canTargetAir: true,
+    unlockTH: 4,
+  },
+  seeking_air_mine: {
+    type: 'seeking_air_mine',
+    name: 'Hava Minası',
+    shortDesc: 'Uçan Əjdaha və Minyonları gözləyən gizli raket tələsi — tək hədəfə çox ağır zərər verir.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 650,
+    costMultiplier: 1.5,
+    baseBuildTime: 2,
+    baseHp: 120,
+    hpPerLevel: 20,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3 },
+    isTrap: true,
+    triggerRadius: 2.6,
+    trapDamage: 320,
+    canTargetAir: true,
+    onlyAir: true,
+    unlockTH: 4,
+  },
 };
 
 export const BUILDING_LIST: BuildingDefinition[] = Object.values(BUILDING_DEFS);
@@ -724,6 +769,27 @@ export function getQueenAbilityStats(level: number) {
     damageMult: 1.85,
     speedMult: 1.2,
     spawnCount: level >= 4 ? 4 : 3,
+  };
+}
+
+export function getWardenStats(level: number) {
+  return {
+    hp: 340 + (level - 1) * 70,
+    damage: 36 + (level - 1) * 9,
+    range: 3.4,
+    speed: 1.3,
+    attackInterval: 1.05,
+    auraRadius: 2.75,
+    upgradeElixir: Math.round((1900 * Math.pow(1.42, level - 1)) / 50) * 50,
+  };
+}
+
+export function getWardenAbilityStats(level: number) {
+  return {
+    name: 'Əbədi Kitab',
+    heal: 140 + (level - 1) * 30,
+    durationSec: 4.0 + Math.min(2, (level - 1) * 0.25),
+    auraRadius: 2.95,
   };
 }
 
@@ -1149,6 +1215,8 @@ export function createInitialGameState(): GameState {
     // Hidden defense traps guarding front lane
     { id: 'b-bomb1', type: 'bomb', level: 1, x: 3, y: 6, storedResource: 0, buildEndsAt: null },
     { id: 'b-spr1', type: 'spring_trap', level: 1, x: 8, y: 6, storedResource: 0, buildEndsAt: null },
+    { id: 'b-tes1', type: 'hidden_tesla', level: 1, x: 5, y: 2, storedResource: 0, buildEndsAt: null },
+    { id: 'b-sam1', type: 'seeking_air_mine', level: 1, x: 6, y: 2, storedResource: 0, buildEndsAt: null },
   ];
 
   const obstacles: ObstacleInstance[] = [
@@ -1175,6 +1243,8 @@ export function createInitialGameState(): GameState {
     troopLevels: createInitialTroopLevels(),
     kingLevel: 1,
     queenLevel: 1,
+    wardenLevel: 1,
+    autoCollectEnabled: false,
     spells: createInitialSpells(),
     trainingQueue: [],
     starBonusStars: 2,
@@ -1285,6 +1355,8 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'archer_tower', level: 2, x: 7, y: 5 },
       { type: 'mortar', level: 2, x: 5, y: 5 },
       { type: 'air_defense', level: 1, x: 6, y: 1 },
+      { type: 'hidden_tesla', level: 1, x: 5, y: 2 },
+      { type: 'seeking_air_mine', level: 1, x: 8, y: 1 },
       { type: 'gold_storage', level: 3, x: 3, y: 5 },
       { type: 'elixir_storage', level: 3, x: 7, y: 1 },
       { type: 'gold_mine', level: 3, x: 9, y: 4 },
@@ -1317,6 +1389,8 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'archer_tower', level: 3, x: 8, y: 5 },
       { type: 'air_defense', level: 2, x: 5, y: 1 },
       { type: 'wizard_tower', level: 2, x: 6, y: 5 },
+      { type: 'hidden_tesla', level: 2, x: 4, y: 5 },
+      { type: 'seeking_air_mine', level: 2, x: 7, y: 1 },
       { type: 'gold_storage', level: 4, x: 4, y: 2 },
       { type: 'elixir_storage', level: 4, x: 7, y: 2 },
       { type: 'gold_mine', level: 4, x: 2, y: 3 },

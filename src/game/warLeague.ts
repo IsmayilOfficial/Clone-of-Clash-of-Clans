@@ -390,8 +390,15 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   let otherCount = 0;
 
   for (const b of base.buildings) {
-    // Hidden traps remain undisclosed during scouting
-    if (b.type === 'bomb' || b.type === 'spring_trap') continue;
+    // Hidden traps and surprise defenses remain undisclosed during scouting
+    if (
+      b.type === 'bomb' ||
+      b.type === 'spring_trap' ||
+      b.type === 'hidden_tesla' ||
+      b.type === 'seeking_air_mine'
+    ) {
+      continue;
+    }
     totalHp += getBuildingMaxHp(b.type, b.level);
     if (b.type === 'cannon') cannonCount += 1;
     else if (b.type === 'archer_tower') archerTowerCount += 1;

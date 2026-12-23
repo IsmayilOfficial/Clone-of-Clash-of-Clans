@@ -271,6 +271,17 @@ class SoundEngine {
     this.tone(95, 40, 0.65, 'sine', 0.06, 0.05);
   }
 
+  playTeslaZap() {
+    this.noise(0.09, 3600, 0.055);
+    this.tone(1180, 420, 0.11, 'sawtooth', 0.042);
+  }
+
+  playWardenAbility() {
+    this.tone(392, 587, 0.35, 'triangle', 0.08, 0);
+    this.tone(523.25, 783.99, 0.42, 'sine', 0.075, 0.06);
+    this.tone(659.25, 1046.5, 0.5, 'sine', 0.06, 0.12);
+  }
+
   playExplosion() {
     this.noise(0.28, 300, 0.1);
     this.tone(110, 38, 0.3, 'sawtooth', 0.06);

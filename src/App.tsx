@@ -330,6 +330,16 @@ export default function App() {
       isNight={isNight}
       brightness={prefs.brightness}
       onBrightnessChange={(brightness) => setPrefs((p) => ({ ...p, brightness }))}
+      wallpaper={prefs.wallpaper}
+      onWallpaperChange={(wallpaper) => {
+        sound.playTap();
+        setPrefs((p) => ({ ...p, wallpaper }));
+      }}
+      accentTheme={prefs.accentTheme}
+      onAccentThemeChange={(accentTheme) => {
+        sound.playTap();
+        setPrefs((p) => ({ ...p, accentTheme }));
+      }}
       showGrid={gameState.showGrid}
       onToggleGrid={() => {
         sound.playTap();

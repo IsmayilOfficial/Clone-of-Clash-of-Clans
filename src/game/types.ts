@@ -17,7 +17,9 @@ export type BuildingType =
   | 'bomb'
   | 'spring_trap'
   | 'air_defense'
-  | 'wizard_tower';
+  | 'wizard_tower'
+  | 'hidden_tesla'
+  | 'seeking_air_mine';
 
 export type TroopType =
   | 'barbarian'
@@ -217,13 +219,13 @@ export interface BattleReplayBuilding {
 export interface BattleReplayEvent {
   t: number; // seconds from battle start
   kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
-  unitType?: TroopType | 'king' | 'queen';
+  unitType?: TroopType | 'king' | 'queen' | 'warden';
   isEnemy?: boolean;
   spellType?: SpellType;
   x: number;
   y: number;
   buildingId?: string;
-  trapType?: 'bomb' | 'spring_trap';
+  trapType?: 'bomb' | 'spring_trap' | 'hidden_tesla' | 'seeking_air_mine';
   label?: string;
 }
 
@@ -299,6 +301,8 @@ export interface GameState {
   troopLevels: TroopLevels;
   kingLevel: number;
   queenLevel: number;
+  wardenLevel: number;
+  autoCollectEnabled?: boolean;
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
   starBonusStars: number; // 0..5
@@ -352,6 +356,10 @@ export type AndroidScreen = 'home' | 'game' | 'clan' | 'recents';
 
 export type LightingMode = 'auto' | 'day' | 'night';
 
+export type AndroidWallpaper = 'emerald' | 'baku_sunset' | 'midnight' | 'obsidian' | 'amber_gold';
+
+export type AndroidAccentTheme = 'amber' | 'emerald' | 'sky' | 'rose' | 'violet';
+
 export interface AndroidNotification {
   id: string;
   title: string;
@@ -383,7 +391,7 @@ export interface RaidBuildingState {
 
 export interface RaidUnitState {
   id: string;
-  type: TroopType | 'king' | 'queen';
+  type: TroopType | 'king' | 'queen' | 'warden';
   isEnemy?: boolean;
   x: number;
   y: number;
@@ -400,6 +408,7 @@ export interface RaidUnitState {
   isFlying?: boolean;
   canJumpWalls?: boolean;
   lastJumpAt?: number;
+  auraRadius?: number;
   facing: number;
   targetId: string | null;
   lastAttackAt: number;
@@ -413,6 +422,7 @@ export interface RaidUnitState {
   frozenUntil?: number;
   poisonedUntil?: number;
   cloakedUntil?: number;
+  invulnerableUntil?: number;
 }
 
 export interface ActiveSpellState {
@@ -428,7 +438,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb';
   fromX: number;
   fromY: number;
   toX: number;

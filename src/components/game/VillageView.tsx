@@ -13,6 +13,7 @@ import {
   Medal,
   Move,
   Paintbrush,
+  RefreshCw,
   ScrollText,
   Shield,
   Sparkles,
@@ -85,6 +86,8 @@ interface VillageViewProps {
   onStartMove: (id: string) => void;
   onCollectBuilding: (id: string) => void;
   onCollectAll: () => void;
+  onToggleAutoCollect: () => void;
+  onBatchBoostResources: () => void;
   onUpgradeBuilding: (id: string) => void;
   onFinishBuildWithGems: (id: string) => void;
   onUseBookOnBuilding: (id: string) => void;
@@ -123,6 +126,8 @@ export function VillageView({
   onStartMove,
   onCollectBuilding,
   onCollectAll,
+  onToggleAutoCollect,
+  onBatchBoostResources,
   onUpgradeBuilding,
   onFinishBuildWithGems,
   onUseBookOnBuilding,
@@ -178,7 +183,13 @@ export function VillageView({
   const pendingDark = state.buildings
     .filter((b) => b.type === 'dark_elixir_drill')
     .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
+  const pendingTotal = pendingGold + pendingElixir + pendingDark;
   const hasPendingLoot = pendingGold >= 5 || pendingElixir >= 5 || pendingDark >= 2;
+  const resourceBoostRemSec =
+    state.magicBoosts.resourceBoostEndsAt && state.magicBoosts.resourceBoostEndsAt > nowMs
+      ? (state.magicBoosts.resourceBoostEndsAt - nowMs) / 1000
+      : 0;
+  const resourcePotionCount = state.magicItems.resource_potion || 0;
 
   const selectedBuilding: BuildingInstance | null = selectedBuildingId
     ? state.buildings.find((b) => b.id === selectedBuildingId) ?? null
@@ -319,6 +330,12 @@ export function VillageView({
     if (b.type === 'spring_trap') {
       return `Gizli yay tələsi: ${(def.springCapacity ?? 2) + (b.level >= 3 ? 1 : 0)} yerüstü əsgər atır`;
     }
+    if (b.type === 'hidden_tesla') {
+      return `Gizli Tesla: ${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə · sürətli · hava+yer`;
+    }
+    if (b.type === 'seeking_air_mine') {
+      return `Gizli Hava Minası: ${Math.round((def.trapDamage ?? 320) * (1 + (b.level - 1) * 0.25))} zərər · yalnız hava`;
+    }
     if (
       b.type === 'cannon' ||
       b.type === 'archer_tower' ||
@@ -428,28 +445,61 @@ export function VillageView({
               4× {formatDuration((state.magicBoosts.trainingBoostEndsAt - nowMs) / 1000)}
             </button>
           )}
-          {state.magicBoosts.resourceBoostEndsAt && state.magicBoosts.resourceBoostEndsAt > nowMs && (
+          {resourceBoostRemSec > 0 ? (
             <button
               type="button"
-              onClick={onOpenMagicItems}
-              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold cursor-pointer"
-              title="Resurs İksiri aktivdir"
+              onClick={onBatchBoostResources}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold cursor-pointer hover:bg-emerald-500/30 transition-colors"
+              title="Resurs sürətləndirmə müddətini uzat"
             >
               <TrendingUp className="w-3 h-3 text-emerald-300" />
-              2× {formatDuration((state.magicBoosts.resourceBoostEndsAt - nowMs) / 1000)}
+              2× {formatDuration(resourceBoostRemSec)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onBatchBoostResources}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap"
+              title={
+                resourcePotionCount > 0
+                  ? 'Resurs İksiri ilə bütün mədənləri 2× sürətləndir'
+                  : '15 daş ilə bütün mədənləri 2× sürətləndir'
+              }
+            >
+              <TrendingUp className="w-3 h-3 text-emerald-300" />
+              <span>2× Gücləndir</span>
+              <span className="opacity-80">
+                {resourcePotionCount > 0 ? `(İksir ×${resourcePotionCount})` : '(15 daş)'}
+              </span>
             </button>
           )}
-          <span className="hidden sm:inline text-neutral-300 font-medium">
+
+          <button
+            type="button"
+            onClick={onToggleAutoCollect}
+            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
+              state.autoCollectEnabled
+                ? 'bg-sky-500/25 border-sky-400/50 text-sky-200'
+                : 'bg-white/5 border-white/15 text-neutral-300 hover:bg-white/10'
+            }`}
+            title="Mədənlərdən resursların avtomatik yığılmasını aç/bağla"
+          >
+            <RefreshCw className={`w-3 h-3 ${state.autoCollectEnabled ? 'text-sky-300' : 'text-neutral-400'}`} />
+            Avto: {state.autoCollectEnabled ? 'Açıq' : 'Bağlı'}
+          </button>
+
+          <span className="hidden xl:inline text-neutral-300 font-medium">
             TH {thLevel} · İnşaatçı {buildersTotal - buildersBusy}/{buildersTotal}
           </span>
+
           {hasPendingLoot && (
             <button
               type="button"
               onClick={onCollectAll}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-neutral-950 text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer shadow-sm"
             >
               <Sparkles className="w-3.5 h-3.5" />
-              Hamısını yığ
+              Hamısını Yığ ({formatNumber(pendingTotal)})
             </button>
           )}
         </div>

@@ -30,8 +30,10 @@ import {
 } from 'lucide-react';
 import type {
   ActivityLogEntry,
+  AndroidAccentTheme,
   AndroidNotification,
   AndroidScreen,
+  AndroidWallpaper,
   LightingMode,
 } from '../../game/types';
 import { formatNumber } from '../../game/config';
@@ -41,6 +43,100 @@ const APP_ICON_URL = '/src/assets/images/clash_app_icon_1797633741836.jpg';
 
 const AZ_WEEKDAYS = ['Bazar', 'Bazar ertəsi', 'Çərşənbə axşamı', 'Çərşənbə', 'Cümə axşamı', 'Cümə', 'Şənbə'];
 const AZ_MONTHS = ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr'];
+
+const WALLPAPER_OPTIONS: Array<{
+  id: AndroidWallpaper;
+  label: string;
+  previewClass: string;
+  bgClass: string;
+}> = [
+  {
+    id: 'emerald',
+    label: 'Zümrüd',
+    previewClass: 'bg-gradient-to-br from-emerald-500 via-teal-700 to-slate-900',
+    bgClass: 'bg-gradient-to-b from-slate-800 via-slate-900 to-emerald-950',
+  },
+  {
+    id: 'baku_sunset',
+    label: 'Bakı qürubu',
+    previewClass: 'bg-gradient-to-br from-orange-400 via-rose-600 to-indigo-950',
+    bgClass: 'bg-gradient-to-br from-orange-500 via-rose-700 to-indigo-950',
+  },
+  {
+    id: 'midnight',
+    label: 'Gecə',
+    previewClass: 'bg-gradient-to-br from-sky-600 via-indigo-800 to-slate-950',
+    bgClass: 'bg-gradient-to-b from-indigo-950 via-slate-900 to-sky-950',
+  },
+  {
+    id: 'obsidian',
+    label: 'Obsidian',
+    previewClass: 'bg-gradient-to-br from-zinc-600 via-neutral-800 to-black',
+    bgClass: 'bg-gradient-to-br from-zinc-800 via-neutral-950 to-black',
+  },
+  {
+    id: 'amber_gold',
+    label: 'Kəhrəba',
+    previewClass: 'bg-gradient-to-br from-amber-300 via-amber-600 to-stone-950',
+    bgClass: 'bg-gradient-to-br from-amber-600 via-orange-800 to-stone-950',
+  },
+];
+
+const ACCENT_OPTIONS: Array<{
+  id: AndroidAccentTheme;
+  label: string;
+  swatchClass: string;
+  textClass: string;
+  badgeClass: string;
+  ringClass: string;
+  sliderClass: string;
+}> = [
+  {
+    id: 'amber',
+    label: 'Kəhrəba',
+    swatchClass: 'bg-amber-400',
+    textClass: 'text-amber-300',
+    badgeClass: 'bg-amber-400 text-neutral-950',
+    ringClass: 'ring-amber-300/60',
+    sliderClass: 'accent-amber-400',
+  },
+  {
+    id: 'emerald',
+    label: 'Zümrüd',
+    swatchClass: 'bg-emerald-400',
+    textClass: 'text-emerald-300',
+    badgeClass: 'bg-emerald-400 text-neutral-950',
+    ringClass: 'ring-emerald-300/60',
+    sliderClass: 'accent-emerald-400',
+  },
+  {
+    id: 'sky',
+    label: 'Səma',
+    swatchClass: 'bg-sky-400',
+    textClass: 'text-sky-300',
+    badgeClass: 'bg-sky-400 text-neutral-950',
+    ringClass: 'ring-sky-300/60',
+    sliderClass: 'accent-sky-400',
+  },
+  {
+    id: 'rose',
+    label: 'Qızılgül',
+    swatchClass: 'bg-rose-400',
+    textClass: 'text-rose-300',
+    badgeClass: 'bg-rose-400 text-neutral-950',
+    ringClass: 'ring-rose-300/60',
+    sliderClass: 'accent-rose-400',
+  },
+  {
+    id: 'violet',
+    label: 'Bənövşə',
+    swatchClass: 'bg-violet-400',
+    textClass: 'text-violet-300',
+    badgeClass: 'bg-violet-400 text-neutral-950',
+    ringClass: 'ring-violet-300/60',
+    sliderClass: 'accent-violet-400',
+  },
+];
 
 interface AndroidShellProps {
   screen: AndroidScreen;
@@ -59,6 +155,10 @@ interface AndroidShellProps {
   isNight: boolean;
   brightness: number;
   onBrightnessChange: (value: number) => void;
+  wallpaper: AndroidWallpaper;
+  onWallpaperChange: (wallpaper: AndroidWallpaper) => void;
+  accentTheme: AndroidAccentTheme;
+  onAccentThemeChange: (accent: AndroidAccentTheme) => void;
   showGrid: boolean;
   onToggleGrid: () => void;
   batteryPct: number;
@@ -101,6 +201,10 @@ export function AndroidShell({
   isNight,
   brightness,
   onBrightnessChange,
+  wallpaper,
+  onWallpaperChange,
+  accentTheme,
+  onAccentThemeChange,
   showGrid,
   onToggleGrid,
   batteryPct,
@@ -139,6 +243,8 @@ export function AndroidShell({
 
   const lightingLabel =
     lightingMode === 'auto' ? `Avto (${isNight ? 'Gecə' : 'Gündüz'})` : lightingMode === 'night' ? 'Gecə' : 'Gündüz';
+  const activeWallpaper = WALLPAPER_OPTIONS.find((w) => w.id === wallpaper) ?? WALLPAPER_OPTIONS[0];
+  const activeAccent = ACCENT_OPTIONS.find((a) => a.id === accentTheme) ?? ACCENT_OPTIONS[0];
 
   const handleBack = () => {
     if (feedOpen) {
@@ -200,7 +306,7 @@ export function AndroidShell({
           {screen === 'game' && (
             <>
               <span className="text-neutral-600" aria-hidden="true">·</span>
-              <span className="text-amber-300 font-medium truncate max-w-[140px]">Clash of Clans</span>
+              <span className={`${activeAccent.textClass} font-medium truncate max-w-[140px]`}>Clash of Clans</span>
             </>
           )}
           {screen === 'clan' && (
@@ -298,7 +404,7 @@ export function AndroidShell({
       {shadeOpen && (
         <div className="fixed inset-0 z-40" onClick={() => { setShadeOpen(false); setConfirmReset(false); }}>
           <div
-            className="absolute top-8 right-3 sm:right-4 w-[min(370px,calc(100vw-24px))] bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-4 shadow-2xl animate-pop-in"
+            className="absolute top-8 right-3 sm:right-4 w-[min(370px,calc(100vw-24px))] max-h-[82vh] overflow-y-auto thin-scroll bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl p-4 shadow-2xl animate-pop-in"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3">
@@ -388,9 +494,65 @@ export function AndroidShell({
                 step={0.05}
                 value={brightness}
                 onChange={(e) => onBrightnessChange(Number(e.target.value))}
-                className="w-full accent-amber-400 cursor-pointer"
+                className={`w-full ${activeAccent.sliderClass} cursor-pointer`}
                 aria-label="Ekran parlaqlığı"
               />
+            </div>
+
+            {/* Wallpaper & Accent Theme Customization */}
+            <div className="pt-3 border-t border-white/10 space-y-3 mb-3">
+              <div>
+                <div className="text-[11px] font-semibold text-neutral-400 mb-2">Divar kağızı</div>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {WALLPAPER_OPTIONS.map((opt) => {
+                    const active = wallpaper === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onWallpaperChange(opt.id)}
+                        className={`flex flex-col items-center gap-1 p-1 rounded-xl border transition-all cursor-pointer ${
+                          active
+                            ? `border-white bg-white/10 ring-1 ${activeAccent.ringClass}`
+                            : 'border-white/10 hover:border-white/25 bg-neutral-800/40'
+                        }`}
+                        title={opt.label}
+                      >
+                        <div className={`w-full h-7 rounded-lg ${opt.previewClass}`} />
+                        <span className="text-[9px] font-semibold text-neutral-200 truncate max-w-full leading-none">
+                          {opt.label.split(' ')[0]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[11px] font-semibold text-neutral-400 mb-2">Rəng teması</div>
+                <div className="flex items-center gap-2">
+                  {ACCENT_OPTIONS.map((opt) => {
+                    const active = accentTheme === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onAccentThemeChange(opt.id)}
+                        className={`flex-1 flex flex-col items-center gap-1 py-1.5 rounded-xl border transition-all cursor-pointer ${
+                          active
+                            ? 'border-white bg-white/10'
+                            : 'border-white/10 hover:border-white/25 bg-neutral-800/40'
+                        }`}
+                        title={opt.label}
+                        aria-label={`Tema: ${opt.label}`}
+                      >
+                        <span className={`w-4 h-4 rounded-full ${opt.swatchClass} ${active ? 'ring-2 ring-white' : ''}`} />
+                        <span className="text-[9px] font-semibold text-neutral-200 leading-none">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
 
             {/* Save Backup Export / Import */}
@@ -543,7 +705,7 @@ export function AndroidShell({
       <main className="relative flex-1 min-h-0 overflow-hidden">
         {screen === 'home' && (
           <div className="relative flex flex-col items-center justify-between h-full w-full p-6 sm:p-10 overflow-hidden">
-            {!wallpaperFailed ? (
+            {wallpaper === 'emerald' && !wallpaperFailed ? (
               <img
                 src={WALLPAPER_URL}
                 alt="Android fon şəkli"
@@ -554,7 +716,11 @@ export function AndroidShell({
                 }`}
               />
             ) : (
-              <div className="absolute inset-0 bg-gradient-to-b from-slate-800 via-slate-900 to-emerald-950" />
+              <div
+                className={`absolute inset-0 transition-all duration-700 ${activeWallpaper.bgClass} ${
+                  isNight ? 'brightness-75' : 'brightness-105'
+                }`}
+              />
             )}
             <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/55" />
 
@@ -599,7 +765,9 @@ export function AndroidShell({
                       <Shield className="w-12 h-12 text-amber-300" />
                     )}
                     {snapshot.pendingLoot > 0 && (
-                      <span className="absolute top-1.5 right-1.5 min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-neutral-950 text-[11px] font-bold flex items-center justify-center shadow">
+                      <span
+                        className={`absolute top-1.5 right-1.5 min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center shadow ${activeAccent.badgeClass}`}
+                      >
                         !
                       </span>
                     )}
@@ -640,7 +808,7 @@ export function AndroidShell({
 
         {screen === 'recents' && (
           <div className="relative flex flex-col items-center justify-center h-full w-full p-6 overflow-hidden">
-            {!wallpaperFailed ? (
+            {wallpaper === 'emerald' && !wallpaperFailed ? (
               <img
                 src={WALLPAPER_URL}
                 alt="Android fon şəkli"
@@ -648,7 +816,7 @@ export function AndroidShell({
                 className="absolute inset-0 w-full h-full object-cover scale-105 blur-md opacity-55"
               />
             ) : (
-              <div className="absolute inset-0 bg-neutral-900" />
+              <div className={`absolute inset-0 scale-105 blur-sm opacity-75 ${activeWallpaper.bgClass}`} />
             )}
             <div className="absolute inset-0 bg-black/55" />
 
