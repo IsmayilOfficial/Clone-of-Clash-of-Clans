@@ -395,7 +395,8 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
       b.type === 'bomb' ||
       b.type === 'spring_trap' ||
       b.type === 'hidden_tesla' ||
-      b.type === 'seeking_air_mine'
+      b.type === 'seeking_air_mine' ||
+      b.type === 'fireball_trap'
     ) {
       continue;
     }

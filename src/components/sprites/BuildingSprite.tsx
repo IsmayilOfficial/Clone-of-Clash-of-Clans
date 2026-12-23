@@ -534,5 +534,26 @@ export function BuildingSprite({
           <polygon points="43,34 50,14 57,34" fill="#facc15" stroke="#450a0a" strokeWidth="2" strokeLinejoin="round" />
         </svg>
       );
+
+    case 'fireball_trap':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="72" rx="30" ry="12" fill="#0f172a" opacity="0.45" />
+          {/* Dashed ground-fire warning ring */}
+          <ellipse cx="50" cy="66" rx="33" ry="14" fill="none" stroke="#f97316" strokeWidth="2" strokeDasharray="5 5" opacity="0.75" />
+          {/* Volcanic basalt hatch */}
+          <ellipse cx="50" cy="62" rx="25" ry="13" fill="#292524" stroke="#0c0a09" strokeWidth="2.6" />
+          <ellipse cx="50" cy="60" rx="18" ry="9" fill="#431407" stroke="#ea580c" strokeWidth="2" />
+          {/* Brass magma launcher nozzles */}
+          <rect x="33" y="47" width="8" height="14" rx="3" fill={trimGold} stroke="#451a03" strokeWidth="1.6" />
+          <rect x="59" y="47" width="8" height="14" rx="3" fill={trimGold} stroke="#451a03" strokeWidth="1.6" />
+          <rect x="45" y="42" width="10" height="16" rx="3" fill={trimGold} stroke="#451a03" strokeWidth="1.6" />
+          {/* Glowing fireball core ready to erupt */}
+          <circle cx="50" cy="34" r="14" fill="#ea580c" opacity="0.4" />
+          <path d="M50 18 Q61 24 61 34 A11 11 0 1 1 39 34 Q39 24 50 18 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="1.8" />
+          <circle cx="50" cy="35" r="6.5" fill="#fde047" />
+          <circle cx="50" cy="35.5" r="3" fill="#ffffff" />
+        </svg>
+      );
   }
 }

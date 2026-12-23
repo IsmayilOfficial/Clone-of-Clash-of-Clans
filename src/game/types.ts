@@ -19,7 +19,8 @@ export type BuildingType =
   | 'air_defense'
   | 'wizard_tower'
   | 'hidden_tesla'
-  | 'seeking_air_mine';
+  | 'seeking_air_mine'
+  | 'fireball_trap';
 
 export type TroopType =
   | 'barbarian'
@@ -225,7 +226,7 @@ export interface BattleReplayEvent {
   x: number;
   y: number;
   buildingId?: string;
-  trapType?: 'bomb' | 'spring_trap' | 'hidden_tesla' | 'seeking_air_mine';
+  trapType?: 'bomb' | 'spring_trap' | 'hidden_tesla' | 'seeking_air_mine' | 'fireball_trap';
   label?: string;
 }
 

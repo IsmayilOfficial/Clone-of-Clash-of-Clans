@@ -443,6 +443,29 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     onlyAir: true,
     unlockTH: 4,
   },
+  fireball_trap: {
+    type: 'fireball_trap',
+    name: 'Alov Tələsi',
+    shortDesc: 'Gizli müdafiə tələsi. Yaxınlaşan yerüstü düşmən dəstələrinə 3 alovlu şar ataraq sahəvi zərər vurur.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 520,
+    costMultiplier: 1.5,
+    baseBuildTime: 2,
+    baseHp: 130,
+    hpPerLevel: 25,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 2, 5: 3, 6: 3, 7: 4, 8: 4 },
+    isTrap: true,
+    triggerRadius: 2.4,
+    range: 3.4,
+    trapDamage: 145,
+    splashRadius: 1.3,
+    canTargetAir: false,
+    unlockTH: 2,
+  },
 };
 
 export const BUILDING_LIST: BuildingDefinition[] = Object.values(BUILDING_DEFS);
@@ -1217,6 +1240,7 @@ export function createInitialGameState(): GameState {
     { id: 'b-spr1', type: 'spring_trap', level: 1, x: 8, y: 6, storedResource: 0, buildEndsAt: null },
     { id: 'b-tes1', type: 'hidden_tesla', level: 1, x: 5, y: 2, storedResource: 0, buildEndsAt: null },
     { id: 'b-sam1', type: 'seeking_air_mine', level: 1, x: 6, y: 2, storedResource: 0, buildEndsAt: null },
+    { id: 'b-fbt1', type: 'fireball_trap', level: 1, x: 2, y: 6, storedResource: 0, buildEndsAt: null },
   ];
 
   const obstacles: ObstacleInstance[] = [
@@ -1327,6 +1351,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'cannon', level: 2, x: 7, y: 3 },
       { type: 'archer_tower', level: 2, x: 5, y: 1 },
       { type: 'mortar', level: 1, x: 6, y: 5 },
+      { type: 'fireball_trap', level: 1, x: 5, y: 5 },
       { type: 'gold_storage', level: 2, x: 3, y: 2 },
       { type: 'elixir_storage', level: 2, x: 8, y: 2 },
       { type: 'gold_mine', level: 3, x: 2, y: 5 },
@@ -1392,6 +1417,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'wizard_tower', level: 2, x: 6, y: 5 },
       { type: 'hidden_tesla', level: 2, x: 4, y: 5 },
       { type: 'seeking_air_mine', level: 2, x: 7, y: 1 },
+      { type: 'fireball_trap', level: 2, x: 7, y: 5 },
       { type: 'gold_storage', level: 4, x: 4, y: 2 },
       { type: 'elixir_storage', level: 4, x: 7, y: 2 },
       { type: 'gold_mine', level: 4, x: 2, y: 3 },

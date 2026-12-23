@@ -336,6 +336,9 @@ export function VillageView({
     if (b.type === 'seeking_air_mine') {
       return `Gizli Hava Minası: ${Math.round((def.trapDamage ?? 320) * (1 + (b.level - 1) * 0.25))} zərər · yalnız hava`;
     }
+    if (b.type === 'fireball_trap') {
+      return `Alov Tələsi: ${Math.round((def.trapDamage ?? 145) * (1 + (b.level - 1) * 0.28))} alov zərəri · ${def.range ?? 3.4} xanə · yalnız yer`;
+    }
     if (
       b.type === 'cannon' ||
       b.type === 'archer_tower' ||

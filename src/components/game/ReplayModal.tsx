@@ -108,7 +108,8 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
             b.type === 'bomb' ||
             b.type === 'spring_trap' ||
             b.type === 'hidden_tesla' ||
-            b.type === 'seeking_air_mine'
+            b.type === 'seeking_air_mine' ||
+            b.type === 'fireball_trap'
           ) {
             continue;
           }
@@ -204,7 +205,8 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
                 b.type === 'bomb' ||
                 b.type === 'spring_trap' ||
                 b.type === 'hidden_tesla' ||
-                b.type === 'seeking_air_mine';
+                b.type === 'seeking_air_mine' ||
+                b.type === 'fireball_trap';
               const isDestroyed = frame.destroyedIds.has(b.id);
               const isTriggered = frame.triggeredTrapIds.has(b.id);
               if (isTrap && !isTriggered) return null;

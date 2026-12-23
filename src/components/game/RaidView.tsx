@@ -113,7 +113,8 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
       b.type !== 'bomb' &&
       b.type !== 'spring_trap' &&
       b.type !== 'hidden_tesla' &&
-      b.type !== 'seeking_air_mine'
+      b.type !== 'seeking_air_mine' &&
+      b.type !== 'fireball_trap'
   ).length;
   const goldPer = Math.round(template.rewardGold / Math.max(1, nonWall));
   const elixirPer = Math.round(template.rewardElixir / Math.max(1, nonWall));
@@ -126,7 +127,8 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
       b.type === 'bomb' ||
       b.type === 'spring_trap' ||
       b.type === 'hidden_tesla' ||
-      b.type === 'seeking_air_mine';
+      b.type === 'seeking_air_mine' ||
+      b.type === 'fireball_trap';
     return {
       id: `eb-${idx}-${b.type}`,
       type: b.type,
@@ -187,6 +189,7 @@ function calculateStars(buildings: RaidBuildingState[]): { stars: number; destru
       b.type !== 'bomb' &&
       b.type !== 'spring_trap' &&
       b.type !== 'seeking_air_mine' &&
+      b.type !== 'fireball_trap' &&
       !(b.type === 'hidden_tesla' && !b.triggered)
   );
   const total = countable.length;
@@ -1169,6 +1172,7 @@ export function RaidView({
           b.type !== 'bomb' &&
           b.type !== 'spring_trap' &&
           b.type !== 'seeking_air_mine' &&
+          b.type !== 'fireball_trap' &&
           (b.type !== 'hidden_tesla' || Boolean(b.triggered));
 
         let target = buildings.find((b) => b.id === u.targetId && isTargetableBuilding(b)) ?? null;
@@ -1370,13 +1374,14 @@ export function RaidView({
         return false;
       };
 
-      // Trigger hidden traps (Bomb, Spring Trap, Hidden Tesla, Seeking Air Mine)
+      // Trigger hidden traps (Bomb, Spring Trap, Hidden Tesla, Seeking Air Mine, Fireball Trap)
       for (const b of buildings) {
         if (
           (b.type !== 'bomb' &&
             b.type !== 'spring_trap' &&
             b.type !== 'hidden_tesla' &&
-            b.type !== 'seeking_air_mine') ||
+            b.type !== 'seeking_air_mine' &&
+            b.type !== 'fireball_trap') ||
           b.triggered ||
           b.destroyed
         ) {
@@ -1419,7 +1424,62 @@ export function RaidView({
 
         b.destroyed = true;
 
-        if (b.type === 'seeking_air_mine') {
+        if (b.type === 'fireball_trap') {
+          const launchRange = bDef.range ?? 3.4;
+          const splash = bDef.splashRadius ?? 1.3;
+          const dmg = Math.round((bDef.trapDamage ?? 145) * (1 + (b.level - 1) * 0.28));
+          const squadTargets = units
+            .filter(
+              (u) =>
+                u.alive &&
+                !u.isFlying &&
+                (isDefenseMode ? Boolean(u.isEnemy) : !u.isEnemy) &&
+                Math.hypot(u.x - bc.x, u.y - bc.y) <= launchRange
+            )
+            .sort((a, c) => Math.hypot(a.x - bc.x, a.y - bc.y) - Math.hypot(c.x - bc.x, c.y - bc.y))
+            .slice(0, 3);
+
+          const targetsToHit = squadTargets.length > 0 ? squadTargets : [victim];
+          sound.playWizardSplash();
+          triggerShake();
+          triggerHitStop(46);
+          pushExplosion(bc.x, bc.y, 72, '#f97316');
+          pushFloat(bc.x, bc.y - 0.35, 'ALOV TƏLƏSİ!', '#fdba74');
+
+          for (const tgt of targetsToHit) {
+            projectilesRef.current.push({
+              id: `pfbt-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'fireball',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: tgt.x,
+              toY: tgt.y,
+              progress: 0,
+              speed: 3.3,
+              color: '#f97316',
+              splashRadius: splash,
+            });
+            pushExplosion(tgt.x, tgt.y, 88, '#f97316');
+            pushExplosion(tgt.x, tgt.y, 50, '#fde047');
+            for (const u of units) {
+              if (!u.alive || u.isFlying) continue;
+              if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+              if (Math.hypot(u.x - tgt.x, u.y - tgt.y) <= splash) {
+                damageUnit(u, dmg);
+              }
+            }
+          }
+
+          replayEventsRef.current.push({
+            t: simTimeRef.current,
+            kind: 'trap',
+            buildingId: b.id,
+            trapType: 'fireball_trap',
+            x: bc.x,
+            y: bc.y,
+            label: 'ALOV!',
+          });
+        } else if (b.type === 'seeking_air_mine') {
           const dmg = Math.round((bDef.trapDamage ?? 320) * (1 + (b.level - 1) * 0.25));
           sound.playAirDefense();
           triggerShake();
@@ -1687,6 +1747,7 @@ export function RaidView({
           b.type !== 'bomb' &&
           b.type !== 'spring_trap' &&
           b.type !== 'seeking_air_mine' &&
+          b.type !== 'fireball_trap' &&
           !(b.type === 'hidden_tesla' && !b.triggered)
       );
       const allDestroyed = countable.every((b) => b.destroyed);
@@ -1996,7 +2057,8 @@ export function RaidView({
               b.type === 'bomb' ||
               b.type === 'spring_trap' ||
               b.type === 'hidden_tesla' ||
-              b.type === 'seeking_air_mine';
+              b.type === 'seeking_air_mine' ||
+              b.type === 'fireball_trap';
             // Hide enemy traps until triggered (visible dimly in defense mode for owner)
             if (isTrap && !b.triggered && !isDefenseMode) return null;
             const recentlyHit = nowPerf - b.lastHitAt < 140;
