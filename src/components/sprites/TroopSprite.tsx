@@ -1,7 +1,7 @@
 import type { TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
-  type: TroopType | 'king';
+  type: TroopType | 'king' | 'queen';
   facing?: number;
   isEnemy?: boolean;
   className?: string;
@@ -145,6 +145,33 @@ export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-
           <path d="M26 27 Q36 33 46 27" stroke="#eab308" strokeWidth="3.8" fill="none" strokeLinecap="round" />
           <circle cx="32" cy="21" r="2" fill="#0f172a" />
           <circle cx="40" cy="21" r="2" fill="#0f172a" />
+        </svg>
+      );
+
+    case 'queen':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="36" cy="60" rx="22" ry="7.5" fill="#0f172a" opacity="0.46" />
+          {/* Royal purple hero aura */}
+          <ellipse cx="36" cy="58" rx="25" ry="8.5" fill="none" stroke="#c084fc" strokeWidth="2.4" opacity="0.78" />
+          {/* Dark royal cloak */}
+          <path d="M16 56 L22 25 L50 25 L56 56 Z" fill="#4c1d95" stroke="#1e1b4b" strokeWidth="2.4" />
+          {/* Crossbow */}
+          <path d="M44 34 L63 34" stroke="#cbd5e1" strokeWidth="4" strokeLinecap="round" />
+          <path d="M56 22 Q67 34 56 46" fill="none" stroke="#a855f7" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="56" y1="22" x2="56" y2="46" stroke="#f8fafc" strokeWidth="1.5" />
+          <circle cx="62" cy="34" r="2.6" fill="#e879f9" />
+          {/* Tunic armor */}
+          <path d="M22 52 L26 28 L46 28 L50 52 Z" fill="#6b21a8" stroke="#1e1b4b" strokeWidth="2.2" strokeLinejoin="round" />
+          <rect x="26" y="40" width="20" height="5" fill="#fbbf24" stroke="#78350f" strokeWidth="1.2" />
+          {/* Head & royal violet hair */}
+          <circle cx="36" cy="21" r="11" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
+          <path d="M23 24 Q24 8 36 9 Q48 8 49 24 Q42 15 36 16 Q30 15 23 24 Z" fill="#9333ea" stroke="#3b0764" strokeWidth="1.8" />
+          {/* Silver/Gold Crown */}
+          <polygon points="27,13 30,5 36,11 42,5 45,13" fill="#e2e8f0" stroke="#475569" strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="36" cy="10" r="2" fill="#d946ef" />
+          <circle cx="32" cy="21" r="1.8" fill="#0f172a" />
+          <circle cx="40" cy="21" r="1.8" fill="#0f172a" />
         </svg>
       );
   }

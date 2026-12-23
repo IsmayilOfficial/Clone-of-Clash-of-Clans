@@ -5,10 +5,13 @@ import {
   Clock,
   Coins,
   Droplet,
+  Flame,
   Gem,
   Hammer,
+  Layers,
   Medal,
   Move,
+  Paintbrush,
   ScrollText,
   Shield,
   Sparkles,
@@ -73,6 +76,8 @@ interface VillageViewProps {
   onSelectObstacle: (id: string | null) => void;
   placingType: BuildingType | null;
   movingBuildingId: string | null;
+  wallPaintActive: boolean;
+  onPaintWallAt: (x: number, y: number) => void;
   onCancelMode: () => void;
   onPlaceAt: (x: number, y: number) => void;
   onMoveAt: (id: string, x: number, y: number) => void;
@@ -92,6 +97,7 @@ interface VillageViewProps {
   onOpenWarLeague: () => void;
   warAlert: boolean;
   onOpenClanCastle: () => void;
+  onOpenLayoutEditor: () => void;
   onOpenRaid: () => void;
   floatingTexts: FloatingText[];
 }
@@ -106,6 +112,8 @@ export function VillageView({
   onSelectObstacle,
   placingType,
   movingBuildingId,
+  wallPaintActive,
+  onPaintWallAt,
   onCancelMode,
   onPlaceAt,
   onMoveAt,
@@ -125,12 +133,14 @@ export function VillageView({
   onOpenWarLeague,
   warAlert,
   onOpenClanCastle,
+  onOpenLayoutEditor,
   onOpenRaid,
   floatingTexts,
 }: VillageViewProps) {
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(null);
   const [confirmDemolish, setConfirmDemolish] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const isPaintingWallRef = useRef(false);
 
   // Direct drag-and-drop state
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -147,7 +157,7 @@ export function VillageView({
   } | null>(null);
 
   const thLevel = getTownHallLevel(state.buildings);
-  const { maxGold, maxElixir } = getResourceCapacities(state.buildings);
+  const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(state.buildings);
   const armyCap = getArmyCapacity(state.buildings);
   const armyReady = getTotalArmyCount(state.army);
   const armyUsed = getArmyUsed(state.army);
@@ -160,7 +170,10 @@ export function VillageView({
   const pendingElixir = state.buildings
     .filter((b) => b.type === 'elixir_collector')
     .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
-  const hasPendingLoot = pendingGold >= 5 || pendingElixir >= 5;
+  const pendingDark = state.buildings
+    .filter((b) => b.type === 'dark_elixir_drill')
+    .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
+  const hasPendingLoot = pendingGold >= 5 || pendingElixir >= 5 || pendingDark >= 2;
 
   const selectedBuilding: BuildingInstance | null = selectedBuildingId
     ? state.buildings.find((b) => b.id === selectedBuildingId) ?? null
@@ -208,6 +221,11 @@ export function VillageView({
   };
 
   const handlePointerMoveGrid = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (wallPaintActive && isPaintingWallRef.current) {
+      const cell = clientToGrid(e.clientX, e.clientY, 1, 1);
+      if (cell) onPaintWallAt(cell.x, cell.y);
+      return;
+    }
     const info = dragInfoRef.current;
     if (!info) return;
     const dist = Math.hypot(e.clientX - info.startClientX, e.clientY - info.startClientY);
@@ -226,6 +244,7 @@ export function VillageView({
   };
 
   const handlePointerUpGrid = () => {
+    isPaintingWallRef.current = false;
     const info = dragInfoRef.current;
     if (!info) return;
     if (info.active && dragState) {
@@ -249,6 +268,10 @@ export function VillageView({
   };
 
   const handleCellClick = (x: number, y: number) => {
+    if (wallPaintActive) {
+      onPaintWallAt(x, y);
+      return;
+    }
     if (placingType) {
       onPlaceAt(x, y);
       return;
@@ -270,11 +293,17 @@ export function VillageView({
     if (b.type === 'elixir_collector') {
       return `${getCollectorRatePerMinute(b.type, b.level)} eliksir/dəq · anbar ${getCollectorCapacity(b.type, b.level)}`;
     }
+    if (b.type === 'dark_elixir_drill') {
+      return `${getCollectorRatePerMinute(b.type, b.level)} qara eliksir/dəq · anbar ${getCollectorCapacity(b.type, b.level)}`;
+    }
     if (b.type === 'gold_storage') {
       return `+${formatNumber(Math.round((def.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45)))} qızıl tutumu`;
     }
     if (b.type === 'elixir_storage') {
       return `+${formatNumber(Math.round((def.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45)))} eliksir tutumu`;
+    }
+    if (b.type === 'dark_elixir_storage') {
+      return `+${formatNumber(Math.round((def.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45)))} qara eliksir tutumu`;
     }
     if (b.type === 'army_camp') {
       return `+${(def.armyCapacity ?? 14) + (b.level - 1) * 5} ordu yeri`;
@@ -342,6 +371,12 @@ export function VillageView({
             <span className="text-[11px] font-medium text-neutral-400 hidden sm:inline">/{formatNumber(maxElixir)}</span>
           </div>
 
+          <div className="flex items-center gap-1.5 font-bold text-purple-300" title="Qara Eliksir">
+            <Flame className="w-4 h-4 shrink-0" />
+            <span>{formatNumber(state.darkElixir)}</span>
+            <span className="text-[11px] font-medium text-neutral-400 hidden lg:inline">/{formatNumber(maxDarkElixir)}</span>
+          </div>
+
           <div className="flex items-center gap-1.5 font-bold text-emerald-300">
             <Gem className="w-4 h-4 shrink-0" />
             <span>{formatNumber(state.gems)}</span>
@@ -402,11 +437,14 @@ export function VillageView({
         </div>
       </div>
 
-      {/* Placement / Move Banner */}
-      {(placingType || movingBuilding) && (
+      {/* Placement / Move / Wall Paint Banner */}
+      {(placingType || movingBuilding || wallPaintActive) && (
         <div className="relative z-20 flex items-center justify-center gap-3 px-4 py-2 bg-amber-500/95 text-neutral-950 text-xs sm:text-sm font-bold shadow-lg">
+          {wallPaintActive && <Paintbrush className="w-4 h-4 shrink-0" />}
           <span>
-            {placingType
+            {wallPaintActive
+              ? 'Divar boyama rejimi: boş xanələrə toxun və ya sürüşdür'
+              : placingType
               ? `${BUILDING_DEFS[placingType].name} üçün yaşıl boş xanə seç`
               : `${BUILDING_DEFS[movingBuilding!.type].name} üçün yeni yer seç`}
           </span>
@@ -415,7 +453,7 @@ export function VillageView({
             onClick={onCancelMode}
             className="px-2.5 py-1 rounded-lg bg-neutral-950/15 hover:bg-neutral-950/25 text-neutral-950 text-xs font-bold cursor-pointer"
           >
-            Ləğv et
+            {wallPaintActive ? 'Bitir' : 'Ləğv et'}
           </button>
         </div>
       )}
@@ -454,15 +492,21 @@ export function VillageView({
                   type="button"
                   onMouseEnter={() => setHoverCell({ x, y })}
                   onFocus={() => setHoverCell({ x, y })}
+                  onPointerDown={() => {
+                    if (wallPaintActive) {
+                      isPaintingWallRef.current = true;
+                      onPaintWallAt(x, y);
+                    }
+                  }}
                   onClick={() => handleCellClick(x, y)}
                   aria-label={`Xanə ${x + 1}, ${y + 1}`}
                   className={`relative transition-colors cursor-pointer ${
-                    showLines
+                    showLines || wallPaintActive
                       ? (x + y) % 2 === 0
                         ? 'bg-lime-300/[0.06] border border-white/[0.08]'
                         : 'bg-emerald-950/[0.06] border border-white/[0.08]'
                       : 'bg-transparent'
-                  } ${activeGhostType ? 'hover:bg-white/15' : ''}`}
+                  } ${activeGhostType || wallPaintActive ? 'hover:bg-white/15' : ''}`}
                 />
               );
             })}
@@ -553,9 +597,13 @@ export function VillageView({
               ? Math.min(100, Math.max(0, ((totalBuildTime - buildRemSec) / totalBuildTime) * 100))
               : 0;
 
-            const isCollector = b.type === 'gold_mine' || b.type === 'elixir_collector';
+            const isCollector =
+              b.type === 'gold_mine' ||
+              b.type === 'elixir_collector' ||
+              b.type === 'dark_elixir_drill';
             const collectAmount = isCollector ? Math.floor(b.storedResource) : 0;
-            const collectReady = collectAmount >= 5 && !isBuilding;
+            const collectThreshold = b.type === 'dark_elixir_drill' ? 2 : 5;
+            const collectReady = collectAmount >= collectThreshold && !isBuilding;
 
             return (
               <div
@@ -630,11 +678,25 @@ export function VillageView({
                     className={`absolute left-1/2 top-0 z-30 animate-float-bubble flex items-center gap-1 px-2 py-1 rounded-full border shadow-lg text-[11px] font-bold tabular-nums whitespace-nowrap cursor-pointer transition-transform hover:scale-110 ${
                       b.type === 'gold_mine'
                         ? 'bg-amber-400 border-amber-200 text-neutral-950'
+                        : b.type === 'dark_elixir_drill'
+                        ? 'bg-purple-900 border-purple-300 text-purple-100'
                         : 'bg-fuchsia-500 border-fuchsia-200 text-white'
                     }`}
-                    aria-label={`${formatNumber(collectAmount)} ${b.type === 'gold_mine' ? 'qızıl' : 'eliksir'} yığ`}
+                    aria-label={`${formatNumber(collectAmount)} ${
+                      b.type === 'gold_mine'
+                        ? 'qızıl'
+                        : b.type === 'dark_elixir_drill'
+                        ? 'qara eliksir'
+                        : 'eliksir'
+                    } yığ`}
                   >
-                    {b.type === 'gold_mine' ? <Coins className="w-3 h-3" /> : <Droplet className="w-3 h-3" />}
+                    {b.type === 'gold_mine' ? (
+                      <Coins className="w-3 h-3" />
+                    ) : b.type === 'dark_elixir_drill' ? (
+                      <Flame className="w-3 h-3" />
+                    ) : (
+                      <Droplet className="w-3 h-3" />
+                    )}
                     {formatNumber(collectAmount)}
                   </button>
                 )}
@@ -907,6 +969,19 @@ export function VillageView({
               <span className="text-[11px] font-bold text-amber-300">({count})</span>
             ) : null;
           })()}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenLayoutEditor}
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0 ${
+            wallPaintActive
+              ? 'bg-emerald-500 border-emerald-300 text-neutral-950'
+              : 'bg-neutral-800 hover:bg-neutral-700 border-white/15 text-white'
+          }`}
+        >
+          <Layers className={`w-4 h-4 ${wallPaintActive ? 'text-neutral-950' : 'text-emerald-300'}`} />
+          Plan
         </button>
 
         <button

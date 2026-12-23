@@ -75,7 +75,12 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         }
         next.isNewBuild = false;
       }
-      if ((next.type === 'gold_mine' || next.type === 'elixir_collector') && !next.buildEndsAt) {
+      if (
+        (next.type === 'gold_mine' ||
+          next.type === 'elixir_collector' ||
+          next.type === 'dark_elixir_drill') &&
+        !next.buildEndsAt
+      ) {
         const rate = getCollectorRatePerMinute(next.type, next.level);
         const cap = getCollectorCapacity(next.type, next.level);
         next.storedResource = Math.min(cap, next.storedResource + rate * elapsedMinutes);
@@ -103,12 +108,14 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         ...base,
         ...parsed,
         version: SAVE_VERSION,
+        darkElixir: typeof parsed.darkElixir === 'number' ? Math.max(0, parsed.darkElixir) : base.darkElixir,
         buildings,
         obstacles: Array.isArray(parsed.obstacles) ? parsed.obstacles : base.obstacles,
         army,
         troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
         spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
         kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
+        queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
         dailyQuests,
         stats: { ...base.stats, ...(parsed.stats ?? {}) },
         warMedals: typeof parsed.warMedals === 'number' ? parsed.warMedals : 0,
@@ -127,6 +134,15 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         clanCastleLoot: parsed.clanCastleLoot
           ? { ...base.clanCastleLoot, ...parsed.clanCastleLoot }
           : base.clanCastleLoot,
+        layouts:
+          Array.isArray(parsed.layouts) && parsed.layouts.length >= 3
+            ? parsed.layouts
+            : base.layouts,
+        activeLayoutIndex:
+          typeof parsed.activeLayoutIndex === 'number'
+            ? Math.max(0, Math.min(2, parsed.activeLayoutIndex))
+            : 0,
+        activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog.slice(0, 30) : base.activityLog,
         trainingQueue,
         lastSavedAt: now,
       },
@@ -159,4 +175,65 @@ export function clearGameState(): GameState {
   const fresh = createInitialGameState();
   saveGameState(fresh);
   return fresh;
+}
+
+export function exportSaveJson(state: GameState): string {
+  return JSON.stringify(
+    {
+      ...state,
+      exportedAt: Date.now(),
+    },
+    null,
+    2
+  );
+}
+
+export function importSaveJson(raw: string): GameState | null {
+  try {
+    const parsed = JSON.parse(raw) as Partial<GameState>;
+    if (!parsed || !Array.isArray(parsed.buildings) || parsed.buildings.length === 0) {
+      return null;
+    }
+    const base = createInitialGameState();
+    const now = Date.now();
+    const next: GameState = {
+      ...base,
+      ...parsed,
+      version: SAVE_VERSION,
+      darkElixir: typeof parsed.darkElixir === 'number' ? Math.max(0, parsed.darkElixir) : base.darkElixir,
+      buildings: parsed.buildings,
+      obstacles: Array.isArray(parsed.obstacles) ? parsed.obstacles : base.obstacles,
+      army: { ...createInitialArmy(), ...(parsed.army ?? {}) },
+      troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
+      spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
+      kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
+      queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
+      dailyQuests:
+        parsed.dailyQuests && parsed.dailyQuests.dateKey
+          ? { ...createEmptyDailyQuests(parsed.dailyQuests.dateKey), ...parsed.dailyQuests }
+          : base.dailyQuests,
+      stats: { ...base.stats, ...(parsed.stats ?? {}) },
+      warLeague: parsed.warLeague ? { ...base.warLeague, ...parsed.warLeague } : base.warLeague,
+      magicItems: parsed.magicItems ? { ...base.magicItems, ...parsed.magicItems } : base.magicItems,
+      magicBoosts: parsed.magicBoosts ? { ...base.magicBoosts, ...parsed.magicBoosts } : base.magicBoosts,
+      clanCastleReinforcements: parsed.clanCastleReinforcements
+        ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
+        : base.clanCastleReinforcements,
+      clanCastleLoot: parsed.clanCastleLoot
+        ? { ...base.clanCastleLoot, ...parsed.clanCastleLoot }
+        : base.clanCastleLoot,
+      layouts:
+        Array.isArray(parsed.layouts) && parsed.layouts.length >= 3 ? parsed.layouts : base.layouts,
+      activeLayoutIndex:
+        typeof parsed.activeLayoutIndex === 'number'
+          ? Math.max(0, Math.min(2, parsed.activeLayoutIndex))
+          : 0,
+      activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog.slice(0, 30) : base.activityLog,
+      lastSavedAt: now,
+    };
+    saveGameState(next);
+    return next;
+  } catch {
+    return null;
+  }
 }

@@ -19,6 +19,8 @@ import {
   getCollectorRatePerMinute,
   getGemCostForSeconds,
   getKingStats,
+  getMaxBuildingsOfType,
+  getQueenStats,
   getResourceCapacities,
   getTotalSpellsCount,
   getTownHallLevel,
@@ -32,6 +34,7 @@ import {
   MAX_SPELLS_CAPACITY,
   RESOURCE_POTION_DURATION_SEC,
   RESOURCE_POTION_MULTIPLIER,
+  snapshotBuildingPositions,
   SPELL_DEFS,
   TRAINING_POTION_DURATION_SEC,
   TRAINING_POTION_MULTIPLIER,
@@ -40,6 +43,7 @@ import {
 } from '../../game/config';
 import { sound } from '../../game/sound';
 import type {
+  ActivityKind,
   ArmyCounts,
   BuildingType,
   FloatingText,
@@ -60,6 +64,7 @@ import {
 import { BuildDrawer } from './BuildDrawer';
 import { ClanCastleModal } from './ClanCastleModal';
 import { ClanWarModal } from './ClanWarModal';
+import { LayoutEditorModal } from './LayoutEditorModal';
 import { MagicItemsDrawer } from './MagicItemsDrawer';
 import { QuestsDrawer } from './QuestsDrawer';
 import { RaidView } from './RaidView';
@@ -76,6 +81,7 @@ interface ClashGameProps {
   openDrawerSignal?: 'quests' | 'army' | null;
   onClearDrawerSignal?: () => void;
   onPushNotification: (title: string, body: string, action?: 'village' | 'quests' | 'army') => void;
+  onLogActivity: (kind: ActivityKind, title: string, detail: string) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -89,6 +95,7 @@ export function ClashGame({
   openDrawerSignal,
   onClearDrawerSignal,
   onPushNotification,
+  onLogActivity,
   onNotify,
 }: ClashGameProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -102,6 +109,8 @@ export function ClashGame({
   const [questsOpen, setQuestsOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
   const [clanCastleOpen, setClanCastleOpen] = useState(false);
+  const [layoutOpen, setLayoutOpen] = useState(false);
+  const [wallPaintActive, setWallPaintActive] = useState(false);
   const [activeWarTarget, setActiveWarTarget] = useState<WarTargetSlot | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const stateRef = useRef(state);
@@ -127,9 +136,11 @@ export function ClashGame({
     else if (questsOpen) setQuestsOpen(false);
     else if (warOpen) setWarOpen(false);
     else if (clanCastleOpen) setClanCastleOpen(false);
-    else if (placingType || movingBuildingId) {
+    else if (layoutOpen) setLayoutOpen(false);
+    else if (placingType || movingBuildingId || wallPaintActive) {
       setPlacingType(null);
       setMovingBuildingId(null);
+      setWallPaintActive(false);
     } else if (selectedBuildingId || selectedObstacleId) {
       setSelectedBuildingId(null);
       setSelectedObstacleId(null);
@@ -181,7 +192,12 @@ export function ClashGame({
             };
           }
 
-          if ((nextB.type === 'gold_mine' || nextB.type === 'elixir_collector') && !nextB.buildEndsAt) {
+          if (
+            (nextB.type === 'gold_mine' ||
+              nextB.type === 'elixir_collector' ||
+              nextB.type === 'dark_elixir_drill') &&
+            !nextB.buildEndsAt
+          ) {
             const boostMult =
               prev.magicBoosts.resourceBoostEndsAt && prev.magicBoosts.resourceBoostEndsAt > current
                 ? RESOURCE_POTION_MULTIPLIER
@@ -321,15 +337,45 @@ export function ClashGame({
         };
       });
     }
+    if (target.type === 'dark_elixir_drill') {
+      const { maxDarkElixir } = getResourceCapacities(prev.buildings);
+      const gained = Math.min(Math.max(0, maxDarkElixir - prev.darkElixir), amount);
+      if (gained <= 0) {
+        sound.playError();
+        onNotify('Qara Eliksir anbarı doludur!');
+        return;
+      }
+      sound.playElixir();
+      spawnFloatAt(target.x, target.y, def.width, def.height, `+${formatNumber(gained)}`, '#c084fc');
+      setState((curr) => {
+        const curTarget = curr.buildings.find((b) => b.id === id);
+        if (!curTarget || curTarget.storedResource < 1) return curr;
+        const caps = getResourceCapacities(curr.buildings);
+        const take = Math.min(
+          Math.max(0, caps.maxDarkElixir - curr.darkElixir),
+          Math.floor(curTarget.storedResource)
+        );
+        if (take <= 0) return curr;
+        return {
+          ...curr,
+          darkElixir: curr.darkElixir + take,
+          buildings: curr.buildings.map((b) =>
+            b.id === id ? { ...b, storedResource: b.storedResource - take } : b
+          ),
+        };
+      });
+    }
   };
 
   const handleCollectAll = () => {
     const prev = stateRef.current;
-    const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+    const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
     let nextGold = prev.gold;
     let nextElixir = prev.elixir;
+    let nextDark = prev.darkElixir;
     let goldGained = 0;
     let elixirGained = 0;
+    let darkGained = 0;
     const floats: Array<{ x: number; y: number; text: string; color: string }> = [];
 
     const nextBuildings = prev.buildings.map((b) => {
@@ -351,10 +397,19 @@ export function ClashGame({
           return { ...b, storedResource: b.storedResource - take };
         }
       }
+      if (b.type === 'dark_elixir_drill' && b.storedResource >= 1) {
+        const take = Math.min(Math.max(0, maxDarkElixir - nextDark), Math.floor(b.storedResource));
+        if (take > 0) {
+          nextDark += take;
+          darkGained += take;
+          floats.push({ x: b.x, y: b.y, text: `+${formatNumber(take)}`, color: '#c084fc' });
+          return { ...b, storedResource: b.storedResource - take };
+        }
+      }
       return b;
     });
 
-    if (goldGained === 0 && elixirGained === 0) {
+    if (goldGained === 0 && elixirGained === 0 && darkGained === 0) {
       sound.playError();
       onNotify('Anbarlar doludur və ya yığılacaq resurs yoxdur.');
       return;
@@ -364,6 +419,7 @@ export function ClashGame({
       ...prev,
       gold: nextGold,
       elixir: nextElixir,
+      darkElixir: nextDark,
       dailyQuests: {
         ...prev.dailyQuests,
         resourcesCollected: prev.dailyQuests.resourcesCollected + goldGained + elixirGained,
@@ -378,7 +434,9 @@ export function ClashGame({
     }
     if (goldGained >= elixirGained) sound.playCoin();
     else sound.playElixir();
-    onNotify(`Yığıldı: +${formatNumber(goldGained)} qızıl · +${formatNumber(elixirGained)} eliksir`);
+    const darkNote = darkGained > 0 ? ` · +${formatNumber(darkGained)} qara` : '';
+    onLogActivity('loot', 'Resurs yığıldı', `+${formatNumber(goldGained)} qızıl · +${formatNumber(elixirGained)} eliksir${darkNote}`);
+    onNotify(`Yığıldı: +${formatNumber(goldGained)} qızıl · +${formatNumber(elixirGained)} eliksir${darkNote}`);
   };
 
   const handlePlaceAt = (x: number, y: number) => {
@@ -652,7 +710,191 @@ export function ClashGame({
       gold: prev.gold - cost,
       kingLevel: prev.kingLevel + 1,
     }));
+    onLogActivity('army', 'Barbar Kralı gücləndi', `Yeni səviyyə: Sv. ${state.kingLevel + 1}`);
     onNotify(`Barbar Kralı Sv. ${state.kingLevel + 1} oldu!`);
+  };
+
+  const handleUpgradeQueen = () => {
+    const prev = stateRef.current;
+    if (prev.queenLevel >= 8) return;
+    const cost = getQueenStats(prev.queenLevel).upgradeDarkElixir;
+    if (prev.darkElixir < cost) {
+      sound.playError();
+      onNotify('Qara Eliksirin çatmır!');
+      return;
+    }
+    sound.playKingAbility();
+    setState((curr) => ({
+      ...curr,
+      darkElixir: curr.darkElixir - cost,
+      queenLevel: curr.queenLevel + 1,
+    }));
+    onLogActivity('army', 'Oxçu Kraliçası gücləndi', `Yeni səviyyə: Sv. ${prev.queenLevel + 1}`);
+    onNotify(`Oxçu Kraliçası Sv. ${prev.queenLevel + 1} oldu!`);
+  };
+
+  const handlePaintWallAt = (x: number, y: number) => {
+    const prev = stateRef.current;
+    const thLevel = getTownHallLevel(prev.buildings);
+    const maxWalls = getMaxBuildingsOfType('wall', thLevel);
+    const wallCount = prev.buildings.filter((b) => b.type === 'wall').length;
+    if (wallCount >= maxWalls) return;
+    if (!canPlaceBuildingAt(prev.buildings, prev.obstacles, 'wall', x, y)) return;
+    const cost = getBuildingUpgradeCost('wall', 1);
+    if (prev.gold < cost) {
+      sound.playError();
+      onNotify('Divar üçün qızılın çatmır!');
+      setWallPaintActive(false);
+      return;
+    }
+    sound.playBuild();
+    spawnFloatAt(x, y, 1, 1, 'Divar', '#cbd5e1');
+    const newId = `b-w-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const nextState: GameState = {
+      ...prev,
+      gold: prev.gold - cost,
+      stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
+      buildings: [
+        ...prev.buildings,
+        { id: newId, type: 'wall', level: 1, x, y, storedResource: 0, buildEndsAt: null },
+      ],
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+  };
+
+  const handleSaveLayoutSlot = (slotIndex: number) => {
+    const prev = stateRef.current;
+    const positions = snapshotBuildingPositions(prev.buildings);
+    const slotName = prev.layouts[slotIndex]?.name ?? `Plan ${slotIndex + 1}`;
+    sound.playUpgradeComplete();
+    setState((curr) => ({
+      ...curr,
+      activeLayoutIndex: slotIndex,
+      layouts: curr.layouts.map((slot, idx) =>
+        idx === slotIndex ? { ...slot, positions, savedAt: Date.now() } : slot
+      ),
+    }));
+    onLogActivity('layout', 'Plan yadda saxlandı', `${slotName} (${prev.buildings.length} bina).`);
+    onNotify(`${slotName} yadda saxlandı!`);
+  };
+
+  const handleLoadLayoutSlot = (slotIndex: number) => {
+    const prev = stateRef.current;
+    const slot = prev.layouts[slotIndex];
+    if (!slot || Object.keys(slot.positions || {}).length === 0) return;
+    sound.playTap();
+    setState((curr) => {
+      const placed: typeof curr.buildings = [];
+      for (const b of curr.buildings) {
+        const targetPos = slot.positions[b.id];
+        if (
+          targetPos &&
+          canPlaceBuildingAt(placed, curr.obstacles, b.type, targetPos.x, targetPos.y)
+        ) {
+          placed.push({ ...b, x: targetPos.x, y: targetPos.y });
+        } else if (canPlaceBuildingAt(placed, curr.obstacles, b.type, b.x, b.y)) {
+          placed.push(b);
+        } else {
+          // Fallback scan for first empty valid cell
+          let found = false;
+          for (let gy = 0; gy < GRID_ROWS && !found; gy += 1) {
+            for (let gx = 0; gx < GRID_COLS && !found; gx += 1) {
+              if (canPlaceBuildingAt(placed, curr.obstacles, b.type, gx, gy)) {
+                placed.push({ ...b, x: gx, y: gy });
+                found = true;
+              }
+            }
+          }
+          if (!found) placed.push(b);
+        }
+      }
+      return { ...curr, activeLayoutIndex: slotIndex, buildings: placed };
+    });
+    setLayoutOpen(false);
+    onLogActivity('layout', 'Plan tətbiq edildi', `${slot.name} aktivləşdirildi.`);
+    onNotify(`${slot.name} tətbiq edildi!`);
+  };
+
+  const handleApplyLayoutPreset = (preset: 'fortress' | 'ring') => {
+    const prev = stateRef.current;
+    const thFirst = [...prev.buildings].sort((a, b) => {
+      const priority = (t: BuildingType) => {
+        if (t === 'town_hall') return 0;
+        if (t === 'clan_castle') return 1;
+        if (preset === 'ring') {
+          if (t === 'gold_storage' || t === 'elixir_storage' || t === 'dark_elixir_storage') return 2;
+          if (t === 'cannon' || t === 'archer_tower' || t === 'mortar') return 3;
+          if (t === 'wall') return 4;
+          return 5;
+        }
+        if (t === 'cannon' || t === 'archer_tower' || t === 'mortar') return 2;
+        if (t === 'wall') return 3;
+        if (t === 'gold_storage' || t === 'elixir_storage' || t === 'dark_elixir_storage') return 4;
+        return 5;
+      };
+      return priority(a.type) - priority(b.type);
+    });
+
+    const placed: typeof prev.buildings = [];
+    const centerX = 5;
+    const centerY = 3;
+
+    for (const b of thFirst) {
+      let bestX = b.x;
+      let bestY = b.y;
+      let bestScore = Infinity;
+      const def = BUILDING_DEFS[b.type];
+      for (let gy = 0; gy <= GRID_ROWS - def.height; gy += 1) {
+        for (let gx = 0; gx <= GRID_COLS - def.width; gx += 1) {
+          if (!canPlaceBuildingAt(placed, prev.obstacles, b.type, gx, gy)) continue;
+          const dist = Math.hypot(gx + def.width / 2 - (centerX + 1), gy + def.height / 2 - (centerY + 1));
+          const wantsOuter =
+            b.type === 'gold_mine' ||
+            b.type === 'elixir_collector' ||
+            b.type === 'house' ||
+            b.type === 'army_camp';
+          const score = wantsOuter ? Math.abs(dist - 4.4) : dist;
+          if (score < bestScore) {
+            bestScore = score;
+            bestX = gx;
+            bestY = gy;
+          }
+        }
+      }
+      placed.push({ ...b, x: bestX, y: bestY });
+    }
+
+    sound.playUpgradeComplete();
+    setState((curr) => ({ ...curr, buildings: placed }));
+    setLayoutOpen(false);
+    const label = preset === 'fortress' ? 'Mərkəzi Qala' : 'Dairəvi Anbar Qoruması';
+    onLogActivity('layout', 'Hazır plan quruldu', `${label} düzülüşü tətbiq edildi.`);
+    onNotify(`${label} düzülüşü quruldu!`);
+  };
+
+  const handleUpgradeAllWalls = () => {
+    const prev = stateRef.current;
+    const wallMaxLv = BUILDING_DEFS.wall.maxLevel;
+    const targets = prev.buildings.filter((b) => b.type === 'wall' && !b.buildEndsAt && b.level < wallMaxLv);
+    if (targets.length === 0) return;
+    const totalCost = targets.reduce((sum, w) => sum + getBuildingUpgradeCost('wall', w.level + 1), 0);
+    if (prev.gold < totalCost) {
+      sound.playError();
+      onNotify('Bütün divarlar üçün qızılın çatmır!');
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => ({
+      ...curr,
+      gold: curr.gold - totalCost,
+      stats: { ...curr.stats, totalUpgrades: curr.stats.totalUpgrades + targets.length },
+      buildings: curr.buildings.map((b) =>
+        b.type === 'wall' && !b.buildEndsAt && b.level < wallMaxLv ? { ...b, level: b.level + 1 } : b
+      ),
+    }));
+    onLogActivity('build', 'Divarlar gücləndirildi', `${targets.length} divar +1 səviyyəyə qaldırıldı.`);
+    onNotify(`${targets.length} divar +1 səviyyəyə qaldırıldı!`);
   };
 
   const handleCancelQueued = (itemId: string) => {
@@ -1289,9 +1531,12 @@ export function ClashGame({
       if (item.id === 'gem_chest') nextGems += 35;
       if (item.id === 'spell_pack') {
         nextSpells = {
+          ...prev.spells,
           heal: prev.spells.heal + 1,
           rage: prev.spells.rage + 1,
           lightning: prev.spells.lightning + 1,
+          freeze: prev.spells.freeze + 1,
+          poison: prev.spells.poison + 1,
         };
       }
       if (item.id === 'king_hammer') nextKing = Math.min(8, prev.kingLevel + 1);
@@ -1334,6 +1579,7 @@ export function ClashGame({
         availableArmy={state.army}
         troopLevels={state.troopLevels}
         kingLevel={state.kingLevel}
+        queenLevel={state.queenLevel}
         availableSpells={state.spells}
         clanCastleTroops={state.clanCastleReinforcements.troops}
         playerBuildings={mode === 'defense' ? state.buildings : undefined}
@@ -1372,16 +1618,20 @@ export function ClashGame({
         onSelectObstacle={setSelectedObstacleId}
         placingType={placingType}
         movingBuildingId={movingBuildingId}
+        wallPaintActive={wallPaintActive}
+        onPaintWallAt={handlePaintWallAt}
         onCancelMode={() => {
           sound.playTap();
           setPlacingType(null);
           setMovingBuildingId(null);
+          setWallPaintActive(false);
         }}
         onPlaceAt={handlePlaceAt}
         onMoveAt={handleMoveAt}
         onStartMove={(id) => {
           sound.playTap();
           setPlacingType(null);
+          setWallPaintActive(false);
           setMovingBuildingId(id);
         }}
         onCollectBuilding={handleCollectBuilding}
@@ -1393,10 +1643,12 @@ export function ClashGame({
         onClearObstacle={handleClearObstacle}
         onOpenBuildShop={() => {
           sound.playTap();
+          setWallPaintActive(false);
           setBuildShopOpen(true);
         }}
         onOpenTrainDrawer={() => {
           sound.playTap();
+          setWallPaintActive(false);
           setTrainOpen(true);
         }}
         onOpenMagicItems={() => {
@@ -1416,6 +1668,12 @@ export function ClashGame({
         onOpenClanCastle={() => {
           sound.playTap();
           setClanCastleOpen(true);
+        }}
+        onOpenLayoutEditor={() => {
+          sound.playTap();
+          setSelectedBuildingId(null);
+          setSelectedObstacleId(null);
+          setLayoutOpen(true);
         }}
         onOpenRaid={() => {
           sound.playTap();
@@ -1454,10 +1712,12 @@ export function ClashGame({
           army={state.army}
           troopLevels={state.troopLevels}
           kingLevel={state.kingLevel}
+          queenLevel={state.queenLevel}
           spells={state.spells}
           trainingQueue={state.trainingQueue}
           gold={state.gold}
           elixir={state.elixir}
+          darkElixir={state.darkElixir}
           gems={state.gems}
           trainingBoostEndsAt={state.magicBoosts.trainingBoostEndsAt}
           trainingPotionCount={state.magicItems.training_potion || 0}
@@ -1469,6 +1729,7 @@ export function ClashGame({
           onCraftSpell={handleCraftSpell}
           onUpgradeTroop={handleUpgradeTroop}
           onUpgradeKing={handleUpgradeKing}
+          onUpgradeQueen={handleUpgradeQueen}
           onClose={() => setTrainOpen(false)}
         />
       )}
@@ -1517,6 +1778,25 @@ export function ClashGame({
           onDismissReinforcements={handleDismissReinforcements}
           onCollectTreasury={handleCollectClanTreasury}
           onClose={() => setClanCastleOpen(false)}
+        />
+      )}
+
+      {layoutOpen && (
+        <LayoutEditorModal
+          state={state}
+          wallPaintActive={wallPaintActive}
+          onSaveSlot={handleSaveLayoutSlot}
+          onLoadSlot={handleLoadLayoutSlot}
+          onApplyPreset={handleApplyLayoutPreset}
+          onToggleWallPaint={() => {
+            sound.playTap();
+            setLayoutOpen(false);
+            setPlacingType(null);
+            setMovingBuildingId(null);
+            setWallPaintActive((v) => !v);
+          }}
+          onUpgradeAllWalls={handleUpgradeAllWalls}
+          onClose={() => setLayoutOpen(false)}
         />
       )}
     </div>

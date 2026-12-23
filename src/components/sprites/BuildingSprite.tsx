@@ -349,5 +349,49 @@ export function BuildingSprite({
           <path d="M93 10 L103 13 L93 16 Z" fill="#3b82f6" />
         </svg>
       );
+
+    case 'dark_elixir_drill':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="34" ry="13" fill="#09070f" opacity="0.52" />
+          {/* Heavy obsidian base */}
+          <ellipse cx="50" cy="72" rx="28" ry="11" fill="#1e1b2e" stroke="#09070f" strokeWidth="2.4" />
+          {/* Steel rig frame */}
+          <polygon points="28,70 40,28 60,28 72,70" fill="none" stroke="#64748b" strokeWidth="5" strokeLinejoin="round" />
+          {/* Drilling pipe */}
+          <rect x="44" y="34" width="12" height="38" rx="3" fill="#334155" stroke="#0f172a" strokeWidth="2" />
+          <polygon points="41,70 59,70 50,82" fill="#475569" stroke="#0f172a" strokeWidth="2" />
+          {/* Side dark elixir reservoir */}
+          <rect x="33" y="42" width="34" height="20" rx="6" fill="#09070f" stroke={level >= 3 ? '#fbbf24' : '#94a3b8'} strokeWidth="2" />
+          <rect x="36" y="46" width="28" height="13" rx="4" fill="#3b0764" />
+          <ellipse cx="50" cy="46" rx="13" ry="3.5" fill="#9333ea" opacity="0.7" />
+          {/* Top gear wheel */}
+          <circle cx="50" cy="24" r="10" fill="#1f2937" stroke={level >= 3 ? '#fbbf24' : '#94a3b8'} strokeWidth="2.6" />
+          <circle cx="50" cy="24" r="4" fill="#a855f7" />
+          <line x1="50" y1="12" x2="50" y2="36" stroke="#94a3b8" strokeWidth="2" />
+          <line x1="38" y1="24" x2="62" y2="24" stroke="#94a3b8" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'dark_elixir_storage':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="34" ry="13" fill="#09070f" opacity="0.54" />
+          {/* Reinforced dark stone plinth */}
+          <rect x="20" y="62" width="60" height="18" rx="5" fill="#1f2937" stroke="#09070f" strokeWidth="2.4" />
+          {/* Dark cubic reinforced tank */}
+          <rect x="24" y="28" width="52" height="40" rx="8" fill="#111827" stroke={level >= 3 ? '#fbbf24' : '#64748b'} strokeWidth="3" />
+          {/* Obsidian glowing dark elixir window */}
+          <rect x="31" y="36" width="38" height="24" rx="5" fill="#09070f" stroke="#475569" strokeWidth="2" />
+          <rect x="33" y="42" width="34" height="16" rx="3" fill="#2e1065" />
+          <ellipse cx="50" cy="42" rx="16" ry="3.5" fill="#7e22ce" />
+          {/* Metallic corner braces */}
+          <rect x="22" y="26" width="12" height="8" rx="2" fill={level >= 3 ? '#fbbf24' : '#94a3b8'} />
+          <rect x="66" y="26" width="12" height="8" rx="2" fill={level >= 3 ? '#fbbf24' : '#94a3b8'} />
+          {/* Top cap emblem */}
+          <ellipse cx="50" cy="27" rx="16" ry="5" fill="#334155" stroke="#0f172a" strokeWidth="2" />
+          <circle cx="50" cy="25" r="4" fill="#a855f7" />
+        </svg>
+      );
   }
 }

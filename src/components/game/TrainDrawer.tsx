@@ -5,12 +5,15 @@ import {
   Coins,
   Crown,
   Droplet,
+  Flame,
   FlaskConical,
   Gem,
   Heart,
   Lock,
   Minus,
   Plus,
+  Skull,
+  Snowflake,
   Sparkles,
   Swords,
   X,
@@ -23,6 +26,7 @@ import {
   getArmyUsed,
   getGemCostForSeconds,
   getKingStats,
+  getQueenStats,
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
@@ -49,10 +53,12 @@ interface TrainDrawerProps {
   army: ArmyCounts;
   troopLevels: TroopLevels;
   kingLevel: number;
+  queenLevel: number;
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
   gold: number;
   elixir: number;
+  darkElixir: number;
   gems: number;
   trainingBoostEndsAt: number | null;
   trainingPotionCount: number;
@@ -64,6 +70,7 @@ interface TrainDrawerProps {
   onCraftSpell: (type: SpellType) => void;
   onUpgradeTroop: (type: TroopType) => void;
   onUpgradeKing: () => void;
+  onUpgradeQueen: () => void;
   onClose: () => void;
 }
 
@@ -72,10 +79,12 @@ export function TrainDrawer({
   army,
   troopLevels,
   kingLevel,
+  queenLevel,
   spells,
   trainingQueue,
   gold,
   elixir,
+  darkElixir,
   gems,
   trainingBoostEndsAt,
   trainingPotionCount,
@@ -87,6 +96,7 @@ export function TrainDrawer({
   onCraftSpell,
   onUpgradeTroop,
   onUpgradeKing,
+  onUpgradeQueen,
   onClose,
 }: TrainDrawerProps) {
   const [tab, setTab] = useState<'army' | 'spells' | 'lab'>('army');
@@ -102,6 +112,7 @@ export function TrainDrawer({
   const remainingSec = Math.max(0, (queueEndMs - nowMs) / 1000);
   const gemFinishCost = getGemCostForSeconds(remainingSec);
   const kingStats = getKingStats(kingLevel);
+  const queenStats = getQueenStats(queenLevel);
 
   return (
     <div
@@ -374,6 +385,10 @@ export function TrainDrawer({
                         <Zap className="w-7 h-7" style={{ color: def.color }} />
                       ) : type === 'heal' ? (
                         <Sparkles className="w-7 h-7" style={{ color: def.color }} />
+                      ) : type === 'freeze' ? (
+                        <Snowflake className="w-7 h-7" style={{ color: def.color }} />
+                      ) : type === 'poison' ? (
+                        <Skull className="w-7 h-7" style={{ color: def.color }} />
                       ) : (
                         <FlaskConical className="w-7 h-7" style={{ color: def.color }} />
                       )}
@@ -452,6 +467,46 @@ export function TrainDrawer({
                     <ArrowUpCircle className="w-4 h-4" />
                     <Coins className="w-3.5 h-3.5" />
                     {formatNumber(kingStats.upgradeGold)}
+                  </button>
+                ) : (
+                  <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
+                )}
+              </div>
+
+              {/* Archer Queen Hero Card */}
+              <div className="rounded-xl bg-gradient-to-r from-purple-500/20 via-neutral-800 to-fuchsia-500/15 border border-purple-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-16 h-16 rounded-2xl bg-neutral-950/60 border border-purple-300/40 p-1 shrink-0">
+                    <TroopSprite type="queen" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="font-display text-lg font-bold text-white">Oxçu Kraliçası</h3>
+                      <span className="text-xs font-bold text-purple-300 tabular-nums">Sv. {queenLevel}/8</span>
+                    </div>
+                    <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
+                      HP {queenStats.hp} · Zərər {queenStats.damage} · Bacarıq: Kral Pərdəsi
+                    </p>
+                    <p className="text-[11px] text-neutral-400 mt-1">
+                      Uzaqdan zərbə endirir; aktivləşdikdə görünməz olur, sağalır və 2 Oxçu çağırır.
+                    </p>
+                  </div>
+                </div>
+
+                {queenLevel < 8 ? (
+                  <button
+                    type="button"
+                    disabled={darkElixir < queenStats.upgradeDarkElixir}
+                    onClick={onUpgradeQueen}
+                    className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
+                      darkElixir >= queenStats.upgradeDarkElixir
+                        ? 'bg-purple-400 hover:bg-purple-300 text-neutral-950 cursor-pointer'
+                        : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <ArrowUpCircle className="w-4 h-4" />
+                    <Flame className="w-3.5 h-3.5" />
+                    {formatNumber(queenStats.upgradeDarkElixir)}
                   </button>
                 ) : (
                   <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>

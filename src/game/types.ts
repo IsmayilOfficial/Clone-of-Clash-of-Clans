@@ -11,7 +11,9 @@ export type BuildingType =
   | 'archer_tower'
   | 'mortar'
   | 'wall'
-  | 'clan_castle';
+  | 'clan_castle'
+  | 'dark_elixir_drill'
+  | 'dark_elixir_storage';
 
 export type TroopType =
   | 'barbarian'
@@ -21,7 +23,7 @@ export type TroopType =
   | 'wizard'
   | 'dragon';
 
-export type SpellType = 'heal' | 'rage' | 'lightning';
+export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison';
 
 export type MagicItemType = 'book_of_building' | 'training_potion' | 'resource_potion';
 
@@ -158,10 +160,36 @@ export interface LifetimeStats {
   claimedAchievements: string[];
 }
 
+export interface LayoutSlot {
+  id: string;
+  name: string;
+  positions: Record<string, { x: number; y: number }>;
+  savedAt: number;
+}
+
+export type ActivityKind =
+  | 'build'
+  | 'raid'
+  | 'loot'
+  | 'war'
+  | 'army'
+  | 'magic'
+  | 'layout'
+  | 'system';
+
+export interface ActivityLogEntry {
+  id: string;
+  kind: ActivityKind;
+  title: string;
+  detail: string;
+  createdAt: number;
+}
+
 export interface GameState {
   version: number;
   gold: number;
   elixir: number;
+  darkElixir: number;
   gems: number;
   warMedals: number;
   trophies: number;
@@ -170,6 +198,7 @@ export interface GameState {
   army: ArmyCounts;
   troopLevels: TroopLevels;
   kingLevel: number;
+  queenLevel: number;
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
   starBonusStars: number; // 0..5
@@ -181,6 +210,9 @@ export interface GameState {
   magicBoosts: MagicBoostState;
   clanCastleReinforcements: { troops: Record<string, number>; count: number; maxCount: number };
   clanCastleLoot: { gold: number; elixir: number };
+  layouts: LayoutSlot[];
+  activeLayoutIndex: number;
+  activityLog: ActivityLogEntry[];
   wins: number;
   totalRaids: number;
   lastSavedAt: number;
@@ -240,11 +272,13 @@ export interface RaidBuildingState {
   goldShare: number;
   elixirShare: number;
   aimAngle: number;
+  frozenUntil?: number;
+  poisonedUntil?: number;
 }
 
 export interface RaidUnitState {
   id: string;
-  type: TroopType | 'king';
+  type: TroopType | 'king' | 'queen';
   isEnemy?: boolean;
   x: number;
   y: number;
@@ -267,6 +301,9 @@ export interface RaidUnitState {
   isAttacking: boolean;
   ragedUntil?: number;
   abilityUntil?: number;
+  frozenUntil?: number;
+  poisonedUntil?: number;
+  cloakedUntil?: number;
 }
 
 export interface ActiveSpellState {

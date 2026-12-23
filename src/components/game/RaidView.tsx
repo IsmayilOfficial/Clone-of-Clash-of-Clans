@@ -9,6 +9,8 @@ import {
   FlaskConical,
   RefreshCw,
   Shield,
+  Skull,
+  Snowflake,
   Sparkles,
   Star,
   Timer,
@@ -22,6 +24,7 @@ import {
   getBuildingMaxHp,
   getDefenseDamage,
   getKingStats,
+  getQueenStats,
   getTroopScaledStats,
   GRID_COLS,
   GRID_ROWS,
@@ -58,6 +61,7 @@ interface RaidViewProps {
   availableArmy: ArmyCounts;
   troopLevels: TroopLevels;
   kingLevel: number;
+  queenLevel: number;
   availableSpells: SpellCounts;
   clanCastleTroops?: Record<string, number>;
   playerBuildings?: BuildingInstance[];
@@ -75,6 +79,7 @@ interface RaidViewProps {
 type DeploySelection =
   | { kind: 'troop'; type: TroopType }
   | { kind: 'king' }
+  | { kind: 'queen' }
   | { kind: 'cc' }
   | { kind: 'spell'; type: SpellType };
 
@@ -153,7 +158,7 @@ function calculateStars(buildings: RaidBuildingState[]): { stars: number; destru
 }
 
 function makeUnit(
-  type: TroopType | 'king',
+  type: TroopType | 'king' | 'queen',
   gx: number,
   gy: number,
   level: number,
@@ -173,6 +178,28 @@ function makeUnit(
       speed: k.speed,
       range: k.range,
       attackInterval: k.attackInterval,
+      facing: gx < GRID_COLS / 2 ? 1 : -1,
+      targetId: null,
+      lastAttackAt: 0,
+      lastHitAt: 0,
+      alive: true,
+      isAttacking: false,
+    };
+  }
+  if (type === 'queen') {
+    const q = getQueenStats(level);
+    return {
+      id: `queen-${Date.now()}`,
+      type: 'queen',
+      isEnemy,
+      x: gx,
+      y: gy,
+      hp: q.hp,
+      maxHp: q.hp,
+      damage: q.damage,
+      speed: q.speed,
+      range: q.range,
+      attackInterval: q.attackInterval,
       facing: gx < GRID_COLS / 2 ? 1 : -1,
       targetId: null,
       lastAttackAt: 0,
@@ -213,6 +240,7 @@ export function RaidView({
   availableArmy,
   troopLevels,
   kingLevel,
+  queenLevel,
   availableSpells,
   clanCastleTroops,
   playerBuildings,
@@ -243,6 +271,9 @@ export function RaidView({
   const [kingReady, setKingReady] = useState(!isDefenseMode);
   const [kingDeployed, setKingDeployed] = useState(false);
   const [kingAbilityUsed, setKingAbilityUsed] = useState(false);
+  const [queenReady, setQueenReady] = useState(!isDefenseMode);
+  const [queenDeployed, setQueenDeployed] = useState(false);
+  const [queenAbilityUsed, setQueenAbilityUsed] = useState(false);
   const [ccDeployed, setCcDeployed] = useState(false);
   const [selection, setSelection] = useState<DeploySelection>(() => {
     if (availableArmy.giant > 0) return { kind: 'troop', type: 'giant' };
@@ -488,6 +519,34 @@ export function RaidView({
     setTick((t) => t + 1);
   };
 
+  const activateQueenAbility = () => {
+    const queen = unitsRef.current.find((u) => u.type === 'queen' && u.alive);
+    if (!queen || queenAbilityUsed) return;
+    setQueenAbilityUsed(true);
+    queen.hp = Math.min(queen.maxHp, queen.hp + Math.round(queen.maxHp * 0.32));
+    queen.abilityUntil = simTimeRef.current + 4.5;
+    queen.cloakedUntil = simTimeRef.current + 4.5;
+    sound.playKingAbility();
+    pushExplosion(queen.x, queen.y, 100, '#c084fc');
+    pushFloat(queen.x, queen.y - 0.5, 'Kral Pərdəsi!', '#e9d5ff');
+
+    const offsets = [
+      { dx: -0.45, dy: 0.3 },
+      { dx: 0.45, dy: 0.3 },
+    ];
+    for (const off of offsets) {
+      unitsRef.current.push(
+        makeUnit(
+          'archer',
+          Math.max(0.35, Math.min(GRID_COLS - 0.35, queen.x + off.dx)),
+          Math.max(0.35, Math.min(GRID_ROWS - 0.35, queen.y + off.dy)),
+          troopLevels.archer || 1
+        )
+      );
+    }
+    setTick((t) => t + 1);
+  };
+
   const handleInteractCell = (gridX: number, gridY: number) => {
     if (isDefenseMode || phaseRef.current === 'result') return;
 
@@ -545,6 +604,7 @@ export function RaidView({
         }
       } else {
         if (sType === 'heal') sound.playSpellHeal();
+        else if (sType === 'freeze') sound.playLightning();
         else sound.playSpellRage();
 
         spellsRef.current.push({
@@ -589,6 +649,30 @@ export function RaidView({
 
       const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
       if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      else if (queenReady) setSelection({ kind: 'queen' });
+      else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
+      setTick((t) => t + 1);
+      return;
+    }
+
+    if (selection.kind === 'queen') {
+      if (!queenReady || queenDeployed) return;
+      if (phaseRef.current === 'scout') {
+        setPhase('battle');
+        phaseRef.current = 'battle';
+      }
+      const queen = makeUnit('queen', gridX + 0.5, gridY + 0.5, queenLevel);
+      unitsRef.current.push(queen);
+      deployedCountRef.current += 1;
+      setQueenReady(false);
+      setQueenDeployed(true);
+      sound.playKingAbility();
+      pushExplosion(queen.x, queen.y, 64, '#c084fc');
+      pushFloat(queen.x, queen.y - 0.45, 'Oxçu Kraliçası!', '#e9d5ff');
+
+      const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
+      if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      else if (kingReady) setSelection({ kind: 'king' });
       else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
       setTick((t) => t + 1);
       return;
@@ -706,6 +790,55 @@ export function RaidView({
             if (!u.alive || u.isEnemy) continue;
             if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
               u.ragedUntil = Math.max(u.ragedUntil ?? 0, t + 0.3);
+            }
+          }
+        }
+        if (sp.type === 'freeze') {
+          for (const b of buildings) {
+            if (b.destroyed) continue;
+            const bc = getBuildingCenter(b);
+            if (Math.hypot(bc.x - sp.x, bc.y - sp.y) <= sp.radius + 0.35) {
+              b.frozenUntil = Math.max(b.frozenUntil ?? 0, t + 0.3);
+            }
+          }
+          for (const u of units) {
+            if (!u.alive || !u.isEnemy) continue;
+            if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
+              u.frozenUntil = Math.max(u.frozenUntil ?? 0, t + 0.3);
+            }
+          }
+        }
+        if (sp.type === 'poison' && t - sp.lastPulseAt >= 0.6) {
+          sp.lastPulseAt = t;
+          for (const b of buildings) {
+            if (b.destroyed) continue;
+            const bc = getBuildingCenter(b);
+            if (Math.hypot(bc.x - sp.x, bc.y - sp.y) <= sp.radius + 0.35) {
+              b.poisonedUntil = Math.max(b.poisonedUntil ?? 0, t + 0.7);
+              const dmg = 26;
+              b.hp -= dmg;
+              b.lastHitAt = now;
+              if (b.hp <= 0) {
+                b.hp = 0;
+                b.destroyed = true;
+                if (!isDefenseMode) {
+                  goldEarnedRef.current += b.goldShare;
+                  elixirEarnedRef.current += b.elixirShare;
+                }
+                pushExplosion(bc.x, bc.y, 70, '#84cc16');
+              }
+            }
+          }
+          for (const u of units) {
+            if (!u.alive || !u.isEnemy) continue;
+            if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
+              u.poisonedUntil = Math.max(u.poisonedUntil ?? 0, t + 0.7);
+              u.hp -= 32;
+              u.lastHitAt = now;
+              if (u.hp <= 0) {
+                u.hp = 0;
+                u.alive = false;
+              }
             }
           }
         }
@@ -939,6 +1072,7 @@ export function RaidView({
       for (const b of buildings) {
         if (b.destroyed) continue;
         if (b.type !== 'cannon' && b.type !== 'archer_tower' && b.type !== 'mortar') continue;
+        if ((b.frozenUntil ?? 0) > t) continue;
 
         const bDef = BUILDING_DEFS[b.type];
         const bc = getBuildingCenter(b);
@@ -948,6 +1082,7 @@ export function RaidView({
         let bestDist = Infinity;
         for (const u of units) {
           if (!u.alive) continue;
+          if ((u.cloakedUntil ?? 0) > t) continue;
           if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
           if (u.isFlying && !bDef.canTargetAir) continue;
           const d = Math.hypot(u.x - bc.x, u.y - bc.y);
@@ -1053,6 +1188,7 @@ export function RaidView({
         !isDefenseMode &&
         (TROOP_ORDER.some((tr) => remainingArmyRef.current[tr] > 0) ||
           kingReady ||
+          queenReady ||
           (hasCcTroops && !ccDeployedRef.current));
 
       setTick((prev) => prev + 1);
@@ -1071,13 +1207,15 @@ export function RaidView({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [phase, isDefenseMode, kingReady]);
+  }, [phase, isDefenseMode, kingReady, queenReady]);
 
   const { stars, destructionPct } = calculateStars(buildingsRef.current);
   const totalRemainingTroops = TROOP_ORDER.reduce((s, t) => s + remainingArmy[t], 0);
   const ccRemainingCount = hasCcTroops && !ccDeployed ? ccTroopList.length : 0;
-  const totalRemainingAll = totalRemainingTroops + (kingReady ? 1 : 0) + ccRemainingCount;
+  const totalRemainingAll =
+    totalRemainingTroops + (kingReady ? 1 : 0) + (queenReady ? 1 : 0) + ccRemainingCount;
   const kingUnitAlive = unitsRef.current.find((u) => u.type === 'king' && u.alive);
+  const queenUnitAlive = unitsRef.current.find((u) => u.type === 'queen' && u.alive);
   const nowPerf = performance.now();
 
   return (
@@ -1314,7 +1452,15 @@ export function RaidView({
                   height: `${(b.height / GRID_ROWS) * 100}%`,
                 }}
               >
-                <div className="w-[95%] h-[95%]">
+                <div
+                  className={`w-[95%] h-[95%] transition-all ${
+                    (b.frozenUntil ?? 0) > simTimeRef.current
+                      ? 'brightness-125 hue-rotate-180 saturate-150 drop-shadow-[0_0_8px_rgba(103,232,249,0.9)]'
+                      : (b.poisonedUntil ?? 0) > simTimeRef.current
+                      ? 'drop-shadow-[0_0_8px_rgba(132,204,22,0.85)]'
+                      : ''
+                  }`}
+                >
                   <BuildingSprite
                     type={b.type}
                     level={b.level}
@@ -1341,9 +1487,10 @@ export function RaidView({
             if (!u.alive) return null;
             const recentlyHit = nowPerf - u.lastHitAt < 140;
             const isRaged = (u.ragedUntil ?? 0) > simTimeRef.current || (u.abilityUntil ?? 0) > simTimeRef.current;
+            const isCloaked = (u.cloakedUntil ?? 0) > simTimeRef.current;
             const hpPct = Math.max(0, (u.hp / u.maxHp) * 100);
             const sizeClass =
-              u.type === 'king' || u.type === 'dragon'
+              u.type === 'king' || u.type === 'queen' || u.type === 'dragon'
                 ? 'w-12 h-12 sm:w-14 sm:h-14'
                 : u.type === 'giant'
                 ? 'w-10 h-10 sm:w-12 sm:h-12'
@@ -1353,7 +1500,7 @@ export function RaidView({
                 key={u.id}
                 className={`absolute pointer-events-none z-20 -translate-x-1/2 -translate-y-1/2 ${
                   recentlyHit ? 'animate-hit-flash' : ''
-                }`}
+                } ${isCloaked ? 'opacity-55' : ''}`}
                 style={{
                   left: `${(u.x / GRID_COLS) * 100}%`,
                   top: `${(u.y / GRID_ROWS) * 100}%`,
@@ -1370,7 +1517,15 @@ export function RaidView({
                 {u.hp < u.maxHp && (
                   <div className="mx-auto mt-0.5 w-8 h-1 rounded-full bg-neutral-950/85 overflow-hidden">
                     <div
-                      className={`h-full ${u.isEnemy ? 'bg-rose-500' : u.type === 'king' ? 'bg-amber-400' : 'bg-sky-400'}`}
+                      className={`h-full ${
+                        u.isEnemy
+                          ? 'bg-rose-500'
+                          : u.type === 'king'
+                          ? 'bg-amber-400'
+                          : u.type === 'queen'
+                          ? 'bg-purple-400'
+                          : 'bg-sky-400'
+                      }`}
                       style={{ width: `${hpPct}%` }}
                     />
                   </div>
@@ -1512,6 +1667,42 @@ export function RaidView({
             </button>
           )}
 
+          {/* Hero Archer Queen / Royal Cloak Ability Button */}
+          {queenUnitAlive && !queenAbilityUsed ? (
+            <button
+              type="button"
+              onClick={activateQueenAbility}
+              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-purple-400 hover:bg-purple-300 border-2 border-purple-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer"
+            >
+              <Crown className="w-5 h-5" />
+              <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">Kral Pərdəsi</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!queenReady || phase === 'result'}
+              onClick={() => {
+                sound.playTap();
+                setSelection({ kind: 'queen' });
+              }}
+              className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[56px] shrink-0 transition-all tabular-nums ${
+                selection.kind === 'queen' && queenReady
+                  ? 'bg-purple-500/25 border-purple-400 scale-105 cursor-pointer'
+                  : queenReady
+                  ? 'bg-purple-500/15 border-purple-400/50 hover:bg-purple-500/25 cursor-pointer'
+                  : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
+              }`}
+            >
+              <div className="w-7 h-7 sm:w-8 sm:h-8">
+                <TroopSprite type="queen" />
+              </div>
+              <span className="text-[10px] font-bold text-purple-200 leading-tight">Kraliça</span>
+              <span className="text-[10px] font-extrabold text-purple-300 leading-tight">
+                {queenReady ? `Sv.${queenLevel}` : 'Döyüşdə'}
+              </span>
+            </button>
+          )}
+
           {/* Clan Castle Reinforcements Banner */}
           {hasCcTroops && (
             <button
@@ -1574,6 +1765,10 @@ export function RaidView({
                     <Zap className="w-4 h-4" style={{ color: def.color }} />
                   ) : type === 'heal' ? (
                     <Sparkles className="w-4 h-4" style={{ color: def.color }} />
+                  ) : type === 'freeze' ? (
+                    <Snowflake className="w-4 h-4" style={{ color: def.color }} />
+                  ) : type === 'poison' ? (
+                    <Skull className="w-4 h-4" style={{ color: def.color }} />
                   ) : (
                     <FlaskConical className="w-4 h-4" style={{ color: def.color }} />
                   )}

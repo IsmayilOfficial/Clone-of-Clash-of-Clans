@@ -1,24 +1,38 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Activity,
   BatteryCharging,
   BatteryFull,
   Bell,
   ChevronDown,
   ChevronLeft,
   Circle,
+  Coins,
+  Download,
   Grid3x3,
+  Hammer,
+  Layers,
   Moon,
   Music,
   RotateCcw,
   Shield,
+  Sparkles,
   Square,
   Sun,
+  Swords,
+  Trash2,
+  Upload,
   Volume2,
   VolumeX,
   Wifi,
   X,
 } from 'lucide-react';
-import type { AndroidNotification, AndroidScreen, LightingMode } from '../../game/types';
+import type {
+  ActivityLogEntry,
+  AndroidNotification,
+  AndroidScreen,
+  LightingMode,
+} from '../../game/types';
 import { formatNumber } from '../../game/config';
 
 const WALLPAPER_URL = '/src/assets/images/android_wallpaper_1797633740216.jpg';
@@ -48,6 +62,10 @@ interface AndroidShellProps {
   batteryPct: number;
   lastSavedAt: number;
   onResetSave: () => void;
+  onExportSave: () => void;
+  onImportSave: (raw: string) => void;
+  activityLog: ActivityLogEntry[];
+  onClearActivity: () => void;
   notification: AndroidNotification | null;
   onDismissNotification: () => void;
   onNotificationClick: (notif: AndroidNotification) => void;
@@ -55,6 +73,7 @@ interface AndroidShellProps {
     thLevel: number;
     gold: number;
     elixir: number;
+    darkElixir: number;
     trophies: number;
     armyReady: number;
     pendingLoot: number;
@@ -83,6 +102,10 @@ export function AndroidShell({
   batteryPct,
   lastSavedAt,
   onResetSave,
+  onExportSave,
+  onImportSave,
+  activityLog,
+  onClearActivity,
   notification,
   onDismissNotification,
   onNotificationClick,
@@ -91,9 +114,11 @@ export function AndroidShell({
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
   const [shadeOpen, setShadeOpen] = useState(false);
+  const [feedOpen, setFeedOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [wallpaperFailed, setWallpaperFailed] = useState(false);
   const [iconFailed, setIconFailed] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -111,6 +136,10 @@ export function AndroidShell({
     lightingMode === 'auto' ? `Avto (${isNight ? 'Gecə' : 'Gündüz'})` : lightingMode === 'night' ? 'Gecə' : 'Gündüz';
 
   const handleBack = () => {
+    if (feedOpen) {
+      setFeedOpen(false);
+      return;
+    }
     if (shadeOpen) {
       setShadeOpen(false);
       setConfirmReset(false);
@@ -123,6 +152,30 @@ export function AndroidShell({
     if (screen === 'game') {
       onBackPress();
     }
+  };
+
+  const renderActivityIcon = (kind: ActivityLogEntry['kind']) => {
+    switch (kind) {
+      case 'build':
+        return <Hammer className="w-3.5 h-3.5 text-amber-300" />;
+      case 'raid':
+        return <Swords className="w-3.5 h-3.5 text-rose-300" />;
+      case 'loot':
+        return <Coins className="w-3.5 h-3.5 text-amber-300" />;
+      case 'war':
+        return <Shield className="w-3.5 h-3.5 text-sky-300" />;
+      case 'magic':
+        return <Sparkles className="w-3.5 h-3.5 text-fuchsia-300" />;
+      case 'layout':
+        return <Layers className="w-3.5 h-3.5 text-emerald-300" />;
+      default:
+        return <Activity className="w-3.5 h-3.5 text-neutral-300" />;
+    }
+  };
+
+  const formatEntryTime = (ts: number) => {
+    const d = new Date(ts);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   };
 
   return (
@@ -143,38 +196,58 @@ export function AndroidShell({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShadeOpen((v) => !v);
-            setConfirmReset(false);
-          }}
-          className="flex items-center gap-2.5 px-2 py-1 -mr-2 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-          aria-expanded={shadeOpen}
-          aria-label="Sürətli tənzimləmələri aç"
-        >
-          {musicEnabled && !muted && <Music className="w-3.5 h-3.5 text-amber-300" />}
-          {isNight ? (
-            <Moon className="w-3.5 h-3.5 text-indigo-300" />
-          ) : (
-            <Sun className="w-3.5 h-3.5 text-amber-300" />
-          )}
-          {muted ? (
-            <VolumeX className="w-3.5 h-3.5 text-rose-400" />
-          ) : (
-            <Volume2 className="w-3.5 h-3.5 text-neutral-200" />
-          )}
-          <Wifi className="w-3.5 h-3.5 text-neutral-200" />
-          <span className="flex items-center gap-1 tabular-nums text-neutral-200">
-            {batteryPct >= 80 ? (
-              <BatteryCharging className="w-4 h-4 text-emerald-400" />
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setShadeOpen(false);
+              setFeedOpen((v) => !v);
+            }}
+            className={`flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              feedOpen ? 'text-amber-300 bg-white/10' : 'text-neutral-300'
+            }`}
+            aria-expanded={feedOpen}
+            aria-label="Kənd hadisələri lenti"
+            title="Canlı hadisə lenti"
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline tabular-nums">{activityLog.length}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFeedOpen(false);
+              setShadeOpen((v) => !v);
+              setConfirmReset(false);
+            }}
+            className="flex items-center gap-2.5 px-2 py-1 -mr-2 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            aria-expanded={shadeOpen}
+            aria-label="Sürətli tənzimləmələri aç"
+          >
+            {musicEnabled && !muted && <Music className="w-3.5 h-3.5 text-amber-300" />}
+            {isNight ? (
+              <Moon className="w-3.5 h-3.5 text-indigo-300" />
             ) : (
-              <BatteryFull className="w-4 h-4 text-neutral-200" />
+              <Sun className="w-3.5 h-3.5 text-amber-300" />
             )}
-            {batteryPct}%
-          </span>
-          <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${shadeOpen ? 'rotate-180' : ''}`} />
-        </button>
+            {muted ? (
+              <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+            ) : (
+              <Volume2 className="w-3.5 h-3.5 text-neutral-200" />
+            )}
+            <Wifi className="w-3.5 h-3.5 text-neutral-200" />
+            <span className="flex items-center gap-1 tabular-nums text-neutral-200">
+              {batteryPct >= 80 ? (
+                <BatteryCharging className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <BatteryFull className="w-4 h-4 text-neutral-200" />
+              )}
+              {batteryPct}%
+            </span>
+            <ChevronDown className={`w-3.5 h-3.5 text-neutral-400 transition-transform ${shadeOpen ? 'rotate-180' : ''}`} />
+          </button>
+        </div>
       </header>
 
       {/* Live Android Heads-Up Notification Banner */}
@@ -305,6 +378,48 @@ export function AndroidShell({
               />
             </div>
 
+            {/* Save Backup Export / Import */}
+            <div className="pt-3 border-t border-white/10 space-y-2 mb-3">
+              <div className="text-[11px] font-semibold text-neutral-400">Yaddaş Ehtiyat Nüsxəsi</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onExportSave}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/35 text-sky-100 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Yedəklə
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-100 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  Bərpa et
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      if (typeof reader.result === 'string') {
+                        onImportSave(reader.result);
+                        setShadeOpen(false);
+                      }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                  }}
+                />
+              </div>
+            </div>
+
             {/* Reset Save */}
             <div className="pt-3 border-t border-white/10">
               {!confirmReset ? (
@@ -337,6 +452,72 @@ export function AndroidShell({
                     Ləğv et
                   </button>
                 </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Village Activity Feed Panel */}
+      {feedOpen && (
+        <div className="fixed inset-0 z-40" onClick={() => setFeedOpen(false)}>
+          <div
+            className="absolute top-8 right-3 sm:right-14 w-[min(360px,calc(100vw-24px))] max-h-[70vh] flex flex-col bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-2xl overflow-hidden animate-pop-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-amber-300" />
+                <h2 className="font-display text-sm font-bold text-white">Canlı Kənd Lenti</h2>
+              </div>
+              <div className="flex items-center gap-1">
+                {activityLog.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearActivity}
+                    className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-rose-300 cursor-pointer"
+                    aria-label="Lenti təmizlə"
+                    title="Təmizlə"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setFeedOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-300 cursor-pointer"
+                  aria-label="Bağla"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto thin-scroll p-3 space-y-2">
+              {activityLog.length === 0 ? (
+                <div className="py-8 text-center text-xs text-neutral-400">
+                  Hələlik qeydə alınmış hadisə yoxdur.
+                </div>
+              ) : (
+                activityLog.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-start gap-2.5 rounded-xl bg-neutral-800/75 border border-white/10 px-3 py-2.5"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-neutral-900 border border-white/10 flex items-center justify-center shrink-0 mt-0.5">
+                      {renderActivityIcon(entry.kind)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white truncate">{entry.title}</span>
+                        <span className="text-[10px] text-neutral-500 tabular-nums shrink-0">
+                          {formatEntryTime(entry.createdAt)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-neutral-300 leading-snug mt-0.5">{entry.detail}</p>
+                    </div>
+                  </div>
+                ))
               )}
             </div>
           </div>
@@ -376,6 +557,8 @@ export function AndroidShell({
                 <span>{formatNumber(snapshot.gold)} qızıl</span>
                 <span className="text-white/40" aria-hidden="true">·</span>
                 <span>{formatNumber(snapshot.elixir)} eliksir</span>
+                <span className="text-white/40" aria-hidden="true">·</span>
+                <span className="text-purple-200">{formatNumber(snapshot.darkElixir)} qara</span>
                 <span className="text-white/40" aria-hidden="true">·</span>
                 <span>{snapshot.armyReady} əsgər hazır</span>
               </div>

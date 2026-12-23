@@ -28,8 +28,9 @@ export const SAVE_VERSION = 2;
 
 export const BASE_GOLD_CAPACITY = 7500;
 export const BASE_ELIXIR_CAPACITY = 6500;
+export const BASE_DARK_ELIXIR_CAPACITY = 2000;
 export const BASE_ARMY_CAPACITY = 20;
-export const MAX_SPELLS_CAPACITY = 6;
+export const MAX_SPELLS_CAPACITY = 8;
 
 export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
   town_hall: {
@@ -255,6 +256,43 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     maxCountByTH: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
     unlockTH: 3,
   },
+  dark_elixir_drill: {
+    type: 'dark_elixir_drill',
+    name: 'Qara Eliksir Buruğu',
+    shortDesc: 'Yerin dərinliyindən nadir Qara Eliksir çıxarır. Oxçu Kraliçası üçün vacibdir.',
+    category: 'resource',
+    width: 1,
+    height: 1,
+    costResource: 'elixir',
+    baseCost: 1200,
+    costMultiplier: 1.55,
+    baseBuildTime: 8,
+    baseHp: 340,
+    hpPerLevel: 80,
+    maxLevel: 6,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 2, 7: 2, 8: 3 },
+    productionPerMinute: 18,
+    collectorCapacity: 120,
+    unlockTH: 4,
+  },
+  dark_elixir_storage: {
+    type: 'dark_elixir_storage',
+    name: 'Qara Eliksir Anbarı',
+    shortDesc: 'Qara Eliksir tutumunu genişləndirir və qəhrəman inkişafı üçün qoruyur.',
+    category: 'resource',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 1350,
+    costMultiplier: 1.55,
+    baseBuildTime: 8,
+    baseHp: 490,
+    hpPerLevel: 130,
+    maxLevel: 6,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1, 6: 1, 7: 2, 8: 2 },
+    storageBonus: 1800,
+    unlockTH: 4,
+  },
   wall: {
     type: 'wall',
     name: 'Divar',
@@ -421,9 +459,29 @@ export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
     color: '#38bdf8',
     unlockTH: 1,
   },
+  freeze: {
+    type: 'freeze',
+    name: 'Dondurucu İksiri',
+    shortDesc: '4.5 saniyə ərzində düşmən müdafiə qüllələrini və əsgərlərini dondurur.',
+    elixirCost: 260,
+    radius: 2.0,
+    duration: 4.5,
+    color: '#67e8f9',
+    unlockTH: 3,
+  },
+  poison: {
+    type: 'poison',
+    name: 'Zəhər İksiri',
+    shortDesc: '6 saniyə ərzində düşmənləri zəiflədir və binalara zəhərli zərər vurur.',
+    elixirCost: 230,
+    radius: 2.0,
+    duration: 6.0,
+    color: '#84cc16',
+    unlockTH: 3,
+  },
 };
 
-export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning'];
+export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning', 'freeze', 'poison'];
 
 export const MAX_MAGIC_ITEM_STACK = 5;
 export const TRAINING_POTION_DURATION_SEC = 600; // 10 minutes
@@ -493,6 +551,17 @@ export function getKingStats(level: number) {
   };
 }
 
+export function getQueenStats(level: number) {
+  return {
+    hp: 460 + (level - 1) * 95,
+    damage: 58 + (level - 1) * 14,
+    range: 3.6,
+    speed: 1.35,
+    attackInterval: 0.85,
+    upgradeDarkElixir: Math.round((350 * Math.pow(1.42, level - 1)) / 25) * 25,
+  };
+}
+
 export function getTroopScaledStats(type: TroopType, level: number) {
   const def = TROOP_DEFS[type];
   const mult = 1 + (Math.max(1, level) - 1) * 0.18;
@@ -551,9 +620,11 @@ export function getMaxBuildingsOfType(type: BuildingType, thLevel: number): numb
 export function getResourceCapacities(buildings: BuildingInstance[]): {
   maxGold: number;
   maxElixir: number;
+  maxDarkElixir: number;
 } {
   let maxGold = BASE_GOLD_CAPACITY;
   let maxElixir = BASE_ELIXIR_CAPACITY;
+  let maxDarkElixir = BASE_DARK_ELIXIR_CAPACITY;
   for (const b of buildings) {
     if (b.type === 'gold_storage') {
       maxGold += Math.round((BUILDING_DEFS.gold_storage.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
@@ -561,8 +632,11 @@ export function getResourceCapacities(buildings: BuildingInstance[]): {
     if (b.type === 'elixir_storage') {
       maxElixir += Math.round((BUILDING_DEFS.elixir_storage.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
     }
+    if (b.type === 'dark_elixir_storage') {
+      maxDarkElixir += Math.round((BUILDING_DEFS.dark_elixir_storage.storageBonus ?? 0) * (1 + (b.level - 1) * 0.45));
+    }
   }
-  return { maxGold, maxElixir };
+  return { maxGold, maxElixir, maxDarkElixir };
 }
 
 export function getArmyCapacity(buildings: BuildingInstance[]): number {
@@ -855,7 +929,19 @@ export function createInitialSpells(): SpellCounts {
     heal: 2,
     rage: 1,
     lightning: 1,
+    freeze: 1,
+    poison: 1,
   };
+}
+
+export function snapshotBuildingPositions(
+  buildings: BuildingInstance[]
+): Record<string, { x: number; y: number }> {
+  const positions: Record<string, { x: number; y: number }> = {};
+  for (const b of buildings) {
+    positions[b.id] = { x: b.x, y: b.y };
+  }
+  return positions;
 }
 
 export function createInitialGameState(): GameState {
@@ -877,6 +963,8 @@ export function createInitialGameState(): GameState {
     { id: 'b-at1', type: 'archer_tower', level: 2, x: 5, y: 1, storedResource: 0, buildEndsAt: null },
     { id: 'b-mor1', type: 'mortar', level: 1, x: 6, y: 1, storedResource: 0, buildEndsAt: null },
     { id: 'b-cc1', type: 'clan_castle', level: 2, x: 3, y: 3, storedResource: 0, buildEndsAt: null },
+    { id: 'b-ded1', type: 'dark_elixir_drill', level: 1, x: 9, y: 3, storedResource: 28, buildEndsAt: null },
+    { id: 'b-des1', type: 'dark_elixir_storage', level: 1, x: 9, y: 4, storedResource: 0, buildEndsAt: null },
     // Protective front wall line
     { id: 'b-w1', type: 'wall', level: 2, x: 4, y: 6, storedResource: 0, buildEndsAt: null },
     { id: 'b-w2', type: 'wall', level: 2, x: 5, y: 6, storedResource: 0, buildEndsAt: null },
@@ -891,10 +979,14 @@ export function createInitialGameState(): GameState {
     { id: 'obs-4', type: 'tree', x: 11, y: 7, gemReward: 7, clearCost: 140, clearResource: 'gold' },
   ];
 
+  const now = Date.now();
+  const basePositions = snapshotBuildingPositions(buildings);
+
   return {
     version: SAVE_VERSION,
     gold: 13500,
     elixir: 9200,
+    darkElixir: 650,
     gems: 135,
     warMedals: 0,
     trophies: 155,
@@ -903,6 +995,7 @@ export function createInitialGameState(): GameState {
     army: createInitialArmy(),
     troopLevels: createInitialTroopLevels(),
     kingLevel: 1,
+    queenLevel: 1,
     spells: createInitialSpells(),
     trainingQueue: [],
     starBonusStars: 2,
@@ -922,9 +1015,24 @@ export function createInitialGameState(): GameState {
     magicBoosts: createInitialMagicBoosts(),
     clanCastleReinforcements: { troops: { archer: 5, giant: 1, wizard: 2 }, count: 15, maxCount: 15 },
     clanCastleLoot: { gold: 3500, elixir: 2800 },
+    layouts: [
+      { id: 'slot-1', name: 'Əsas Plan', positions: basePositions, savedAt: now },
+      { id: 'slot-2', name: 'Müdafiə Planı', positions: {}, savedAt: 0 },
+      { id: 'slot-3', name: 'Müharibə Planı', positions: {}, savedAt: 0 },
+    ],
+    activeLayoutIndex: 0,
+    activityLog: [
+      {
+        id: 'act-init',
+        kind: 'system',
+        title: 'Kənd hazırdır',
+        detail: 'Qara Eliksir Buruğu, Oxçu Kraliçası və Plan Redaktoru aktivdir.',
+        createdAt: now,
+      },
+    ],
     wins: 0,
     totalRaids: 0,
-    lastSavedAt: Date.now(),
+    lastSavedAt: now,
     showGrid: true,
   };
 }

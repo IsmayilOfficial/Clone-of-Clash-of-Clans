@@ -5,12 +5,19 @@ import { getTotalArmyCount, getTownHallLevel } from './game/config';
 import { sound } from './game/sound';
 import {
   clearGameState,
+  exportSaveJson,
+  importSaveJson,
   loadAndroidPrefs,
   loadGameState,
   saveAndroidPrefs,
   saveGameState,
 } from './game/storage';
-import type { AndroidNotification, AndroidScreen, GameState } from './game/types';
+import type {
+  ActivityKind,
+  AndroidNotification,
+  AndroidScreen,
+  GameState,
+} from './game/types';
 
 export default function App() {
   const [initial] = useState(() => loadGameState());
@@ -42,6 +49,22 @@ export default function App() {
     setOpenDrawerSignal(null);
   }, []);
 
+  const logActivity = useCallback((kind: ActivityKind, title: string, detail: string) => {
+    setGameState((prev) => ({
+      ...prev,
+      activityLog: [
+        {
+          id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          kind,
+          title,
+          detail,
+          createdAt: Date.now(),
+        },
+        ...(prev.activityLog || []),
+      ].slice(0, 30),
+    }));
+  }, []);
+
   const pushNotification = useCallback(
     (title: string, body: string, action?: 'village' | 'quests' | 'army') => {
       sound.playNotification();
@@ -52,10 +75,11 @@ export default function App() {
         action,
         createdAt: Date.now(),
       });
+      logActivity(action === 'army' ? 'army' : action === 'quests' ? 'magic' : 'build', title, body);
       if (notifTimerRef.current) window.clearTimeout(notifTimerRef.current);
       notifTimerRef.current = window.setTimeout(() => setNotification(null), 4500);
     },
-    []
+    [logActivity]
   );
 
   // Determine day/night mode
@@ -117,6 +141,35 @@ export default function App() {
     notify('Kənd başlanğıc vəziyyətinə sıfırlandı.');
   };
 
+  const handleExportSave = () => {
+    sound.playTap();
+    const json = exportSaveJson(gameState);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `clash-kend-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    logActivity('system', 'Yedək yaradıldı', 'Kənd məlumatları JSON faylı kimi yükləndi.');
+    notify('Kənd yedəyi yükləndi (JSON).');
+  };
+
+  const handleImportSave = (raw: string) => {
+    const restored = importSaveJson(raw);
+    if (!restored) {
+      sound.playError();
+      notify('Yedək faylı düzgün deyil.');
+      return;
+    }
+    sound.playUpgradeComplete();
+    setGameState(restored);
+    setGameMode('village');
+    notify('Kənd yedəkdən uğurla bərpa olundu!');
+  };
+
   const handleNotificationClick = (notif: AndroidNotification) => {
     setNotification(null);
     sound.playOpenApp();
@@ -129,13 +182,17 @@ export default function App() {
   };
 
   const pendingLoot = gameState.buildings
-    .filter((b) => b.type === 'gold_mine' || b.type === 'elixir_collector')
+    .filter(
+      (b) =>
+        b.type === 'gold_mine' || b.type === 'elixir_collector' || b.type === 'dark_elixir_drill'
+    )
     .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
 
   const snapshot = {
     thLevel: getTownHallLevel(gameState.buildings),
     gold: gameState.gold,
     elixir: gameState.elixir,
+    darkElixir: gameState.darkElixir,
     trophies: gameState.trophies,
     armyReady: getTotalArmyCount(gameState.army),
     pendingLoot,
@@ -195,6 +252,10 @@ export default function App() {
       batteryPct={prefs.batteryPct}
       lastSavedAt={gameState.lastSavedAt}
       onResetSave={handleResetSave}
+      onExportSave={handleExportSave}
+      onImportSave={handleImportSave}
+      activityLog={gameState.activityLog || []}
+      onClearActivity={() => setGameState((prev) => ({ ...prev, activityLog: [] }))}
       notification={notification}
       onDismissNotification={() => setNotification(null)}
       onNotificationClick={handleNotificationClick}
@@ -211,6 +272,7 @@ export default function App() {
           openDrawerSignal={openDrawerSignal}
           onClearDrawerSignal={clearDrawerSignal}
           onPushNotification={pushNotification}
+          onLogActivity={logActivity}
           onNotify={notify}
         />
       )}
