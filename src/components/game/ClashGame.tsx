@@ -62,6 +62,7 @@ import {
   computeWarRewards,
   generateWarMatch,
   getLeagueForTrophies,
+  WAR_PREP_DURATION_SEC,
   type MedalShopItem,
 } from '../../game/warLeague';
 import { BuildDrawer } from './BuildDrawer';
@@ -187,6 +188,12 @@ export function ClashGame({
       const finishedBuild = snap.buildings.find((b) => b.buildEndsAt !== null && b.buildEndsAt <= current);
       const completedBuildName = finishedBuild ? BUILDING_DEFS[finishedBuild.type].name : null;
       const trainedDoneCount = snap.trainingQueue.filter((item) => item.endsAt <= current).length;
+      const prepExpired =
+        snap.warLeague.status === 'prep' &&
+        snap.warLeague.prepEndsAt !== null &&
+        snap.warLeague.prepEndsAt !== undefined &&
+        snap.warLeague.prepEndsAt <= current;
+      const prepRivalName = prepExpired ? snap.warLeague.rivalClan?.name ?? 'Rəqib klan' : null;
 
       setState((prev) => {
         let changed = false;
@@ -248,6 +255,21 @@ export function ClashGame({
           }
         }
 
+        let nextWarLeague = prev.warLeague;
+        if (
+          prev.warLeague.status === 'prep' &&
+          prev.warLeague.prepEndsAt !== null &&
+          prev.warLeague.prepEndsAt !== undefined &&
+          prev.warLeague.prepEndsAt <= current
+        ) {
+          changed = true;
+          nextWarLeague = {
+            ...prev.warLeague,
+            status: 'active',
+            prepEndsAt: null,
+          };
+        }
+
         if (!changed) return prev;
         return {
           ...prev,
@@ -255,6 +277,7 @@ export function ClashGame({
           army: nextArmy,
           trainingQueue: nextQueue,
           dailyQuests: nextDaily,
+          warLeague: nextWarLeague,
         };
       });
 
@@ -264,12 +287,17 @@ export function ClashGame({
       } else if (trainedDoneCount > 0) {
         sound.playTrain();
       }
+      if (prepExpired && prepRivalName) {
+        sound.playOpenApp();
+        onPushNotification('Döyüş Günü başladı!', `${prepRivalName} ilə hücumlar açıldı.`, 'village');
+        onLogActivity('war', 'Döyüş Günü başladı', `${prepRivalName} qarşısında 3 hücum hazırdır.`);
+      }
 
       setFloatingTexts((prevFloats) => prevFloats.filter((f) => current - f.createdAt < 950));
     }, 500);
 
     return () => window.clearInterval(id);
-  }, [setState, onPushNotification]);
+  }, [setState, onPushNotification, onLogActivity]);
 
   const buildersBusy = state.buildings.filter((b) => b.buildEndsAt !== null).length;
   const buildersTotal = getBuilderCapacity(state.buildings);
@@ -1393,7 +1421,8 @@ export function ClashGame({
       ...prev,
       warLeague: {
         ...prev.warLeague,
-        status: 'active',
+        status: 'prep',
+        prepEndsAt: Date.now() + WAR_PREP_DURATION_SEC * 1000,
         leagueId: league.id,
         rivalClan,
         enemySlots,
@@ -1410,7 +1439,31 @@ export function ClashGame({
     stateRef.current = nextState;
     setState(nextState);
     sound.playOpenApp();
-    onPushNotification('Rəqib klan tapıldı!', `${rivalClan.name} (${league.name}) qarşına çıxır.`, 'village');
+    onPushNotification(
+      'Hazırlıq Günü başladı!',
+      `${rivalClan.name} (${league.name}) bazalarını kəşf et və ordunu hazırla.`,
+      'village'
+    );
+    onLogActivity('war', 'Hazırlıq Günü başladı', `${rivalClan.name} (${league.name}) ilə qarşılaşma tapıldı.`);
+  };
+
+  const handleStartWarBattle = () => {
+    const prev = stateRef.current;
+    if (prev.warLeague.status !== 'prep') return;
+    const rivalName = prev.warLeague.rivalClan?.name ?? 'Rəqib klan';
+    const nextState: GameState = {
+      ...prev,
+      warLeague: {
+        ...prev.warLeague,
+        status: 'active',
+        prepEndsAt: null,
+      },
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+    sound.playOpenApp();
+    onPushNotification('Döyüş Günü başladı!', `${rivalName} bazalarına 3 hücum hazırdır.`, 'village');
+    onLogActivity('war', 'Döyüş Günü başladı', `${rivalName} qarşısında hücumlar açıldı.`);
   };
 
   const handleAttackWarSlot = (slot: WarTargetSlot) => {
@@ -1690,6 +1743,7 @@ export function ClashGame({
 
   const warAlert =
     (state.warLeague.status === 'completed' && !state.warLeague.rewardsClaimed) ||
+    state.warLeague.status === 'prep' ||
     (state.warLeague.status === 'active' && state.warLeague.attacksLeft > 0);
 
   return (
@@ -1860,11 +1914,23 @@ export function ClashGame({
       {warOpen && (
         <ClanWarModal
           state={state}
+          nowMs={nowMs}
           onStartMatchmaking={handleStartMatchmaking}
           onFinishMatchmaking={handleFinishMatchmaking}
+          onStartWarBattle={handleStartWarBattle}
           onAttackSlot={handleAttackWarSlot}
           onClaimWarRewards={handleClaimWarRewards}
           onBuyMedalItem={handleBuyMedalItem}
+          onOpenClanCastle={() => {
+            sound.playTap();
+            setWarOpen(false);
+            setClanCastleOpen(true);
+          }}
+          onOpenTrainDrawer={() => {
+            sound.playTap();
+            setWarOpen(false);
+            setTrainOpen(true);
+          }}
           onClose={() => setWarOpen(false)}
         />
       )}

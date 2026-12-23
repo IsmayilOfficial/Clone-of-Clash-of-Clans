@@ -493,7 +493,8 @@ export interface WarHistoryEntry {
 }
 
 export interface WarLeagueState {
-  status: 'idle' | 'matching' | 'active' | 'completed';
+  status: 'idle' | 'matching' | 'prep' | 'active' | 'completed';
+  prepEndsAt?: number | null;
   seasonNumber: number;
   leagueId: string;
   rivalClan: RivalClanInfo | null;

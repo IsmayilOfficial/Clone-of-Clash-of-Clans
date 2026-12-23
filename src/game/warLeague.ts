@@ -1,4 +1,8 @@
-import { ENEMY_BASE_TEMPLATES } from './config';
+import {
+  BUILDING_DEFS,
+  ENEMY_BASE_TEMPLATES,
+  getBuildingMaxHp,
+} from './config';
 import type {
   EnemyBaseTemplate,
   MagicItemType,
@@ -233,9 +237,12 @@ export function getLeagueForTrophies(trophies: number): WarLeagueTier {
   return current;
 }
 
+export const WAR_PREP_DURATION_SEC = 180; // 3 minutes prep phase
+
 export function createInitialWarLeagueState(): WarLeagueState {
   return {
     status: 'idle',
+    prepEndsAt: null,
     seasonNumber: 1,
     leagueId: 'silver',
     rivalClan: null,
@@ -353,5 +360,75 @@ export function computeWarRewards(
     bonusGold: Math.round(league.bonusGoldWin * mult + playerStars * 180),
     bonusElixir: Math.round(league.bonusElixirWin * mult + playerStars * 150),
     magicItem: (outcome === 'win' ? 'book_of_building' : outcome === 'draw' ? 'training_potion' : null) as MagicItemType | null,
+  };
+}
+
+export interface WarBaseIntel {
+  totalHp: number;
+  defenseCount: number;
+  cannonCount: number;
+  archerTowerCount: number;
+  mortarCount: number;
+  wallCount: number;
+  resourceCount: number;
+  otherCount: number;
+  hasAirCoverage: boolean;
+  tacticalTip: string;
+}
+
+export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
+  let totalHp = 0;
+  let cannonCount = 0;
+  let archerTowerCount = 0;
+  let mortarCount = 0;
+  let wallCount = 0;
+  let resourceCount = 0;
+  let otherCount = 0;
+
+  for (const b of base.buildings) {
+    // Hidden traps remain undisclosed during scouting
+    if (b.type === 'bomb' || b.type === 'spring_trap') continue;
+    totalHp += getBuildingMaxHp(b.type, b.level);
+    if (b.type === 'cannon') cannonCount += 1;
+    else if (b.type === 'archer_tower') archerTowerCount += 1;
+    else if (b.type === 'mortar') mortarCount += 1;
+    else if (b.type === 'wall') wallCount += 1;
+    else if (
+      b.type === 'gold_mine' ||
+      b.type === 'elixir_collector' ||
+      b.type === 'gold_storage' ||
+      b.type === 'elixir_storage' ||
+      b.type === 'dark_elixir_drill' ||
+      b.type === 'dark_elixir_storage'
+    ) {
+      resourceCount += 1;
+    } else {
+      otherCount += 1;
+    }
+  }
+
+  const defenseCount = cannonCount + archerTowerCount + mortarCount;
+  let tacticalTip = 'Nəhəngləri önə ver, arxadan Sehrbaz və Oxçularla dəstəklə.';
+  if (archerTowerCount <= 1) {
+    tacticalTip = 'Hava müdafiəsi zəifdir — Əjdaha və Minyon hücumu çox effektivdir.';
+  } else if (mortarCount >= 2) {
+    tacticalTip = 'Güclü Minomyot xətti var — əsgərləri səpələ və Şəfa / Dondurucu iksiri saxla.';
+  } else if (wallCount >= 6) {
+    tacticalTip = 'Qalın divar müdafiəsi — Divar Sındıranlarla dəhliz açmaq vacibdir.';
+  } else if (cannonCount >= 2) {
+    tacticalTip = 'Çoxsaylı Top var — Zəhər və ya Dondurucu ilə müdafiəni zəiflət.';
+  }
+
+  return {
+    totalHp,
+    defenseCount,
+    cannonCount,
+    archerTowerCount,
+    mortarCount,
+    wallCount,
+    resourceCount,
+    otherCount,
+    hasAirCoverage: archerTowerCount > 0,
+    tacticalTip: `${tacticalTip} (${BUILDING_DEFS.town_hall.name} Lv.${base.thLevel})`,
   };
 }
