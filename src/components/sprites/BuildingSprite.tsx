@@ -325,5 +325,29 @@ export function BuildingSprite({
           {level >= 5 && <rect x="10" y="50" width="80" height="6" fill="#fbbf24" opacity="0.7" />}
         </svg>
       );
+
+    case 'clan_castle':
+      return (
+        <svg viewBox="0 0 120 120" className={className} aria-hidden="true">
+          <ellipse cx="60" cy="94" rx="46" ry="16" fill="#102112" opacity="0.48" />
+          {/* Stone fortress base */}
+          <rect x="20" y="56" width="80" height="36" rx="6" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+          {/* Tower bastions */}
+          <rect x="16" y="42" width="22" height="50" rx="4" fill="#64748b" stroke="#0f172a" strokeWidth="2.2" />
+          <rect x="82" y="42" width="22" height="50" rx="4" fill="#64748b" stroke="#0f172a" strokeWidth="2.2" />
+          {/* Gate arch */}
+          <path d="M46 92 L46 64 Q60 50 74 64 L74 92 Z" fill="#1e293b" stroke="#0f172a" strokeWidth="2.4" />
+          {/* Gold banner emblem */}
+          <path d="M50 32 L70 32 L66 48 L60 52 L54 48 Z" fill="#f59e0b" stroke="#0f172a" strokeWidth="2" />
+          <path d="M55 36 L65 36 L63 45 L60 47 L57 45 Z" fill="#b91c1c" />
+          {/* Turret conical roofs */}
+          <polygon points="12,44 27,20 42,44" fill="#b91c1c" stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round" />
+          <polygon points="78,44 93,20 108,44" fill="#b91c1c" stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round" />
+          <line x1="27" y1="20" x2="27" y2="10" stroke="#f59e0b" strokeWidth="2.5" />
+          <line x1="93" y1="20" x2="93" y2="10" stroke="#f59e0b" strokeWidth="2.5" />
+          <path d="M27 10 L37 13 L27 16 Z" fill="#3b82f6" />
+          <path d="M93 10 L103 13 L93 16 Z" fill="#3b82f6" />
+        </svg>
+      );
   }
 }

@@ -10,7 +10,8 @@ export type BuildingType =
   | 'cannon'
   | 'archer_tower'
   | 'mortar'
-  | 'wall';
+  | 'wall'
+  | 'clan_castle';
 
 export type TroopType =
   | 'barbarian'
@@ -157,6 +158,8 @@ export interface GameState {
   dailyQuests: DailyQuestProgress;
   stats: LifetimeStats;
   warLeague: WarLeagueState;
+  clanCastleReinforcements: { troops: Record<string, number>; count: number; maxCount: number };
+  clanCastleLoot: { gold: number; elixir: number };
   wins: number;
   totalRaids: number;
   lastSavedAt: number;
