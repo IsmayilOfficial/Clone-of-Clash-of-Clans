@@ -199,5 +199,60 @@ export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-
           <circle cx="48" cy="27" r="2" fill="#ffffff" />
         </svg>
       );
+
+    case 'hog_rider':
+      return (
+        <svg viewBox="0 0 68 68" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="34" cy="57" rx="20" ry="6.5" fill="#0f172a" opacity="0.42" />
+          {/* Muscular boar body */}
+          <ellipse cx="34" cy="44" rx="18" ry="12" fill="#57534e" stroke="#1c1917" strokeWidth="2.4" />
+          {/* Boar legs */}
+          <rect x="20" y="50" width="6" height="8" rx="2" fill="#44403c" stroke="#1c1917" strokeWidth="1.6" />
+          <rect x="42" y="50" width="6" height="8" rx="2" fill="#44403c" stroke="#1c1917" strokeWidth="1.6" />
+          {/* Snout & tusks */}
+          <ellipse cx="50" cy="43" rx="7" ry="5.5" fill="#78716c" stroke="#1c1917" strokeWidth="2" />
+          <path d="M51 45 Q58 43 56 36" fill="none" stroke="#fef3c7" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="46" cy="39" r="1.8" fill="#0f172a" />
+          {/* Rider torso */}
+          <rect x="24" y="24" width="19" height="16" rx="6" fill="#92400e" stroke="#451a03" strokeWidth="2.2" />
+          {/* Rider head & mohawk */}
+          <circle cx="33" cy="18" r="9.5" fill="#b45309" stroke="#451a03" strokeWidth="2.2" />
+          <path d="M27 12 Q33 1 39 11 Q34 8 27 12 Z" fill="#1c1917" />
+          <circle cx="30" cy="18" r="1.6" fill="#ffffff" />
+          <circle cx="36" cy="18" r="1.6" fill="#ffffff" />
+          {/* Heavy war hammer */}
+          <line x1="42" y1="30" x2="54" y2="14" stroke="#78350f" strokeWidth="4" strokeLinecap="round" />
+          <rect x="48" y="8" width="13" height="9" rx="2" transform="rotate(-32 54 12)" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'pekka':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="36" cy="61" rx="24" ry="8" fill="#0f172a" opacity="0.5" />
+          {/* Massive arcane great-sword */}
+          <line x1="52" y1="42" x2="66" y2="10" stroke="#38bdf8" strokeWidth="8" strokeLinecap="round" />
+          <line x1="52" y1="42" x2="66" y2="10" stroke="#e0f2fe" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="46" y1="38" x2="58" y2="44" stroke="#1e1b4b" strokeWidth="5" strokeLinecap="round" />
+          {/* Heavy armored indigo torso */}
+          <path d="M16 56 L18 28 Q36 22 54 28 L56 56 Z" fill="#312e81" stroke="#0f172a" strokeWidth="2.8" strokeLinejoin="round" />
+          {/* Shoulder pauldrons with pink spikes */}
+          <circle cx="16" cy="31" r="8" fill="#4338ca" stroke="#0f172a" strokeWidth="2.2" />
+          <circle cx="56" cy="31" r="8" fill="#4338ca" stroke="#0f172a" strokeWidth="2.2" />
+          <circle cx="14" cy="27" r="2.6" fill="#ec4899" />
+          <circle cx="58" cy="27" r="2.6" fill="#ec4899" />
+          {/* Chest arcane core */}
+          <rect x="28" y="34" width="16" height="14" rx="4" fill="#1e1b4b" stroke="#6366f1" strokeWidth="1.8" />
+          <circle cx="36" cy="41" r="4" fill="#e879f9" />
+          {/* Horned samurai helm */}
+          <path d="M23 26 L23 14 Q36 6 49 14 L49 26 Z" fill="#3730a3" stroke="#0f172a" strokeWidth="2.6" strokeLinejoin="round" />
+          <path d="M24 16 L12 6 L20 22 Z" fill="#e879f9" stroke="#1e1b4b" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M48 16 L60 6 L52 22 Z" fill="#e879f9" stroke="#1e1b4b" strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Glowing visor eyes */}
+          <rect x="27" y="16" width="18" height="6" rx="2" fill="#090d16" />
+          <circle cx="32" cy="19" r="2.3" fill="#e879f9" />
+          <circle cx="40" cy="19" r="2.3" fill="#e879f9" />
+        </svg>
+      );
   }
 }

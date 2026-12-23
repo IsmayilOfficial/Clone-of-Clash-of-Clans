@@ -434,5 +434,61 @@ export function BuildingSprite({
           <path d="M40 31 L50 20 L60 31" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
+
+    case 'air_defense':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="78" rx="34" ry="13" fill="#102112" opacity="0.48" />
+          {/* Wooden octagonal crate base */}
+          <rect x="20" y="54" width="60" height="24" rx="5" fill="#78350f" stroke="#291202" strokeWidth="2.6" />
+          <rect x="20" y="61" width="60" height="5" fill={trimGold} opacity="0.85" />
+          <line x1="36" y1="54" x2="36" y2="78" stroke="#451a03" strokeWidth="2" />
+          <line x1="64" y1="54" x2="64" y2="78" stroke="#451a03" strokeWidth="2" />
+          {/* Angled rocket rack */}
+          <g transform={`rotate(${Math.max(-18, Math.min(18, aimAngle * 0.12))}, 50, 50)`}>
+            {/* Left red firework rocket */}
+            <rect x="27" y="24" width="12" height="32" rx="3" fill="#dc2626" stroke="#450a0a" strokeWidth="2.2" />
+            <polygon points="24,25 33,10 42,25" fill="#facc15" stroke="#450a0a" strokeWidth="2" strokeLinejoin="round" />
+            <rect x="27" y="37" width="12" height="5" fill="#fde68a" />
+            {/* Center tall missile */}
+            <rect x="44" y="18" width="12" height="38" rx="3" fill="#b91c1c" stroke="#450a0a" strokeWidth="2.2" />
+            <polygon points="41,19 50,4 59,19" fill="#fbbf24" stroke="#450a0a" strokeWidth="2" strokeLinejoin="round" />
+            <rect x="44" y="33" width="12" height="5" fill="#fef08a" />
+            {/* Right red firework rocket */}
+            <rect x="61" y="24" width="12" height="32" rx="3" fill="#dc2626" stroke="#450a0a" strokeWidth="2.2" />
+            <polygon points="58,25 67,10 76,25" fill="#facc15" stroke="#450a0a" strokeWidth="2" strokeLinejoin="round" />
+            <rect x="61" y="37" width="12" height="5" fill="#fde68a" />
+          </g>
+          {/* Steel retention band */}
+          <rect x="22" y="47" width="56" height="8" rx="2" fill="#475569" stroke="#0f172a" strokeWidth="2" />
+          <circle cx="30" cy="51" r="2" fill={trimGold} />
+          <circle cx="50" cy="51" r="2" fill={trimGold} />
+          <circle cx="70" cy="51" r="2" fill={trimGold} />
+        </svg>
+      );
+
+    case 'wizard_tower':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="82" rx="34" ry="12" fill="#102112" opacity="0.5" />
+          {/* Tapered crystal-stone spire */}
+          <polygon points="24,80 34,32 66,32 76,80" fill={level >= 3 ? '#6d28d9' : '#64748b'} stroke="#1e1b4b" strokeWidth="2.6" strokeLinejoin="round" />
+          {/* Luminous magenta rune veins */}
+          <path d="M40 76 L44 50 L50 58 L56 48 L60 76" fill="none" stroke="#e879f9" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
+          {/* Top stone parapet ring */}
+          <ellipse cx="50" cy="34" rx="22" ry="8" fill="#475569" stroke="#0f172a" strokeWidth="2.4" />
+          <ellipse cx="50" cy="33" rx="17" ry="5.5" fill={level >= 3 ? '#3b0764' : '#334155'} />
+          {/* Standing Wizard silhouette */}
+          <path d="M40 33 L44 17 L56 17 L60 33 Z" fill="#7e22ce" stroke="#2e1065" strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="50" cy="14" r="6.5" fill="#fed7aa" stroke="#451a03" strokeWidth="1.6" />
+          <path d="M41 15 Q44 3 50 4 Q56 3 59 15 Q54 9 50 9 Q46 9 41 15 Z" fill="#581c87" stroke="#2e1065" strokeWidth="1.6" />
+          {/* Glowing arcane orb floating beside tower */}
+          <circle cx="66" cy="16" r="8" fill="#c026d3" opacity="0.45" />
+          <circle cx="66" cy="16" r="5" fill="#e879f9" stroke="#fdf4ff" strokeWidth="1.4" />
+          <circle cx="66" cy="16" r="2.2" fill="#ffffff" />
+          {/* Gold base trim */}
+          <rect x="22" y="72" width="56" height="8" rx="3" fill={trimGold} stroke="#1e1b4b" strokeWidth="2" />
+        </svg>
+      );
   }
 }

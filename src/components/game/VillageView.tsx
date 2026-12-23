@@ -319,8 +319,15 @@ export function VillageView({
     if (b.type === 'spring_trap') {
       return `Gizli yay tələsi: ${(def.springCapacity ?? 2) + (b.level >= 3 ? 1 : 0)} yerüstü əsgər atır`;
     }
-    if (b.type === 'cannon' || b.type === 'archer_tower' || b.type === 'mortar') {
-      return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə${b.type === 'mortar' ? ' · sahəvi' : ''}${def.canTargetAir ? ' · hava+yer' : ''}`;
+    if (
+      b.type === 'cannon' ||
+      b.type === 'archer_tower' ||
+      b.type === 'mortar' ||
+      b.type === 'air_defense' ||
+      b.type === 'wizard_tower'
+    ) {
+      const airLabel = def.onlyAir ? ' · yalnız hava' : def.canTargetAir ? ' · hava+yer' : '';
+      return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə${def.splashRadius ? ' · sahəvi' : ''}${airLabel}`;
     }
     if (b.type === 'wall') {
       return `HP ${formatNumber(getBuildingMaxHp(b.type, b.level))} · Düşməni ləngidir`;

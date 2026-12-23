@@ -240,6 +240,50 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     canTargetAir: false,
     unlockTH: 3,
   },
+  air_defense: {
+    type: 'air_defense',
+    name: 'Hava Müdafiəsi',
+    shortDesc: 'Uçan Əjdaha və Minyonları yüksək zərərlə məhv edən raket batareyası.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 1650,
+    costMultiplier: 1.55,
+    baseBuildTime: 9,
+    baseHp: 460,
+    hpPerLevel: 120,
+    maxLevel: 6,
+    maxCountByTH: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3 },
+    damage: 58,
+    range: 4.5,
+    fireInterval: 1.0,
+    canTargetAir: true,
+    onlyAir: true,
+    unlockTH: 3,
+  },
+  wizard_tower: {
+    type: 'wizard_tower',
+    name: 'Sehrbaz Qülləsi',
+    shortDesc: 'Həm yerüstü, həm də uçan qoşunlara güclü sahəvi sehrli alov vurur.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 2100,
+    costMultiplier: 1.55,
+    baseBuildTime: 10,
+    baseHp: 490,
+    hpPerLevel: 125,
+    maxLevel: 6,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 2, 6: 2, 7: 3, 8: 3 },
+    damage: 32,
+    range: 3.4,
+    fireInterval: 1.25,
+    splashRadius: 1.25,
+    canTargetAir: true,
+    unlockTH: 4,
+  },
   clan_castle: {
     type: 'clan_castle',
     name: 'Klan Qəsri',
@@ -479,6 +523,40 @@ export const TROOP_DEFS: Record<TroopType, TroopDefinition> = {
     unlockTH: 4,
     color: '#8b5cf6',
   },
+  hog_rider: {
+    type: 'hog_rider',
+    name: 'Donuz Süvarisi',
+    shortDesc: 'Divarların üstündən tullanıb birbaşa müdafiə qüllələrinə hücum edən sürətli döyüşçü.',
+    housing: 3,
+    elixirCost: 0,
+    darkElixirCost: 22,
+    trainTime: 3.2,
+    hp: 215,
+    damage: 44,
+    range: 0.85,
+    speed: 2.35,
+    attackInterval: 0.9,
+    prefersDefense: true,
+    canJumpWalls: true,
+    unlockTH: 4,
+    color: '#b45309',
+  },
+  pekka: {
+    type: 'pekka',
+    name: 'P.E.K.K.A',
+    shortDesc: 'Zirehli ağır döyüşçü. Çox yüksək cana və dağıdıcı qılınc zərbəsinə malikdir.',
+    housing: 8,
+    elixirCost: 620,
+    trainTime: 6.5,
+    hp: 960,
+    damage: 118,
+    range: 0.95,
+    speed: 0.92,
+    attackInterval: 1.45,
+    prefersDefense: false,
+    unlockTH: 5,
+    color: '#4f46e5',
+  },
 };
 
 export const TROOP_ORDER: TroopType[] = [
@@ -489,6 +567,8 @@ export const TROOP_ORDER: TroopType[] = [
   'wizard',
   'dragon',
   'minion',
+  'hog_rider',
+  'pekka',
 ];
 
 export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
@@ -622,6 +702,28 @@ export function getQueenStats(level: number) {
     speed: 1.35,
     attackInterval: 0.85,
     upgradeDarkElixir: Math.round((350 * Math.pow(1.42, level - 1)) / 25) * 25,
+  };
+}
+
+export function getKingAbilityStats(level: number) {
+  return {
+    name: 'Dəmir Yumruq',
+    heal: 210 + (level - 1) * 45,
+    durationSec: 4.5,
+    damageMult: 1.75,
+    speedMult: 1.45,
+    spawnCount: level >= 4 ? 4 : 3,
+  };
+}
+
+export function getQueenAbilityStats(level: number) {
+  return {
+    name: 'Kral Örtüyü',
+    heal: 165 + (level - 1) * 35,
+    durationSec: 3.8,
+    damageMult: 1.85,
+    speedMult: 1.2,
+    spawnCount: level >= 4 ? 4 : 3,
   };
 }
 
@@ -791,6 +893,9 @@ export function generateAllianceDonation(
 
   if (castleLevel >= 4 && remaining >= TROOP_DEFS.dragon.housing) {
     addTroop('dragon', 1);
+  }
+  if (castleLevel >= 3 && remaining >= TROOP_DEFS.hog_rider.housing) {
+    addTroop('hog_rider', 1);
   }
   if (castleLevel >= 2 && remaining >= TROOP_DEFS.giant.housing) {
     addTroop('giant', 1);
@@ -974,6 +1079,8 @@ export function createInitialArmy(): ArmyCounts {
     wizard: 2,
     dragon: 1,
     minion: 2,
+    hog_rider: 2,
+    pekka: 1,
   };
 }
 
@@ -986,6 +1093,8 @@ export function createInitialTroopLevels(): TroopLevels {
     wizard: 1,
     dragon: 1,
     minion: 1,
+    hog_rider: 1,
+    pekka: 1,
   };
 }
 
@@ -1027,6 +1136,8 @@ export function createInitialGameState(): GameState {
     { id: 'b-can2', type: 'cannon', level: 2, x: 7, y: 5, storedResource: 0, buildEndsAt: null },
     { id: 'b-at1', type: 'archer_tower', level: 2, x: 5, y: 1, storedResource: 0, buildEndsAt: null },
     { id: 'b-mor1', type: 'mortar', level: 1, x: 6, y: 1, storedResource: 0, buildEndsAt: null },
+    { id: 'b-ad1', type: 'air_defense', level: 1, x: 4, y: 1, storedResource: 0, buildEndsAt: null },
+    { id: 'b-wt1', type: 'wizard_tower', level: 1, x: 7, y: 1, storedResource: 0, buildEndsAt: null },
     { id: 'b-cc1', type: 'clan_castle', level: 2, x: 3, y: 3, storedResource: 0, buildEndsAt: null },
     { id: 'b-ded1', type: 'dark_elixir_drill', level: 1, x: 9, y: 3, storedResource: 28, buildEndsAt: null },
     { id: 'b-des1', type: 'dark_elixir_storage', level: 1, x: 9, y: 4, storedResource: 0, buildEndsAt: null },
@@ -1173,6 +1284,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'archer_tower', level: 2, x: 4, y: 1 },
       { type: 'archer_tower', level: 2, x: 7, y: 5 },
       { type: 'mortar', level: 2, x: 5, y: 5 },
+      { type: 'air_defense', level: 1, x: 6, y: 1 },
       { type: 'gold_storage', level: 3, x: 3, y: 5 },
       { type: 'elixir_storage', level: 3, x: 7, y: 1 },
       { type: 'gold_mine', level: 3, x: 9, y: 4 },
@@ -1203,6 +1315,8 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'mortar', level: 2, x: 6, y: 1 },
       { type: 'archer_tower', level: 3, x: 3, y: 5 },
       { type: 'archer_tower', level: 3, x: 8, y: 5 },
+      { type: 'air_defense', level: 2, x: 5, y: 1 },
+      { type: 'wizard_tower', level: 2, x: 6, y: 5 },
       { type: 'gold_storage', level: 4, x: 4, y: 2 },
       { type: 'elixir_storage', level: 4, x: 7, y: 2 },
       { type: 'gold_mine', level: 4, x: 2, y: 3 },

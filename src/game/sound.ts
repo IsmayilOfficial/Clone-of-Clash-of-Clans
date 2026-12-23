@@ -238,6 +238,37 @@ class SoundEngine {
   playKingAbility() {
     this.tone(160, 320, 0.22, 'sawtooth', 0.085);
     this.tone(320, 640, 0.35, 'triangle', 0.08, 0.12);
+    this.noise(0.18, 900, 0.055, 0.06);
+  }
+
+  playQueenAbility() {
+    this.tone(620, 980, 0.22, 'sine', 0.075);
+    this.tone(880, 1320, 0.34, 'triangle', 0.065, 0.07);
+    this.noise(0.24, 2800, 0.04, 0.02);
+  }
+
+  playAirDefense() {
+    this.noise(0.14, 1800, 0.055);
+    this.tone(520, 140, 0.22, 'sawtooth', 0.05, 0.03);
+  }
+
+  playWizardSplash() {
+    this.tone(680, 260, 0.14, 'triangle', 0.05);
+    this.noise(0.11, 2200, 0.04, 0.02);
+  }
+
+  playPekkaSwing() {
+    this.tone(190, 58, 0.2, 'sawtooth', 0.075);
+    this.noise(0.1, 1400, 0.045, 0.01);
+  }
+
+  playHogJump() {
+    this.tone(240, 520, 0.1, 'triangle', 0.045);
+  }
+
+  playThunder() {
+    this.noise(0.55, 220, 0.085);
+    this.tone(95, 40, 0.65, 'sine', 0.06, 0.05);
   }
 
   playExplosion() {

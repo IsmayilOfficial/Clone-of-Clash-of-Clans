@@ -369,6 +369,8 @@ export interface WarBaseIntel {
   cannonCount: number;
   archerTowerCount: number;
   mortarCount: number;
+  airDefenseCount: number;
+  wizardTowerCount: number;
   wallCount: number;
   resourceCount: number;
   otherCount: number;
@@ -381,6 +383,8 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   let cannonCount = 0;
   let archerTowerCount = 0;
   let mortarCount = 0;
+  let airDefenseCount = 0;
+  let wizardTowerCount = 0;
   let wallCount = 0;
   let resourceCount = 0;
   let otherCount = 0;
@@ -392,6 +396,8 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     if (b.type === 'cannon') cannonCount += 1;
     else if (b.type === 'archer_tower') archerTowerCount += 1;
     else if (b.type === 'mortar') mortarCount += 1;
+    else if (b.type === 'air_defense') airDefenseCount += 1;
+    else if (b.type === 'wizard_tower') wizardTowerCount += 1;
     else if (b.type === 'wall') wallCount += 1;
     else if (
       b.type === 'gold_mine' ||
@@ -407,14 +413,19 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     }
   }
 
-  const defenseCount = cannonCount + archerTowerCount + mortarCount;
+  const defenseCount =
+    cannonCount + archerTowerCount + mortarCount + airDefenseCount + wizardTowerCount;
   let tacticalTip = 'Nəhəngləri önə ver, arxadan Sehrbaz və Oxçularla dəstəklə.';
-  if (archerTowerCount <= 1) {
+  if (airDefenseCount > 0) {
+    tacticalTip = 'Hava Müdafiəsi var — P.E.K.K.A və Donuz Süvariləri ilə yerüstü hücum daha təhlükəsizdir.';
+  } else if (wizardTowerCount > 0) {
+    tacticalTip = 'Sehrbaz Qülləsi sahəvi zərər vurur — kiçik qoşunları səpələ və Şəfa İksiri saxla.';
+  } else if (archerTowerCount <= 1) {
     tacticalTip = 'Hava müdafiəsi zəifdir — Əjdaha və Minyon hücumu çox effektivdir.';
   } else if (mortarCount >= 2) {
     tacticalTip = 'Güclü Minomyot xətti var — əsgərləri səpələ və Şəfa / Dondurucu iksiri saxla.';
   } else if (wallCount >= 6) {
-    tacticalTip = 'Qalın divar müdafiəsi — Divar Sındıranlarla dəhliz açmaq vacibdir.';
+    tacticalTip = 'Qalın divar müdafiəsi — Donuz Süvarisi və ya Divar Sındıranlarla keç.';
   } else if (cannonCount >= 2) {
     tacticalTip = 'Çoxsaylı Top var — Zəhər və ya Dondurucu ilə müdafiəni zəiflət.';
   }
@@ -425,10 +436,12 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     cannonCount,
     archerTowerCount,
     mortarCount,
+    airDefenseCount,
+    wizardTowerCount,
     wallCount,
     resourceCount,
     otherCount,
-    hasAirCoverage: archerTowerCount > 0,
+    hasAirCoverage: archerTowerCount + airDefenseCount + wizardTowerCount > 0,
     tacticalTip: `${tacticalTip} (${BUILDING_DEFS.town_hall.name} Lv.${base.thLevel})`,
   };
 }

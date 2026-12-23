@@ -70,7 +70,12 @@ export function WarBaseMiniMap({
       {visible.map((b, idx) => {
         const def = BUILDING_DEFS[b.type];
         const isWall = b.type === 'wall';
-        const isDefense = b.type === 'cannon' || b.type === 'archer_tower' || b.type === 'mortar';
+        const isDefense =
+          b.type === 'cannon' ||
+          b.type === 'archer_tower' ||
+          b.type === 'mortar' ||
+          b.type === 'air_defense' ||
+          b.type === 'wizard_tower';
         const isTh = b.type === 'town_hall';
         return (
           <div
@@ -256,6 +261,10 @@ export function WarBaseInspector({
                   className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none border ${
                     isSelected
                       ? 'border-amber-300/90 bg-amber-400/15 z-10'
+                      : b.type === 'air_defense'
+                      ? 'border-red-400/50 bg-red-500/8'
+                      : b.type === 'wizard_tower'
+                      ? 'border-fuchsia-400/45 bg-fuchsia-500/8'
                       : b.type === 'mortar'
                       ? 'border-orange-400/40 bg-orange-500/6'
                       : b.type === 'archer_tower'
@@ -334,7 +343,7 @@ export function WarBaseInspector({
                       )}
                       {selectedDef.canTargetAir && (
                         <span className="inline-flex items-center gap-0.5 text-sky-300 font-semibold">
-                          <Wind className="w-3 h-3" /> Hava+Yer
+                          <Wind className="w-3 h-3" /> {selectedDef.onlyAir ? 'Yalnız Hava' : 'Hava+Yer'}
                         </span>
                       )}
                     </div>
@@ -353,24 +362,28 @@ export function WarBaseInspector({
           </div>
 
           {/* Tactical Intel Summary Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 max-w-[760px] mx-auto text-center text-xs tabular-nums">
-            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2.5">
-              <div className="text-[10px] text-neutral-400">Müdafiə</div>
-              <div className="font-display font-bold text-rose-300 text-sm mt-0.5">{intel.defenseCount}</div>
-            </div>
-            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2.5">
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 max-w-[760px] mx-auto text-center text-xs tabular-nums">
+            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2">
               <div className="text-[10px] text-neutral-400">Top</div>
               <div className="font-display font-bold text-white text-sm mt-0.5">{intel.cannonCount}</div>
             </div>
-            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2.5">
-              <div className="text-[10px] text-neutral-400">Oxçu Qülləsi</div>
+            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2">
+              <div className="text-[10px] text-neutral-400">Oxçu</div>
               <div className="font-display font-bold text-sky-300 text-sm mt-0.5">{intel.archerTowerCount}</div>
             </div>
-            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2.5">
+            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2">
               <div className="text-[10px] text-neutral-400">Minomyot</div>
               <div className="font-display font-bold text-orange-300 text-sm mt-0.5">{intel.mortarCount}</div>
             </div>
-            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2.5 col-span-2 sm:col-span-1">
+            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2">
+              <div className="text-[10px] text-neutral-400">Hava Müd.</div>
+              <div className="font-display font-bold text-red-300 text-sm mt-0.5">{intel.airDefenseCount}</div>
+            </div>
+            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2">
+              <div className="text-[10px] text-neutral-400">Sehrbaz Q.</div>
+              <div className="font-display font-bold text-fuchsia-300 text-sm mt-0.5">{intel.wizardTowerCount}</div>
+            </div>
+            <div className="rounded-xl bg-neutral-900 border border-white/10 p-2">
               <div className="text-[10px] text-neutral-400">Divar</div>
               <div className="font-display font-bold text-slate-200 text-sm mt-0.5">{intel.wallCount}</div>
             </div>

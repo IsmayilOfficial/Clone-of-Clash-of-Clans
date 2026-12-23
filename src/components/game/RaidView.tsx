@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  CloudLightning,
+  CloudRain,
   Coins,
   Crown,
   Droplet,
@@ -13,8 +15,10 @@ import {
   Snowflake,
   Sparkles,
   Star,
+  Sun,
   Timer,
   Trophy,
+  Wind,
   Zap,
 } from 'lucide-react';
 import {
@@ -23,7 +27,9 @@ import {
   formatNumber,
   getBuildingMaxHp,
   getDefenseDamage,
+  getKingAbilityStats,
   getKingStats,
+  getQueenAbilityStats,
   getQueenStats,
   getTroopScaledStats,
   GRID_COLS,
@@ -39,6 +45,7 @@ import type {
   ArmyCounts,
   BattleReplay,
   BattleReplayEvent,
+  BattleWeather,
   BuildingInstance,
   EnemyBaseTemplate,
   ExplosionState,
@@ -54,6 +61,14 @@ import type {
 } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { TroopSprite } from '../sprites/TroopSprite';
+
+const BATTLE_WEATHERS: BattleWeather[] = ['clear', 'rain', 'sandstorm', 'night_storm'];
+const WEATHER_LABELS: Record<BattleWeather, string> = {
+  clear: 'Aydın',
+  rain: 'Yağış',
+  sandstorm: 'Qum fırtınası',
+  night_storm: 'Tufan',
+};
 
 const RAID_BACKDROP_URL = '/src/assets/images/raid_meadow_backdrop_1797633741041.jpg';
 const VILLAGE_BACKDROP_URL = '/src/assets/images/village_grass_backdrop_1797633740763.jpg';
@@ -236,6 +251,7 @@ function makeUnit(
     prefersDefense: def.prefersDefense,
     prefersWalls: def.prefersWalls,
     isFlying: def.isFlying,
+    canJumpWalls: def.canJumpWalls,
     facing: gx < GRID_COLS / 2 ? 1 : -1,
     targetId: null,
     lastAttackAt: 0,
@@ -296,6 +312,11 @@ export function RaidView({
   const [timeLeft, setTimeLeft] = useState(BATTLE_DURATION_SEC);
   const [summary, setSummary] = useState<RaidSummary | null>(null);
   const [shake, setShake] = useState(false);
+  const [weather, setWeather] = useState<BattleWeather>(() => {
+    if (isNight) return Math.random() < 0.5 ? 'night_storm' : 'rain';
+    return BATTLE_WEATHERS[Math.floor(Math.random() * BATTLE_WEATHERS.length)];
+  });
+  const [stormFlash, setStormFlash] = useState(false);
   const [lightningBolts, setLightningBolts] = useState<Array<{ id: string; x: number; y: number }>>([]);
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [, setTick] = useState(0);
@@ -323,6 +344,7 @@ export function RaidView({
   const ccDeployedRef = useRef(false);
   const spellsUsedRef = useRef(0);
   const simTimeRef = useRef(0);
+  const hitStopUntilRef = useRef(0);
   const finishedRef = useRef(false);
   const remainingArmyRef = useRef<ArmyCounts>({ ...availableArmy });
   const remainingSpellsRef = useRef<SpellCounts>({ ...availableSpells });
@@ -333,6 +355,19 @@ export function RaidView({
   useEffect(() => {
     phaseRef.current = phase;
   }, [phase]);
+
+  // Ambient thunder flashes during night storm weather
+  useEffect(() => {
+    if (weather !== 'night_storm' || phase === 'result') return;
+    const id = window.setInterval(() => {
+      if (Math.random() < 0.48) {
+        setStormFlash(true);
+        sound.playThunder();
+        window.setTimeout(() => setStormFlash(false), 560);
+      }
+    }, 6500);
+    return () => window.clearInterval(id);
+  }, [weather, phase]);
 
   useEffect(() => {
     speedRef.current = speedMult;
@@ -433,6 +468,15 @@ export function RaidView({
   const triggerShake = () => {
     setShake(true);
     window.setTimeout(() => setShake(false), 200);
+  };
+
+  const triggerHitStop = (ms = 52) => {
+    hitStopUntilRef.current = Math.max(hitStopUntilRef.current, performance.now() + ms);
+  };
+
+  const cycleWeather = () => {
+    sound.playTap();
+    setWeather((prev) => BATTLE_WEATHERS[(BATTLE_WEATHERS.indexOf(prev) + 1) % BATTLE_WEATHERS.length]);
   };
 
   const finishBattle = (reasonVictoryOverride?: boolean) => {
@@ -547,30 +591,35 @@ export function RaidView({
   const activateKingAbility = () => {
     const king = unitsRef.current.find((u) => u.type === 'king' && u.alive);
     if (!king || kingAbilityUsed) return;
+    const stats = getKingAbilityStats(kingLevel);
     setKingAbilityUsed(true);
-    king.hp = Math.min(king.maxHp, king.hp + Math.round(king.maxHp * 0.35));
-    king.abilityUntil = simTimeRef.current + 6;
+    king.hp = Math.min(king.maxHp, king.hp + stats.heal);
+    king.abilityUntil = simTimeRef.current + stats.durationSec;
+    king.abilityDmgMult = stats.damageMult;
+    king.abilitySpdMult = stats.speedMult;
     sound.playKingAbility();
     triggerShake();
-    pushExplosion(king.x, king.y, 110, '#fbbf24');
-    pushFloat(king.x, king.y - 0.5, 'Dəmir Yumruq!', '#fde047');
-    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: king.x, y: king.y, label: 'Dəmir Yumruq' });
+    triggerHitStop(62);
+    pushExplosion(king.x, king.y, 128, '#fbbf24');
+    pushFloat(king.x, king.y - 0.55, `${stats.name}! +${stats.heal}`, '#fde047');
+    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: king.x, y: king.y, label: stats.name });
 
-    // Summon 3 allied Barbarians around the King
     const offsets = [
-      { dx: -0.55, dy: 0.25 },
-      { dx: 0.55, dy: 0.25 },
-      { dx: 0, dy: 0.6 },
+      { dx: -0.58, dy: 0.25 },
+      { dx: 0.58, dy: 0.25 },
+      { dx: 0, dy: 0.62 },
+      { dx: 0, dy: -0.52 },
     ];
-    for (const off of offsets) {
-      unitsRef.current.push(
-        makeUnit(
-          'barbarian',
-          Math.max(0.35, Math.min(GRID_COLS - 0.35, king.x + off.dx)),
-          Math.max(0.35, Math.min(GRID_ROWS - 0.35, king.y + off.dy)),
-          troopLevels.barbarian || 1
-        )
+    for (let i = 0; i < stats.spawnCount; i += 1) {
+      const off = offsets[i % offsets.length];
+      const barb = makeUnit(
+        'barbarian',
+        Math.max(0.35, Math.min(GRID_COLS - 0.35, king.x + off.dx)),
+        Math.max(0.35, Math.min(GRID_ROWS - 0.35, king.y + off.dy)),
+        troopLevels.barbarian || 1
       );
+      barb.ragedUntil = simTimeRef.current + stats.durationSec;
+      unitsRef.current.push(barb);
     }
     setTick((t) => t + 1);
   };
@@ -578,28 +627,35 @@ export function RaidView({
   const activateQueenAbility = () => {
     const queen = unitsRef.current.find((u) => u.type === 'queen' && u.alive);
     if (!queen || queenAbilityUsed) return;
+    const stats = getQueenAbilityStats(queenLevel);
     setQueenAbilityUsed(true);
-    queen.hp = Math.min(queen.maxHp, queen.hp + Math.round(queen.maxHp * 0.32));
-    queen.abilityUntil = simTimeRef.current + 4.5;
-    queen.cloakedUntil = simTimeRef.current + 4.5;
-    sound.playKingAbility();
-    pushExplosion(queen.x, queen.y, 100, '#c084fc');
-    pushFloat(queen.x, queen.y - 0.5, 'Kral Pərdəsi!', '#e9d5ff');
-    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: queen.x, y: queen.y, label: 'Kral Pərdəsi' });
+    queen.hp = Math.min(queen.maxHp, queen.hp + stats.heal);
+    queen.abilityUntil = simTimeRef.current + stats.durationSec;
+    queen.cloakedUntil = simTimeRef.current + stats.durationSec;
+    queen.abilityDmgMult = stats.damageMult;
+    queen.abilitySpdMult = stats.speedMult;
+    sound.playQueenAbility();
+    triggerHitStop(54);
+    pushExplosion(queen.x, queen.y, 118, '#c084fc');
+    pushFloat(queen.x, queen.y - 0.55, `${stats.name}! +${stats.heal}`, '#e9d5ff');
+    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: queen.x, y: queen.y, label: stats.name });
 
     const offsets = [
-      { dx: -0.45, dy: 0.3 },
-      { dx: 0.45, dy: 0.3 },
+      { dx: -0.5, dy: 0.3 },
+      { dx: 0.5, dy: 0.3 },
+      { dx: 0, dy: 0.58 },
+      { dx: 0, dy: -0.45 },
     ];
-    for (const off of offsets) {
-      unitsRef.current.push(
-        makeUnit(
-          'archer',
-          Math.max(0.35, Math.min(GRID_COLS - 0.35, queen.x + off.dx)),
-          Math.max(0.35, Math.min(GRID_ROWS - 0.35, queen.y + off.dy)),
-          troopLevels.archer || 1
-        )
+    for (let i = 0; i < stats.spawnCount; i += 1) {
+      const off = offsets[i % offsets.length];
+      const archer = makeUnit(
+        'archer',
+        Math.max(0.35, Math.min(GRID_COLS - 0.35, queen.x + off.dx)),
+        Math.max(0.35, Math.min(GRID_ROWS - 0.35, queen.y + off.dy)),
+        troopLevels.archer || 1
       );
+      archer.ragedUntil = simTimeRef.current + stats.durationSec;
+      unitsRef.current.push(archer);
     }
     setTick((t) => t + 1);
   };
@@ -634,6 +690,7 @@ export function RaidView({
       if (sType === 'lightning') {
         sound.playLightning();
         triggerShake();
+        triggerHitStop(55);
         const boltId = `bolt-${Date.now()}`;
         setLightningBolts((prev) => [...prev, { id: boltId, x: (cx / GRID_COLS) * 100, y: (cy / GRID_ROWS) * 100 }]);
         window.setTimeout(() => {
@@ -823,6 +880,11 @@ export function RaidView({
 
     const step = (now: number) => {
       if (finishedRef.current || phaseRef.current !== 'battle') return;
+      if (now < hitStopUntilRef.current) {
+        lastFrame = now;
+        rafId = requestAnimationFrame(step);
+        return;
+      }
       const rawDt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
       const dt = rawDt * speedRef.current;
       lastFrame = now;
@@ -911,9 +973,12 @@ export function RaidView({
       // Update units
       for (const u of units) {
         if (!u.alive) continue;
-        const isRaged = (u.ragedUntil ?? 0) > t || (u.abilityUntil ?? 0) > t;
-        const spd = u.speed * (isRaged ? 1.5 : 1);
-        const dmgBase = Math.round(u.damage * (isRaged ? 1.7 : 1));
+        const hasAbility = (u.abilityUntil ?? 0) > t;
+        const isRaged = (u.ragedUntil ?? 0) > t || hasAbility;
+        const spdMult = hasAbility ? Math.max(1.5, u.abilitySpdMult ?? 1.5) : isRaged ? 1.5 : 1;
+        const dmgMult = hasAbility ? Math.max(1.7, u.abilityDmgMult ?? 1.7) : isRaged ? 1.7 : 1;
+        const spd = u.speed * spdMult;
+        const dmgBase = Math.round(u.damage * dmgMult);
 
         // Friendly Clan Castle defenders fight enemy raiders directly in Defense mode
         if (isDefenseMode && !u.isEnemy) {
@@ -1004,7 +1069,12 @@ export function RaidView({
             pool = walls.length > 0 ? walls : intact;
           } else if (u.prefersDefense) {
             const defs = intact.filter(
-              (b) => b.type === 'cannon' || b.type === 'archer_tower' || b.type === 'mortar'
+              (b) =>
+                b.type === 'cannon' ||
+                b.type === 'archer_tower' ||
+                b.type === 'mortar' ||
+                b.type === 'air_defense' ||
+                b.type === 'wizard_tower'
             );
             pool = defs.length > 0 ? defs : intact.filter((b) => b.type !== 'wall');
           } else {
@@ -1027,7 +1097,7 @@ export function RaidView({
 
         if (!target) continue;
 
-        // Ground melee units blocked by a wall will smash the wall first
+        // Ground melee units blocked by a wall smash it — unless they can jump walls (Hog Rider!)
         if (!u.isFlying && u.range <= 1.2 && target.type !== 'wall') {
           const blocker = buildings.find(
             (b) =>
@@ -1036,7 +1106,15 @@ export function RaidView({
               Math.hypot(b.x + 0.5 - u.x, b.y + 0.5 - u.y) < 0.95
           );
           if (blocker) {
-            target = blocker;
+            if (u.canJumpWalls) {
+              if (!u.lastJumpAt || now - u.lastJumpAt > 650) {
+                u.lastJumpAt = now;
+                sound.playHogJump();
+                pushFloat(u.x, u.y - 0.35, 'Hop!', '#fde047');
+              }
+            } else {
+              target = blocker;
+            }
           }
         }
 
@@ -1074,6 +1152,9 @@ export function RaidView({
                 }
                 sound.playExplosion();
                 triggerShake();
+                if (b.type === 'town_hall' || u.type === 'pekka') {
+                  triggerHitStop(b.type === 'town_hall' ? 68 : 42);
+                }
                 pushExplosion(
                   b.x + b.width / 2,
                   b.y + b.height / 2,
@@ -1112,6 +1193,9 @@ export function RaidView({
                 speed: u.type === 'minion' ? 3.9 : 3.1,
                 color: u.type === 'dragon' ? '#f97316' : u.type === 'minion' ? '#c084fc' : '#a855f7',
               });
+            } else if (u.type === 'pekka') {
+              sound.playPekkaSwing();
+              triggerShake();
             } else {
               sound.playSword();
             }
@@ -1160,6 +1244,7 @@ export function RaidView({
           const dmg = Math.round((bDef.trapDamage ?? 165) * (1 + (b.level - 1) * 0.28));
           sound.playExplosion();
           triggerShake();
+          triggerHitStop(48);
           pushExplosion(bc.x, bc.y, 108, '#f97316');
           pushFloat(bc.x, bc.y - 0.3, 'BOMBA!', '#fb923c');
           replayEventsRef.current.push({
@@ -1214,7 +1299,15 @@ export function RaidView({
       // Defenses fire at troops
       for (const b of buildings) {
         if (b.destroyed) continue;
-        if (b.type !== 'cannon' && b.type !== 'archer_tower' && b.type !== 'mortar') continue;
+        if (
+          b.type !== 'cannon' &&
+          b.type !== 'archer_tower' &&
+          b.type !== 'mortar' &&
+          b.type !== 'air_defense' &&
+          b.type !== 'wizard_tower'
+        ) {
+          continue;
+        }
         if ((b.frozenUntil ?? 0) > t) continue;
 
         const bDef = BUILDING_DEFS[b.type];
@@ -1227,6 +1320,7 @@ export function RaidView({
           if (!u.alive) continue;
           if ((u.cloakedUntil ?? 0) > t) continue;
           if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+          if (bDef.onlyAir && !u.isFlying) continue;
           if (u.isFlying && !bDef.canTargetAir) continue;
           const d = Math.hypot(u.x - bc.x, u.y - bc.y);
           if (d <= range && d < bestDist) {
@@ -1260,6 +1354,57 @@ export function RaidView({
             pushExplosion(nearest.x, nearest.y, 92, '#f97316');
             for (const u of units) {
               if (!u.alive || u.isFlying) continue;
+              if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+              if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
+                u.hp -= dmg;
+                u.lastHitAt = now;
+                if (u.hp <= 0) {
+                  u.hp = 0;
+                  u.alive = false;
+                }
+              }
+            }
+          } else if (b.type === 'air_defense') {
+            sound.playAirDefense();
+            triggerShake();
+            nearest.hp -= dmg;
+            nearest.lastHitAt = now;
+            projectilesRef.current.push({
+              id: `pad-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'rocket',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 3.8,
+              color: '#ef4444',
+            });
+            pushExplosion(nearest.x, nearest.y, 68, '#facc15');
+            if (nearest.hp <= 0) {
+              nearest.hp = 0;
+              nearest.alive = false;
+              pushExplosion(nearest.x, nearest.y, 64, '#ef4444');
+            }
+          } else if (b.type === 'wizard_tower') {
+            sound.playWizardSplash();
+            const splash = bDef.splashRadius ?? 1.25;
+            projectilesRef.current.push({
+              id: `pwt-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'arcane',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 3.0,
+              color: '#e879f9',
+              splashRadius: splash,
+            });
+            pushExplosion(nearest.x, nearest.y, 82, '#d946ef');
+            for (const u of units) {
+              if (!u.alive) continue;
+              if ((u.cloakedUntil ?? 0) > t) continue;
               if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
               if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
                 u.hp -= dmg;
@@ -1369,14 +1514,31 @@ export function RaidView({
           alt="Döyüş meydançası"
           referrerPolicy="no-referrer"
           onError={() => setBackdropFailed(true)}
-          className={`absolute inset-0 w-full h-full object-cover ${
-            isNight ? 'brightness-70 saturate-75 hue-rotate-[10deg]' : ''
+          className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ${
+            weather === 'night_storm'
+              ? 'brightness-55 saturate-75 hue-rotate-[15deg]'
+              : weather === 'rain'
+              ? 'brightness-75 saturate-80'
+              : weather === 'sandstorm'
+              ? 'sepia-[0.45] brightness-95 saturate-125'
+              : isNight
+              ? 'brightness-70 saturate-75 hue-rotate-[10deg]'
+              : ''
           }`}
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-amber-950 via-stone-900 to-emerald-950" />
       )}
       <div className="absolute inset-0 bg-black/20 pointer-events-none" />
+      {(weather === 'rain' || weather === 'night_storm') && (
+        <div className="absolute inset-0 z-[12] pointer-events-none weather-rain-layer opacity-80" />
+      )}
+      {weather === 'sandstorm' && (
+        <div className="absolute inset-0 z-[12] pointer-events-none weather-sand-layer bg-amber-500/10" />
+      )}
+      {stormFlash && (
+        <div className="absolute inset-0 z-[13] pointer-events-none bg-sky-100 animate-storm-flash" />
+      )}
 
       {/* Top Raid HUD */}
       <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-5 py-2 bg-neutral-950/85 backdrop-blur-md border-b border-white/10">
@@ -1441,6 +1603,25 @@ export function RaidView({
             <Timer className={`w-3.5 h-3.5 ${timeLeft <= 15 && phase === 'battle' ? 'text-rose-400' : 'text-neutral-300'}`} />
             {Math.ceil(timeLeft)}s
           </div>
+
+          {/* Dynamic Weather Toggle */}
+          <button
+            type="button"
+            onClick={cycleWeather}
+            className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-bold text-white cursor-pointer"
+            title={`Hava: ${WEATHER_LABELS[weather]}`}
+          >
+            {weather === 'clear' ? (
+              <Sun className="w-3.5 h-3.5 text-amber-300" />
+            ) : weather === 'rain' ? (
+              <CloudRain className="w-3.5 h-3.5 text-sky-300" />
+            ) : weather === 'sandstorm' ? (
+              <Wind className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <CloudLightning className="w-3.5 h-3.5 text-indigo-300" />
+            )}
+            <span className="hidden md:inline">{WEATHER_LABELS[weather]}</span>
+          </button>
 
           {/* Battle Speed Toggle */}
           <button
@@ -1639,10 +1820,11 @@ export function RaidView({
             const isRaged = (u.ragedUntil ?? 0) > simTimeRef.current || (u.abilityUntil ?? 0) > simTimeRef.current;
             const isCloaked = (u.cloakedUntil ?? 0) > simTimeRef.current;
             const hpPct = Math.max(0, (u.hp / u.maxHp) * 100);
+            const isJumping = Boolean(u.lastJumpAt && nowPerf - u.lastJumpAt < 380);
             const sizeClass =
-              u.type === 'king' || u.type === 'queen' || u.type === 'dragon'
+              u.type === 'king' || u.type === 'queen' || u.type === 'dragon' || u.type === 'pekka'
                 ? 'w-12 h-12 sm:w-14 sm:h-14'
-                : u.type === 'giant'
+                : u.type === 'giant' || u.type === 'hog_rider'
                 ? 'w-10 h-10 sm:w-12 sm:h-12'
                 : 'w-8 h-8 sm:w-9 sm:h-9';
             return (
@@ -1650,11 +1832,11 @@ export function RaidView({
                 key={u.id}
                 className={`absolute pointer-events-none z-20 -translate-x-1/2 -translate-y-1/2 ${
                   recentlyHit ? 'animate-hit-flash' : ''
-                } ${isCloaked ? 'opacity-55' : ''}`}
+                } ${isJumping ? 'animate-hog-hop' : ''} ${isCloaked ? 'opacity-50' : ''}`}
                 style={{
                   left: `${(u.x / GRID_COLS) * 100}%`,
                   top: `${(u.y / GRID_ROWS) * 100}%`,
-                  zIndex: u.isFlying ? 28 : 20,
+                  zIndex: u.isFlying || isJumping ? 28 : 20,
                 }}
               >
                 <div
@@ -1687,8 +1869,20 @@ export function RaidView({
           {/* Projectiles */}
           {projectilesRef.current.map((p) => {
             const cx = p.fromX + (p.toX - p.fromX) * p.progress;
-            const arcHeight = p.kind === 'mortar' ? 1.5 : 0.45;
+            const arcHeight = p.kind === 'mortar' ? 1.5 : p.kind === 'rocket' ? 0.65 : 0.45;
             const cy = p.fromY + (p.toY - p.fromY) * p.progress - Math.sin(p.progress * Math.PI) * arcHeight;
+            const sizePx =
+              p.kind === 'mortar'
+                ? 15
+                : p.kind === 'rocket'
+                ? 14
+                : p.kind === 'arcane'
+                ? 13
+                : p.kind === 'cannonball'
+                ? 11
+                : p.kind === 'flame' || p.kind === 'fireball'
+                ? 12
+                : 6;
             return (
               <div
                 key={p.id}
@@ -1696,10 +1890,19 @@ export function RaidView({
                 style={{
                   left: `${(cx / GRID_COLS) * 100}%`,
                   top: `${(cy / GRID_ROWS) * 100}%`,
-                  width: p.kind === 'mortar' ? 15 : p.kind === 'cannonball' ? 11 : p.kind === 'flame' || p.kind === 'fireball' ? 12 : 6,
-                  height: p.kind === 'mortar' ? 15 : p.kind === 'cannonball' ? 11 : p.kind === 'flame' || p.kind === 'fireball' ? 12 : 6,
+                  width: sizePx,
+                  height: sizePx,
                   backgroundColor: p.color,
-                  border: p.kind === 'mortar' || p.kind === 'cannonball' ? '2px solid #f59e0b' : '1px solid #fff',
+                  boxShadow:
+                    p.kind === 'arcane'
+                      ? '0 0 10px #e879f9'
+                      : p.kind === 'rocket'
+                      ? '0 0 8px #facc15'
+                      : undefined,
+                  border:
+                    p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket'
+                      ? '2px solid #f59e0b'
+                      : '1px solid #fff',
                 }}
               />
             );
@@ -1786,7 +1989,7 @@ export function RaidView({
             <button
               type="button"
               onClick={activateKingAbility}
-              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-amber-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer"
+              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-amber-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer animate-hero-ready"
             >
               <Crown className="w-5 h-5" />
               <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">Dəmir Yumruq</span>
@@ -1822,10 +2025,10 @@ export function RaidView({
             <button
               type="button"
               onClick={activateQueenAbility}
-              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-purple-400 hover:bg-purple-300 border-2 border-purple-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer"
+              className="flex flex-col items-center px-2.5 py-1.5 rounded-xl bg-purple-400 hover:bg-purple-300 border-2 border-purple-100 text-neutral-950 shrink-0 shadow-lg cursor-pointer animate-hero-ready"
             >
               <Crown className="w-5 h-5" />
-              <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">Kral Pərdəsi</span>
+              <span className="text-[10px] font-extrabold leading-tight whitespace-nowrap">Kral Örtüyü</span>
             </button>
           ) : (
             <button

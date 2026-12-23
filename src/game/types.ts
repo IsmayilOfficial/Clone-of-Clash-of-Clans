@@ -15,7 +15,9 @@ export type BuildingType =
   | 'dark_elixir_drill'
   | 'dark_elixir_storage'
   | 'bomb'
-  | 'spring_trap';
+  | 'spring_trap'
+  | 'air_defense'
+  | 'wizard_tower';
 
 export type TroopType =
   | 'barbarian'
@@ -24,7 +26,11 @@ export type TroopType =
   | 'wall_breaker'
   | 'wizard'
   | 'dragon'
-  | 'minion';
+  | 'minion'
+  | 'hog_rider'
+  | 'pekka';
+
+export type BattleWeather = 'clear' | 'rain' | 'sandstorm' | 'night_storm';
 
 export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison';
 
@@ -77,6 +83,7 @@ export interface BuildingDefinition {
   fireInterval?: number;
   splashRadius?: number;
   canTargetAir?: boolean;
+  onlyAir?: boolean;
   isTrap?: boolean;
   triggerRadius?: number;
   trapDamage?: number;
@@ -102,6 +109,7 @@ export interface TroopDefinition {
   splashRadius?: number;
   wallDamageMultiplier?: number;
   isFlying?: boolean;
+  canJumpWalls?: boolean;
   unlockTH: number;
   color: string;
 }
@@ -390,6 +398,8 @@ export interface RaidUnitState {
   prefersDefense?: boolean;
   prefersWalls?: boolean;
   isFlying?: boolean;
+  canJumpWalls?: boolean;
+  lastJumpAt?: number;
   facing: number;
   targetId: string | null;
   lastAttackAt: number;
@@ -398,6 +408,8 @@ export interface RaidUnitState {
   isAttacking: boolean;
   ragedUntil?: number;
   abilityUntil?: number;
+  abilityDmgMult?: number;
+  abilitySpdMult?: number;
   frozenUntil?: number;
   poisonedUntil?: number;
   cloakedUntil?: number;
@@ -416,7 +428,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane';
   fromX: number;
   fromY: number;
   toX: number;

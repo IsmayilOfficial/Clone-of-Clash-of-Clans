@@ -875,11 +875,27 @@ export function ClashGame({
         if (t === 'clan_castle') return 1;
         if (preset === 'ring') {
           if (t === 'gold_storage' || t === 'elixir_storage' || t === 'dark_elixir_storage') return 2;
-          if (t === 'cannon' || t === 'archer_tower' || t === 'mortar') return 3;
+          if (
+            t === 'cannon' ||
+            t === 'archer_tower' ||
+            t === 'mortar' ||
+            t === 'air_defense' ||
+            t === 'wizard_tower'
+          ) {
+            return 3;
+          }
           if (t === 'wall') return 4;
           return 5;
         }
-        if (t === 'cannon' || t === 'archer_tower' || t === 'mortar') return 2;
+        if (
+          t === 'cannon' ||
+          t === 'archer_tower' ||
+          t === 'mortar' ||
+          t === 'air_defense' ||
+          t === 'wizard_tower'
+        ) {
+          return 2;
+        }
         if (t === 'wall') return 3;
         if (t === 'gold_storage' || t === 'elixir_storage' || t === 'dark_elixir_storage') return 4;
         return 5;
