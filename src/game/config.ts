@@ -290,6 +290,28 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     canTargetAir: true,
     unlockTH: 4,
   },
+  bomb_tower: {
+    type: 'bomb_tower',
+    name: 'Bomba Qülləsi',
+    shortDesc: 'İçərisində partlayıcı bomba daşıyan müdafiə qülləsi. Yaxınlıqdakı yerüstü əsgərlərə güclü sahəvi partlayış zərəri vurur.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 3500,
+    costMultiplier: 1.55,
+    baseBuildTime: 12,
+    baseHp: 850,
+    hpPerLevel: 190,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 1, 7: 2, 8: 2 },
+    damage: 65,
+    range: 4.2,
+    fireInterval: 1.6,
+    splashRadius: 2.2,
+    canTargetAir: false,
+    unlockTH: 5,
+  },
   clan_castle: {
     type: 'clan_castle',
     name: 'Klan Qəsri',
@@ -1050,9 +1072,39 @@ export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
     color: '#f43f5e',
     unlockTH: 3,
   },
+  skeleton_spell: {
+    type: 'skeleton_spell',
+    name: 'İskelet Sehrli',
+    shortDesc: 'Seçilən nöqtədə düşmən qüllələrini çaşdıran bir dəstə iskelet döyüşçü çağırır.',
+    elixirCost: 240,
+    radius: 1.8,
+    duration: 0,
+    color: '#e2e8f0',
+    unlockTH: 5,
+  },
+  bat_wave: {
+    type: 'bat_wave',
+    name: 'Yarasalar Dalğası',
+    shortDesc: 'Müdafiə qüllələrini birbaşa hədəf alan uçan yarasa dəstəsi çağırır.',
+    elixirCost: 270,
+    radius: 2.2,
+    duration: 6.0,
+    color: '#475569',
+    unlockTH: 5,
+  },
 };
 
-export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning', 'freeze', 'poison', 'jump', 'haste'];
+export const SPELL_ORDER: SpellType[] = [
+  'heal',
+  'rage',
+  'lightning',
+  'freeze',
+  'poison',
+  'jump',
+  'haste',
+  'skeleton_spell',
+  'bat_wave',
+];
 
 export const MAX_MAGIC_ITEM_STACK = 5;
 export const TRAINING_POTION_DURATION_SEC = 600; // 10 minutes
@@ -1717,6 +1769,8 @@ export function createInitialSpellLevels(): SpellLevels {
     poison: 1,
     jump: 1,
     haste: 1,
+    skeleton_spell: 1,
+    bat_wave: 1,
   };
 }
 
@@ -1729,6 +1783,8 @@ export function createInitialSpells(): SpellCounts {
     poison: 1,
     jump: 1,
     haste: 1,
+    skeleton_spell: 1,
+    bat_wave: 1,
   };
 }
 

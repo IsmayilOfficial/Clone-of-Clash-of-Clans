@@ -338,7 +338,7 @@ export function RaidView({
   kingSkin = 'classic',
   queenSkin = 'classic',
   availableSpells,
-  spellLevels = { heal: 1, rage: 1, lightning: 1, freeze: 1, poison: 1, jump: 1, haste: 1 },
+  spellLevels = { heal: 1, rage: 1, lightning: 1, freeze: 1, poison: 1, jump: 1, haste: 1, skeleton_spell: 1, bat_wave: 1 },
   clanCastleTroops,
   playerBuildings,
   isDefenseMode = false,

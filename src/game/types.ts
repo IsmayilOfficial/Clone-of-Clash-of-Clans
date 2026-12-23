@@ -25,7 +25,8 @@ export type BuildingType =
   | 'inferno_tower'
   | 'x_bow'
   | 'laboratory'
-  | 'eagle_artillery';
+  | 'eagle_artillery'
+  | 'bomb_tower';
 
 export type TroopType =
   | 'barbarian'
@@ -42,7 +43,7 @@ export type TroopType =
 
 export type BattleWeather = 'clear' | 'rain' | 'sandstorm' | 'night_storm';
 
-export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison' | 'jump' | 'haste';
+export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison' | 'jump' | 'haste' | 'skeleton_spell' | 'bat_wave';
 
 export type KingSkinId = 'classic' | 'gladiator_king' | 'pekka_king' | 'shadow_king';
 export type QueenSkinId = 'classic' | 'valkyrie_queen' | 'ice_queen' | 'shadow_queen';

@@ -326,6 +326,19 @@ export function BuildingSprite({
         </svg>
       );
 
+    case 'bomb_tower':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="34" ry="13" fill="#102112" opacity="0.48" />
+          <rect x="25" y="44" width="50" height="38" rx="6" fill="#334155" stroke="#0f172a" strokeWidth="2.6" />
+          <path d="M22 44 L50 20 L78 44 Z" fill="#b91c1c" stroke="#0f172a" strokeWidth="2.4" />
+          <circle cx="50" cy="34" r="9" fill="#0f172a" stroke="#f59e0b" strokeWidth="2" />
+          <path d="M47 34 L53 34 M50 31 L50 37" stroke="#f97316" strokeWidth="2" />
+          <path d="M50 20 Q55 12 59 14" fill="none" stroke="#fbbf24" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="59" cy="14" r="2.5" fill="#ef4444" />
+        </svg>
+      );
+
     case 'clan_castle':
       return (
         <svg viewBox="0 0 120 120" className={className} aria-hidden="true">
