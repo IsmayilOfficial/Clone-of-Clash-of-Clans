@@ -551,6 +551,41 @@ export interface WarTargetSlot {
   base: EnemyBaseTemplate;
 }
 
+export type WarTournamentRound = 1 | 2 | 3;
+
+export interface WarBracketClan {
+  id: string;
+  name: string;
+  tag: string;
+  color: string;
+  isPlayer?: boolean;
+  seed: number;
+}
+
+export interface WarBracketMatch {
+  id: string;
+  round: WarTournamentRound;
+  matchIndex: number;
+  clanA: WarBracketClan | null;
+  clanB: WarBracketClan | null;
+  starsA: number;
+  starsB: number;
+  winnerId: string | null;
+  isPlayerMatch?: boolean;
+  status: 'pending' | 'active' | 'completed';
+}
+
+export interface WarTournamentState {
+  id: string;
+  leagueId: string;
+  seasonNumber: number;
+  currentRound: WarTournamentRound;
+  eliminated: boolean;
+  championWon: boolean;
+  clans: WarBracketClan[];
+  matches: WarBracketMatch[];
+}
+
 export interface WarHistoryEntry {
   id: string;
   rivalName: string;
@@ -562,6 +597,10 @@ export interface WarHistoryEntry {
   medalsEarned: number;
   bonusGold: number;
   bonusElixir: number;
+  darkElixirEarned?: number;
+  gemsEarned?: number;
+  tournamentRoundLabel?: string;
+  isTournamentChampion?: boolean;
   completedAt: number;
 }
 
@@ -579,8 +618,13 @@ export interface WarLeagueState {
   pendingMedals: number;
   pendingBonusGold: number;
   pendingBonusElixir: number;
+  pendingDarkElixir?: number;
+  pendingGems?: number;
   pendingMagicItem?: MagicItemType | null;
   lastOutcome: 'win' | 'draw' | 'loss' | null;
+  tournament?: WarTournamentState | null;
+  legendaryTrophies?: number;
   history: WarHistoryEntry[];
 }
+
 

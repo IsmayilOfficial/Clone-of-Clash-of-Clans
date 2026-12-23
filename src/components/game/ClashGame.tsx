@@ -65,12 +65,19 @@ import type {
   SpellType,
   TroopType,
   WarTargetSlot,
+  WarTournamentRound,
 } from '../../game/types';
 import {
+  advanceBracketOnRoundComplete,
+  computeTournamentRewards,
   computeWarRewards,
+  createTournamentBracket,
   generateWarMatch,
   getLeagueForTrophies,
+  getOpponentForMatch,
+  getPlayerMatchForRound,
   WAR_PREP_DURATION_SEC,
+  WAR_ROUND_NAMES,
   type MedalShopItem,
 } from '../../game/warLeague';
 import { BuildDrawer } from './BuildDrawer';
@@ -1621,9 +1628,16 @@ export function ClashGame({
       }
     }
 
-    // Update Clan War League progress if this was a war attack
+    // Update Clan War League & Tournament Bracket progress if this was a war attack
     let nextWar = prev.warLeague;
-    let warEndedInfo: { playerStars: number; rivalStars: number; medals: number } | null = null;
+    let warEndedInfo: {
+      playerStars: number;
+      rivalStars: number;
+      medals: number;
+      roundLabel?: string;
+      isChampion?: boolean;
+      canAdvance?: boolean;
+    } | null = null;
     if (summary.isWarAttack && summary.warSlotId && prev.warLeague.status === 'active') {
       const updatedSlots = prev.warLeague.enemySlots.map((slot) =>
         slot.id === summary.warSlotId
@@ -1636,6 +1650,7 @@ export function ClashGame({
           : slot
       );
       const playerStars = updatedSlots.reduce((sum, s) => sum + s.starsEarned, 0);
+      const playerTotalDestruction = updatedSlots.reduce((sum, s) => sum + s.destructionPct, 0);
       const attacksLeft = Math.max(0, prev.warLeague.attacksLeft - 1);
       // Simulate rival clan counter-attack stars smoothly (0..3 per round, balanced)
       const rivalGain = Math.floor(Math.random() * 2) + (Math.random() > 0.35 ? 1 : 0);
@@ -1643,36 +1658,105 @@ export function ClashGame({
 
       if (attacksLeft === 0) {
         const league = getLeagueForTrophies(prev.trophies);
-        const rewards = computeWarRewards(league, playerStars, rivalStars);
-        const historyEntry = {
-          id: `wh-${Date.now()}`,
-          rivalName: prev.warLeague.rivalClan?.name ?? 'Rəqib Klan',
-          rivalTag: prev.warLeague.rivalClan?.tag ?? '#RIV',
-          leagueName: league.name,
-          playerStars,
-          rivalStars,
-          outcome: rewards.outcome,
-          medalsEarned: rewards.medals,
-          bonusGold: rewards.bonusGold,
-          bonusElixir: rewards.bonusElixir,
-          completedAt: Date.now(),
-        };
-        nextWar = {
-          ...prev.warLeague,
-          status: 'completed',
-          enemySlots: updatedSlots,
-          attacksLeft: 0,
-          playerStars,
-          rivalStars,
-          rewardsClaimed: false,
-          pendingMedals: rewards.medals,
-          pendingBonusGold: rewards.bonusGold,
-          pendingBonusElixir: rewards.bonusElixir,
-          pendingMagicItem: rewards.magicItem,
-          lastOutcome: rewards.outcome,
-          history: [historyEntry, ...prev.warLeague.history].slice(0, 8),
-        };
-        warEndedInfo = { playerStars, rivalStars, medals: rewards.medals };
+        const activeTournament = prev.warLeague.tournament;
+
+        if (activeTournament) {
+          const round = activeTournament.currentRound;
+          const bracketRes = advanceBracketOnRoundComplete(
+            activeTournament,
+            round,
+            playerStars,
+            rivalStars,
+            playerTotalDestruction
+          );
+          const rewards = computeTournamentRewards(
+            league,
+            round,
+            playerStars,
+            bracketRes.playerWonRound,
+            bracketRes.isChampion
+          );
+          const roundLabel = bracketRes.isChampion
+            ? 'Çempion (Final)'
+            : WAR_ROUND_NAMES[round];
+
+          const historyEntry = {
+            id: `wh-${Date.now()}`,
+            rivalName: prev.warLeague.rivalClan?.name ?? 'Rəqib Klan',
+            rivalTag: prev.warLeague.rivalClan?.tag ?? '#RIV',
+            leagueName: league.name,
+            playerStars,
+            rivalStars,
+            outcome: bracketRes.outcome,
+            medalsEarned: rewards.medals,
+            bonusGold: rewards.bonusGold,
+            bonusElixir: rewards.bonusElixir,
+            darkElixirEarned: rewards.darkElixir,
+            gemsEarned: rewards.gems,
+            tournamentRoundLabel: roundLabel,
+            isTournamentChampion: bracketRes.isChampion,
+            completedAt: Date.now(),
+          };
+          nextWar = {
+            ...prev.warLeague,
+            status: 'completed',
+            enemySlots: updatedSlots,
+            attacksLeft: 0,
+            playerStars,
+            rivalStars,
+            rewardsClaimed: false,
+            pendingMedals: rewards.medals,
+            pendingBonusGold: rewards.bonusGold,
+            pendingBonusElixir: rewards.bonusElixir,
+            pendingDarkElixir: rewards.darkElixir,
+            pendingGems: rewards.gems,
+            pendingMagicItem: rewards.magicItem,
+            lastOutcome: bracketRes.outcome,
+            tournament: bracketRes.updatedTournament,
+            history: [historyEntry, ...prev.warLeague.history].slice(0, 12),
+          };
+          warEndedInfo = {
+            playerStars,
+            rivalStars,
+            medals: rewards.medals,
+            roundLabel,
+            isChampion: bracketRes.isChampion,
+            canAdvance: bracketRes.playerWonRound && round < 3,
+          };
+        } else {
+          const rewards = computeWarRewards(league, playerStars, rivalStars);
+          const historyEntry = {
+            id: `wh-${Date.now()}`,
+            rivalName: prev.warLeague.rivalClan?.name ?? 'Rəqib Klan',
+            rivalTag: prev.warLeague.rivalClan?.tag ?? '#RIV',
+            leagueName: league.name,
+            playerStars,
+            rivalStars,
+            outcome: rewards.outcome,
+            medalsEarned: rewards.medals,
+            bonusGold: rewards.bonusGold,
+            bonusElixir: rewards.bonusElixir,
+            completedAt: Date.now(),
+          };
+          nextWar = {
+            ...prev.warLeague,
+            status: 'completed',
+            enemySlots: updatedSlots,
+            attacksLeft: 0,
+            playerStars,
+            rivalStars,
+            rewardsClaimed: false,
+            pendingMedals: rewards.medals,
+            pendingBonusGold: rewards.bonusGold,
+            pendingBonusElixir: rewards.bonusElixir,
+            pendingDarkElixir: 0,
+            pendingGems: 0,
+            pendingMagicItem: rewards.magicItem,
+            lastOutcome: rewards.outcome,
+            history: [historyEntry, ...prev.warLeague.history].slice(0, 12),
+          };
+          warEndedInfo = { playerStars, rivalStars, medals: rewards.medals };
+        }
       } else {
         nextWar = {
           ...prev.warLeague,
@@ -1729,11 +1813,25 @@ export function ClashGame({
       onPushNotification('Ulduz Sandığı hazırdır!', 'Tapşırıqlar bölməsindən böyük mükafatı aç.', 'quests');
     }
     if (warEndedInfo) {
-      onPushNotification(
-        'Klan müharibəsi bitdi!',
-        `Nəticə: ${warEndedInfo.playerStars} — ${warEndedInfo.rivalStars} · +${warEndedInfo.medals} medal hazırdır.`,
-        'village'
-      );
+      if (warEndedInfo.isChampion) {
+        onPushNotification(
+          'Turnir Çempionu Oldun! 🏆',
+          `Finalı ${warEndedInfo.playerStars} — ${warEndedInfo.rivalStars} qazandın! Əfsanəvi Çempion Sandığı hazırdır.`,
+          'village'
+        );
+      } else if (warEndedInfo.canAdvance) {
+        onPushNotification(
+          `${warEndedInfo.roundLabel} Qələbəsi!`,
+          `${warEndedInfo.playerStars} — ${warEndedInfo.rivalStars} · Növbəti mərhələyə yüksəldin!`,
+          'village'
+        );
+      } else {
+        onPushNotification(
+          warEndedInfo.roundLabel ? `${warEndedInfo.roundLabel} bitdi` : 'Klan müharibəsi bitdi!',
+          `Nəticə: ${warEndedInfo.playerStars} — ${warEndedInfo.rivalStars} · +${warEndedInfo.medals} medal hazırdır.`,
+          'village'
+        );
+      }
     }
 
     onLogActivity(
@@ -1778,10 +1876,16 @@ export function ClashGame({
     const prev = stateRef.current;
     if (prev.warLeague.status !== 'matching') return;
     const thLevel = getTownHallLevel(prev.buildings);
+    const initialLeague = getLeagueForTrophies(prev.trophies);
+    const tournament = createTournamentBracket(initialLeague.id, prev.warLeague.seasonNumber);
+    const round1Match = getPlayerMatchForRound(tournament, 1);
+    const round1Opponent = getOpponentForMatch(round1Match);
     const { rivalClan, enemySlots, league } = generateWarMatch(
       thLevel,
       prev.trophies,
-      prev.warLeague.rivalClan?.id
+      prev.warLeague.rivalClan?.id,
+      1,
+      round1Opponent?.id
     );
     const nextState: GameState = {
       ...prev,
@@ -1799,24 +1903,31 @@ export function ClashGame({
         pendingMedals: 0,
         pendingBonusGold: 0,
         pendingBonusElixir: 0,
+        pendingDarkElixir: 0,
+        pendingGems: 0,
+        pendingMagicItem: null,
         lastOutcome: null,
+        tournament,
       },
     };
     stateRef.current = nextState;
     setState(nextState);
     sound.playOpenApp();
     onPushNotification(
-      'Hazırlıq Günü başladı!',
-      `${rivalClan.name} (${league.name}) bazalarını kəşf et və ordunu hazırla.`,
+      '1/4 Final — Hazırlıq Günü!',
+      `8-klanlı turnir başladı! İlk rəqibin: ${rivalClan.name} (${league.name}).`,
       'village'
     );
-    onLogActivity('war', 'Hazırlıq Günü başladı', `${rivalClan.name} (${league.name}) ilə qarşılaşma tapıldı.`);
+    onLogActivity('war', 'Turnir Başladı (1/4 Final)', `${rivalClan.name} ilə ilk mərhələ qarşılaşması.`);
   };
 
   const handleStartWarBattle = () => {
     const prev = stateRef.current;
     if (prev.warLeague.status !== 'prep') return;
     const rivalName = prev.warLeague.rivalClan?.name ?? 'Rəqib klan';
+    const roundLabel = prev.warLeague.tournament
+      ? WAR_ROUND_NAMES[prev.warLeague.tournament.currentRound]
+      : 'Döyüş Günü';
     const nextState: GameState = {
       ...prev,
       warLeague: {
@@ -1828,8 +1939,8 @@ export function ClashGame({
     stateRef.current = nextState;
     setState(nextState);
     sound.playOpenApp();
-    onPushNotification('Döyüş Günü başladı!', `${rivalName} bazalarına 3 hücum hazırdır.`, 'village');
-    onLogActivity('war', 'Döyüş Günü başladı', `${rivalName} qarşısında hücumlar açıldı.`);
+    onPushNotification(`${roundLabel} — Döyüş Günü!`, `${rivalName} bazalarına 3 hücum hazırdır.`, 'village');
+    onLogActivity('war', `${roundLabel} Döyüşü başladı`, `${rivalName} qarşısında hücumlar açıldı.`);
   };
 
   const handleAttackWarSlot = (slot: WarTargetSlot) => {
@@ -1857,10 +1968,14 @@ export function ClashGame({
       ccLevel > 0 ? Math.min(Math.max(0, treasuryCap - currentCcElixir), war.pendingBonusElixir) : 0;
     const overflowGold = war.pendingBonusGold - storedGoldAdd;
     const overflowElixir = war.pendingBonusElixir - storedElixirAdd;
+    const darkAdd = war.pendingDarkElixir ?? 0;
+    const gemsAdd = war.pendingGems ?? 0;
+    const wonTournament = Boolean(war.tournament?.championWon);
+    const tourneyFinished = !war.tournament || war.tournament.eliminated || wonTournament;
 
     sound.playVictory();
     setState((curr) => {
-      const { maxGold, maxElixir } = getResourceCapacities(curr.buildings);
+      const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(curr.buildings);
       const rewardItem = curr.warLeague.pendingMagicItem;
       const nextMagic = rewardItem
         ? {
@@ -1874,10 +1989,16 @@ export function ClashGame({
       const eCur = Math.floor(curr.clanCastleLoot.elixir || 0);
       const gToCc = hasCc ? Math.min(Math.max(0, tCap - gCur), curr.warLeague.pendingBonusGold) : 0;
       const eToCc = hasCc ? Math.min(Math.max(0, tCap - eCur), curr.warLeague.pendingBonusElixir) : 0;
+      const dGain = curr.warLeague.pendingDarkElixir ?? 0;
+      const gemGain = curr.warLeague.pendingGems ?? 0;
+      const championDone = Boolean(curr.warLeague.tournament?.championWon);
+      const isSeasonDone = !curr.warLeague.tournament || curr.warLeague.tournament.eliminated || championDone;
       return {
         ...curr,
         gold: Math.min(maxGold, curr.gold + (curr.warLeague.pendingBonusGold - gToCc)),
         elixir: Math.min(maxElixir, curr.elixir + (curr.warLeague.pendingBonusElixir - eToCc)),
+        darkElixir: Math.min(maxDarkElixir, curr.darkElixir + dGain),
+        gems: curr.gems + gemGain,
         clanCastleLoot: {
           gold: gCur + gToCc,
           elixir: eCur + eToCc,
@@ -1887,19 +2008,140 @@ export function ClashGame({
         warLeague: {
           ...curr.warLeague,
           rewardsClaimed: true,
+          pendingDarkElixir: 0,
+          pendingGems: 0,
           pendingMagicItem: null,
-          seasonNumber: curr.warLeague.seasonNumber + 1,
+          legendaryTrophies:
+            (curr.warLeague.legendaryTrophies ?? 0) + (championDone ? 1 : 0),
+          seasonNumber: curr.warLeague.seasonNumber + (isSeasonDone ? 1 : 0),
         },
       };
     });
-    const itemNote = war.pendingMagicItem ? ` və +1 ${MAGIC_ITEM_DEFS[war.pendingMagicItem].name}` : '';
+    const extras: string[] = [];
+    if (darkAdd > 0) extras.push(`+${darkAdd} qara eliksir`);
+    if (gemsAdd > 0) extras.push(`+${gemsAdd} daş`);
+    if (war.pendingMagicItem) extras.push(`+1 ${MAGIC_ITEM_DEFS[war.pendingMagicItem].name}`);
+    const extraNote = extras.length > 0 ? `, ${extras.join(', ')}` : '';
     const placedInCc = storedGoldAdd > 0 || storedElixirAdd > 0;
     const lootNote = placedInCc
       ? overflowGold > 0 || overflowElixir > 0
-        ? 'bonus qənimət Klan Qəsrinə və anbara köçürüldü'
-        : 'bonus qənimət Klan Qəsri xəzinəsinə əlavə olundu'
-      : 'bonus qənimət alındı';
-    onNotify(`+${war.pendingMedals} müharibə medalı, ${lootNote}${itemNote}!`);
+        ? 'qənimət Klan Qəsrinə və anbara köçürüldü'
+        : 'qənimət Klan Qəsri xəzinəsinə əlavə olundu'
+      : 'qənimət alındı';
+    if (wonTournament) {
+      onNotify(`Çempion Mükafatı! +${war.pendingMedals} medal${extraNote} və +1 Əfsanəvi Kubok!`);
+    } else if (!tourneyFinished) {
+      onNotify(`Mərhələ mükafatı alındı: +${war.pendingMedals} medal, ${lootNote}${extraNote}!`);
+    } else {
+      onNotify(`+${war.pendingMedals} müharibə medalı, ${lootNote}${extraNote}!`);
+    }
+  };
+
+  const handleAdvanceTournamentRound = () => {
+    const prev = stateRef.current;
+    const war = prev.warLeague;
+    const tourney = war.tournament;
+    if (
+      war.status !== 'completed' ||
+      !tourney ||
+      tourney.eliminated ||
+      tourney.championWon ||
+      tourney.currentRound >= 3
+    ) {
+      return;
+    }
+
+    const nextRound = (tourney.currentRound + 1) as WarTournamentRound;
+    const nextTourney = { ...tourney, currentRound: nextRound };
+    const nextMatch = getPlayerMatchForRound(nextTourney, nextRound);
+    const nextOpponent = getOpponentForMatch(nextMatch);
+    const thLevel = getTownHallLevel(prev.buildings);
+    const { rivalClan, enemySlots, league } = generateWarMatch(
+      thLevel,
+      prev.trophies,
+      war.rivalClan?.id,
+      nextRound,
+      nextOpponent?.id
+    );
+
+    const nextState: GameState = (() => {
+      // Auto-claim pending round rewards if the user clicks "Mükafatı Al və Növbəti Mərhələyə Keç"
+      let gold = prev.gold;
+      let elixir = prev.elixir;
+      let darkElixir = prev.darkElixir;
+      let gems = prev.gems;
+      let ccLoot = prev.clanCastleLoot;
+      let warMedals = prev.warMedals;
+      let magicItems = prev.magicItems;
+
+      if (!war.rewardsClaimed) {
+        const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
+        const tCap = getClanCastleTreasuryCap(prev.buildings);
+        const hasCc = getClanCastleLevel(prev.buildings) > 0;
+        const gCur = Math.floor(prev.clanCastleLoot.gold || 0);
+        const eCur = Math.floor(prev.clanCastleLoot.elixir || 0);
+        const gToCc = hasCc ? Math.min(Math.max(0, tCap - gCur), war.pendingBonusGold) : 0;
+        const eToCc = hasCc ? Math.min(Math.max(0, tCap - eCur), war.pendingBonusElixir) : 0;
+        gold = Math.min(maxGold, prev.gold + (war.pendingBonusGold - gToCc));
+        elixir = Math.min(maxElixir, prev.elixir + (war.pendingBonusElixir - eToCc));
+        darkElixir = Math.min(maxDarkElixir, prev.darkElixir + (war.pendingDarkElixir ?? 0));
+        gems = prev.gems + (war.pendingGems ?? 0);
+        ccLoot = { gold: gCur + gToCc, elixir: eCur + eToCc };
+        warMedals = prev.warMedals + war.pendingMedals;
+        if (war.pendingMagicItem) {
+          magicItems = {
+            ...prev.magicItems,
+            [war.pendingMagicItem]: Math.min(
+              MAX_MAGIC_ITEM_STACK,
+              (prev.magicItems[war.pendingMagicItem] || 0) + 1
+            ),
+          };
+        }
+      }
+
+      return {
+        ...prev,
+        gold,
+        elixir,
+        darkElixir,
+        gems,
+        clanCastleLoot: ccLoot,
+        warMedals,
+        magicItems,
+        warLeague: {
+          ...prev.warLeague,
+          status: 'prep',
+          prepEndsAt: Date.now() + WAR_PREP_DURATION_SEC * 1000,
+          leagueId: league.id,
+          rivalClan,
+          enemySlots,
+          attacksLeft: 3,
+          playerStars: 0,
+          rivalStars: 0,
+          rewardsClaimed: false,
+          pendingMedals: 0,
+          pendingBonusGold: 0,
+          pendingBonusElixir: 0,
+          pendingDarkElixir: 0,
+          pendingGems: 0,
+          pendingMagicItem: null,
+          lastOutcome: null,
+          tournament: nextTourney,
+        },
+      };
+    })();
+
+    stateRef.current = nextState;
+    setState(nextState);
+    sound.playVictory();
+    const roundTitle = WAR_ROUND_NAMES[nextRound];
+    onPushNotification(
+      `${roundTitle} Başladı!`,
+      `Yeni rəqib: ${rivalClan.name} (${league.name}). Bazaları kəşf et və döyüşə hazırlaş.`,
+      'village'
+    );
+    onLogActivity('war', `${roundTitle} mərhələsi açıldı`, `Rəqib: ${rivalClan.name}`);
+    onNotify(`${roundTitle} mərhələsinə keçildi! Rəqib: ${rivalClan.name}`);
   };
 
   const handleRequestReinforcements = () => {
@@ -2014,12 +2256,15 @@ export function ClashGame({
     }
     sound.playGem();
     setState((prev) => {
-      const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+      const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
       let nextGold = prev.gold;
       let nextElixir = prev.elixir;
+      let nextDarkElixir = prev.darkElixir;
       let nextGems = prev.gems;
       let nextSpells = prev.spells;
       let nextKing = prev.kingLevel;
+      let nextQueen = prev.queenLevel;
+      let nextWarden = prev.wardenLevel || 1;
       let nextBuildings = prev.buildings;
       let nextMagic = prev.magicItems;
 
@@ -2037,6 +2282,16 @@ export function ClashGame({
         };
       }
       if (item.id === 'king_hammer') nextKing = Math.min(8, prev.kingLevel + 1);
+      if (item.id === 'queen_hammer') nextQueen = Math.min(8, prev.queenLevel + 1);
+      if (item.id === 'warden_tome') nextWarden = Math.min(6, (prev.wardenLevel || 1) + 1);
+      if (item.id === 'legendary_chest') {
+        nextDarkElixir = Math.min(maxDarkElixir, prev.darkElixir + 650);
+        nextGems += 50;
+        nextMagic = {
+          ...prev.magicItems,
+          book_of_building: Math.min(MAX_MAGIC_ITEM_STACK, (prev.magicItems.book_of_building || 0) + 1),
+        };
+      }
       if (item.id === 'builder_hammer') {
         nextBuildings = prev.buildings.map((b) =>
           b.buildEndsAt
@@ -2060,9 +2315,12 @@ export function ClashGame({
         warMedals: prev.warMedals - item.cost,
         gold: nextGold,
         elixir: nextElixir,
+        darkElixir: nextDarkElixir,
         gems: nextGems,
         spells: nextSpells,
         kingLevel: nextKing,
+        queenLevel: nextQueen,
+        wardenLevel: nextWarden,
         buildings: nextBuildings,
         magicItems: nextMagic,
       };
@@ -2327,6 +2585,7 @@ export function ClashGame({
           onStartWarBattle={handleStartWarBattle}
           onAttackSlot={handleAttackWarSlot}
           onClaimWarRewards={handleClaimWarRewards}
+          onAdvanceTournamentRound={handleAdvanceTournamentRound}
           onBuyMedalItem={handleBuyMedalItem}
           onOpenClanCastle={() => {
             sound.playTap();

@@ -154,7 +154,23 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         stats: { ...base.stats, ...(parsed.stats ?? {}) },
         warMedals: typeof parsed.warMedals === 'number' ? parsed.warMedals : 0,
         warLeague: parsed.warLeague
-          ? { ...base.warLeague, ...parsed.warLeague }
+          ? {
+              ...base.warLeague,
+              ...parsed.warLeague,
+              tournament: parsed.warLeague.tournament ?? null,
+              pendingDarkElixir:
+                typeof parsed.warLeague.pendingDarkElixir === 'number'
+                  ? parsed.warLeague.pendingDarkElixir
+                  : 0,
+              pendingGems:
+                typeof parsed.warLeague.pendingGems === 'number'
+                  ? parsed.warLeague.pendingGems
+                  : 0,
+              legendaryTrophies:
+                typeof parsed.warLeague.legendaryTrophies === 'number'
+                  ? parsed.warLeague.legendaryTrophies
+                  : 0,
+            }
           : base.warLeague,
         magicItems: parsed.magicItems
           ? { ...base.magicItems, ...parsed.magicItems }
@@ -278,7 +294,25 @@ export function importSaveJson(raw: string): GameState | null {
           ? { ...createEmptyDailyQuests(parsed.dailyQuests.dateKey), ...parsed.dailyQuests }
           : base.dailyQuests,
       stats: { ...base.stats, ...(parsed.stats ?? {}) },
-      warLeague: parsed.warLeague ? { ...base.warLeague, ...parsed.warLeague } : base.warLeague,
+      warLeague: parsed.warLeague
+        ? {
+            ...base.warLeague,
+            ...parsed.warLeague,
+            tournament: parsed.warLeague.tournament ?? null,
+            pendingDarkElixir:
+              typeof parsed.warLeague.pendingDarkElixir === 'number'
+                ? parsed.warLeague.pendingDarkElixir
+                : 0,
+            pendingGems:
+              typeof parsed.warLeague.pendingGems === 'number'
+                ? parsed.warLeague.pendingGems
+                : 0,
+            legendaryTrophies:
+              typeof parsed.warLeague.legendaryTrophies === 'number'
+                ? parsed.warLeague.legendaryTrophies
+                : 0,
+          }
+        : base.warLeague,
       magicItems: parsed.magicItems ? { ...base.magicItems, ...parsed.magicItems } : base.magicItems,
       magicBoosts: parsed.magicBoosts ? { ...base.magicBoosts, ...parsed.magicBoosts } : base.magicBoosts,
       clanCastleReinforcements: parsed.clanCastleReinforcements
