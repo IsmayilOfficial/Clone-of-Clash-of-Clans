@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -49,6 +49,11 @@ export function ClanWarModal({
 }: ClanWarModalProps) {
   const [tab, setTab] = useState<'war' | 'shop' | 'history'>('war');
   const [scanIdx, setScanIdx] = useState(0);
+  const finishRef = useRef(onFinishMatchmaking);
+
+  useEffect(() => {
+    finishRef.current = onFinishMatchmaking;
+  }, [onFinishMatchmaking]);
 
   const war = state.warLeague;
   const thLevel = getTownHallLevel(state.buildings);
@@ -62,13 +67,13 @@ export function ClanWarModal({
       setScanIdx((i) => (i + 1) % RIVAL_CLANS.length);
     }, 180);
     const done = window.setTimeout(() => {
-      onFinishMatchmaking();
+      finishRef.current();
     }, 1650);
     return () => {
       window.clearInterval(cycle);
       window.clearTimeout(done);
     };
-  }, [war.status, onFinishMatchmaking]);
+  }, [war.status]);
 
   const scanningClan = RIVAL_CLANS[scanIdx];
 

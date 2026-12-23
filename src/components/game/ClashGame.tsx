@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ACHIEVEMENT_DEFS,
   BUILDING_DEFS,
@@ -86,6 +86,11 @@ export function ClashGame({
   const [warOpen, setWarOpen] = useState(false);
   const [activeWarTarget, setActiveWarTarget] = useState<WarTargetSlot | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
+  const stateRef = useRef(state);
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   // Open requested drawer from Android heads-up notifications
   useEffect(() => {
@@ -135,8 +140,10 @@ export function ClashGame({
       lastTick = current;
       setNowMs(current);
 
-      let completedBuildName: string | null = null;
-      let trainedDoneCount = 0;
+      const snap = stateRef.current;
+      const finishedBuild = snap.buildings.find((b) => b.buildEndsAt !== null && b.buildEndsAt <= current);
+      const completedBuildName = finishedBuild ? BUILDING_DEFS[finishedBuild.type].name : null;
+      const trainedDoneCount = snap.trainingQueue.filter((item) => item.endsAt <= current).length;
 
       setState((prev) => {
         let changed = false;
@@ -146,7 +153,6 @@ export function ClashGame({
 
           if (b.buildEndsAt !== null && b.buildEndsAt <= current) {
             changed = true;
-            completedBuildName = BUILDING_DEFS[b.type].name;
             nextB = {
               ...nextB,
               buildEndsAt: null,
@@ -178,7 +184,6 @@ export function ClashGame({
           const completed = prev.trainingQueue.filter((item) => item.endsAt <= current);
           if (completed.length > 0) {
             changed = true;
-            trainedDoneCount = completed.length;
             nextArmy = { ...prev.army };
             for (const c of completed) {
               nextArmy[c.type] = (nextArmy[c.type] || 0) + 1;
@@ -208,7 +213,7 @@ export function ClashGame({
         sound.playTrain();
       }
 
-      setFloatingTexts((prev) => prev.filter((f) => current - f.createdAt < 950));
+      setFloatingTexts((prevFloats) => prevFloats.filter((f) => current - f.createdAt < 950));
     }, 500);
 
     return () => window.clearInterval(id);
@@ -227,112 +232,129 @@ export function ClashGame({
     ).length;
 
   const handleCollectBuilding = (id: string) => {
-    setState((prev) => {
-      const target = prev.buildings.find((b) => b.id === id);
-      if (!target || target.storedResource < 1) return prev;
-      const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
-      const amount = Math.floor(target.storedResource);
-      const def = BUILDING_DEFS[target.type];
+    const prev = stateRef.current;
+    const target = prev.buildings.find((b) => b.id === id);
+    if (!target || target.storedResource < 1) return;
+    const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+    const amount = Math.floor(target.storedResource);
+    const def = BUILDING_DEFS[target.type];
 
-      if (target.type === 'gold_mine') {
-        const gained = Math.min(Math.max(0, maxGold - prev.gold), amount);
-        if (gained <= 0) {
-          sound.playError();
-          onNotify('Qızıl anbarı doludur!');
-          return prev;
-        }
-        sound.playCoin();
-        spawnFloatAt(target.x, target.y, def.width, def.height, `+${formatNumber(gained)}`, '#fde047');
+    if (target.type === 'gold_mine') {
+      const gained = Math.min(Math.max(0, maxGold - prev.gold), amount);
+      if (gained <= 0) {
+        sound.playError();
+        onNotify('Qızıl anbarı doludur!');
+        return;
+      }
+      sound.playCoin();
+      spawnFloatAt(target.x, target.y, def.width, def.height, `+${formatNumber(gained)}`, '#fde047');
+      setState((curr) => {
+        const curTarget = curr.buildings.find((b) => b.id === id);
+        if (!curTarget || curTarget.storedResource < 1) return curr;
+        const caps = getResourceCapacities(curr.buildings);
+        const take = Math.min(Math.max(0, caps.maxGold - curr.gold), Math.floor(curTarget.storedResource));
+        if (take <= 0) return curr;
         return {
-          ...prev,
-          gold: prev.gold + gained,
+          ...curr,
+          gold: curr.gold + take,
           dailyQuests: {
-            ...prev.dailyQuests,
-            resourcesCollected: prev.dailyQuests.resourcesCollected + gained,
+            ...curr.dailyQuests,
+            resourcesCollected: curr.dailyQuests.resourcesCollected + take,
           },
-          buildings: prev.buildings.map((b) =>
-            b.id === id ? { ...b, storedResource: b.storedResource - gained } : b
+          buildings: curr.buildings.map((b) =>
+            b.id === id ? { ...b, storedResource: b.storedResource - take } : b
           ),
         };
-      }
+      });
+      return;
+    }
 
-      if (target.type === 'elixir_collector') {
-        const gained = Math.min(Math.max(0, maxElixir - prev.elixir), amount);
-        if (gained <= 0) {
-          sound.playError();
-          onNotify('Eliksir anbarı doludur!');
-          return prev;
-        }
-        sound.playElixir();
-        spawnFloatAt(target.x, target.y, def.width, def.height, `+${formatNumber(gained)}`, '#f0abfc');
+    if (target.type === 'elixir_collector') {
+      const gained = Math.min(Math.max(0, maxElixir - prev.elixir), amount);
+      if (gained <= 0) {
+        sound.playError();
+        onNotify('Eliksir anbarı doludur!');
+        return;
+      }
+      sound.playElixir();
+      spawnFloatAt(target.x, target.y, def.width, def.height, `+${formatNumber(gained)}`, '#f0abfc');
+      setState((curr) => {
+        const curTarget = curr.buildings.find((b) => b.id === id);
+        if (!curTarget || curTarget.storedResource < 1) return curr;
+        const caps = getResourceCapacities(curr.buildings);
+        const take = Math.min(Math.max(0, caps.maxElixir - curr.elixir), Math.floor(curTarget.storedResource));
+        if (take <= 0) return curr;
         return {
-          ...prev,
-          elixir: prev.elixir + gained,
+          ...curr,
+          elixir: curr.elixir + take,
           dailyQuests: {
-            ...prev.dailyQuests,
-            resourcesCollected: prev.dailyQuests.resourcesCollected + gained,
+            ...curr.dailyQuests,
+            resourcesCollected: curr.dailyQuests.resourcesCollected + take,
           },
-          buildings: prev.buildings.map((b) =>
-            b.id === id ? { ...b, storedResource: b.storedResource - gained } : b
+          buildings: curr.buildings.map((b) =>
+            b.id === id ? { ...b, storedResource: b.storedResource - take } : b
           ),
         };
-      }
-      return prev;
-    });
+      });
+    }
   };
 
   const handleCollectAll = () => {
-    setState((prev) => {
-      const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
-      let nextGold = prev.gold;
-      let nextElixir = prev.elixir;
-      let goldGained = 0;
-      let elixirGained = 0;
+    const prev = stateRef.current;
+    const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+    let nextGold = prev.gold;
+    let nextElixir = prev.elixir;
+    let goldGained = 0;
+    let elixirGained = 0;
+    const floats: Array<{ x: number; y: number; text: string; color: string }> = [];
 
-      const nextBuildings = prev.buildings.map((b) => {
-        if (b.type === 'gold_mine' && b.storedResource >= 1) {
-          const take = Math.min(Math.max(0, maxGold - nextGold), Math.floor(b.storedResource));
-          if (take > 0) {
-            nextGold += take;
-            goldGained += take;
-            spawnFloatAt(b.x, b.y, 1, 1, `+${formatNumber(take)}`, '#fde047');
-            return { ...b, storedResource: b.storedResource - take };
-          }
+    const nextBuildings = prev.buildings.map((b) => {
+      if (b.type === 'gold_mine' && b.storedResource >= 1) {
+        const take = Math.min(Math.max(0, maxGold - nextGold), Math.floor(b.storedResource));
+        if (take > 0) {
+          nextGold += take;
+          goldGained += take;
+          floats.push({ x: b.x, y: b.y, text: `+${formatNumber(take)}`, color: '#fde047' });
+          return { ...b, storedResource: b.storedResource - take };
         }
-        if (b.type === 'elixir_collector' && b.storedResource >= 1) {
-          const take = Math.min(Math.max(0, maxElixir - nextElixir), Math.floor(b.storedResource));
-          if (take > 0) {
-            nextElixir += take;
-            elixirGained += take;
-            spawnFloatAt(b.x, b.y, 1, 1, `+${formatNumber(take)}`, '#f0abfc');
-            return { ...b, storedResource: b.storedResource - take };
-          }
-        }
-        return b;
-      });
-
-      if (goldGained === 0 && elixirGained === 0) {
-        sound.playError();
-        onNotify('Anbarlar doludur və ya yığılacaq resurs yoxdur.');
-        return prev;
       }
-
-      if (goldGained >= elixirGained) sound.playCoin();
-      else sound.playElixir();
-
-      onNotify(`Yığıldı: +${formatNumber(goldGained)} qızıl · +${formatNumber(elixirGained)} eliksir`);
-
-      return {
-        ...prev,
-        gold: nextGold,
-        elixir: nextElixir,
-        dailyQuests: {
-          ...prev.dailyQuests,
-          resourcesCollected: prev.dailyQuests.resourcesCollected + goldGained + elixirGained,
-        },
-        buildings: nextBuildings,
-      };
+      if (b.type === 'elixir_collector' && b.storedResource >= 1) {
+        const take = Math.min(Math.max(0, maxElixir - nextElixir), Math.floor(b.storedResource));
+        if (take > 0) {
+          nextElixir += take;
+          elixirGained += take;
+          floats.push({ x: b.x, y: b.y, text: `+${formatNumber(take)}`, color: '#f0abfc' });
+          return { ...b, storedResource: b.storedResource - take };
+        }
+      }
+      return b;
     });
+
+    if (goldGained === 0 && elixirGained === 0) {
+      sound.playError();
+      onNotify('Anbarlar doludur və ya yığılacaq resurs yoxdur.');
+      return;
+    }
+
+    const nextState: GameState = {
+      ...prev,
+      gold: nextGold,
+      elixir: nextElixir,
+      dailyQuests: {
+        ...prev.dailyQuests,
+        resourcesCollected: prev.dailyQuests.resourcesCollected + goldGained + elixirGained,
+      },
+      buildings: nextBuildings,
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+
+    for (const fl of floats) {
+      spawnFloatAt(fl.x, fl.y, 1, 1, fl.text, fl.color);
+    }
+    if (goldGained >= elixirGained) sound.playCoin();
+    else sound.playElixir();
+    onNotify(`Yığıldı: +${formatNumber(goldGained)} qızıl · +${formatNumber(elixirGained)} eliksir`);
   };
 
   const handlePlaceAt = (x: number, y: number) => {
@@ -508,40 +530,41 @@ export function ClashGame({
   };
 
   const handleTrainTroop = (type: TroopType, count = 1) => {
-    setState((prev) => {
-      const cap = getArmyCapacity(prev.buildings);
-      const speedMult = getTrainingSpeedMultiplier(prev.buildings);
-      const def = TROOP_DEFS[type];
-      const effectiveTimeMs = Math.max(1000, (def.trainTime / speedMult) * 1000);
+    const prev = stateRef.current;
+    const cap = getArmyCapacity(prev.buildings);
+    const speedMult = getTrainingSpeedMultiplier(prev.buildings);
+    const def = TROOP_DEFS[type];
+    const effectiveTimeMs = Math.max(1000, (def.trainTime / speedMult) * 1000);
 
-      let used = getArmyUsed(prev.army, prev.trainingQueue);
-      let elixir = prev.elixir;
-      const newItems = [...prev.trainingQueue];
-      let added = 0;
+    let used = getArmyUsed(prev.army, prev.trainingQueue);
+    let elixir = prev.elixir;
+    const newItems = [...prev.trainingQueue];
+    let added = 0;
 
-      for (let i = 0; i < count; i++) {
-        if (used + def.housing > cap || elixir < def.elixirCost) break;
-        const baseStart = newItems.length > 0 ? newItems[newItems.length - 1].endsAt : Date.now();
-        newItems.push({
-          id: `tq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`,
-          type,
-          startedAt: baseStart,
-          endsAt: baseStart + effectiveTimeMs,
-        });
-        used += def.housing;
-        elixir -= def.elixirCost;
-        added += 1;
-      }
+    for (let i = 0; i < count; i++) {
+      if (used + def.housing > cap || elixir < def.elixirCost) break;
+      const baseStart = newItems.length > 0 ? newItems[newItems.length - 1].endsAt : Date.now();
+      newItems.push({
+        id: `tq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`,
+        type,
+        startedAt: baseStart,
+        endsAt: baseStart + effectiveTimeMs,
+      });
+      used += def.housing;
+      elixir -= def.elixirCost;
+      added += 1;
+    }
 
-      if (added === 0) {
-        sound.playError();
-        onNotify(used + def.housing > cap ? 'Ordu Düşərgəsi doludur!' : 'Eliksirin çatmır!');
-        return prev;
-      }
+    if (added === 0) {
+      sound.playError();
+      onNotify(used + def.housing > cap ? 'Ordu Düşərgəsi doludur!' : 'Eliksirin çatmır!');
+      return;
+    }
 
-      sound.playTrain();
-      return { ...prev, elixir, trainingQueue: newItems };
-    });
+    sound.playTrain();
+    const nextState: GameState = { ...prev, elixir, trainingQueue: newItems };
+    stateRef.current = nextState;
+    setState(nextState);
   };
 
   const handleCraftSpell = (type: SpellType) => {
@@ -604,6 +627,7 @@ export function ClashGame({
   };
 
   const handleCancelQueued = (itemId: string) => {
+    sound.playTap();
     setState((prev) => {
       const target = prev.trainingQueue.find((i) => i.id === itemId);
       if (!target) return prev;
@@ -621,7 +645,6 @@ export function ClashGame({
         return { ...item, startedAt: remStart, endsAt: cursor };
       });
 
-      sound.playTap();
       return {
         ...prev,
         elixir: Math.min(maxElixir, prev.elixir + refund),
@@ -722,107 +745,113 @@ export function ClashGame({
     remainingArmy: ArmyCounts,
     remainingSpells: SpellCounts
   ) => {
-    setState((prev) => {
-      const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
-      const nextStarProgress = summary.isDefense
-        ? prev.starBonusStars
-        : Math.min(5, prev.starBonusStars + summary.stars);
+    const prev = stateRef.current;
+    const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+    const nextStarProgress = summary.isDefense
+      ? prev.starBonusStars
+      : Math.min(5, prev.starBonusStars + summary.stars);
+    const starChestReady = !summary.isDefense && prev.starBonusStars < 5 && nextStarProgress >= 5;
 
-      if (!summary.isDefense && prev.starBonusStars < 5 && nextStarProgress >= 5) {
-        onPushNotification('Ulduz Sandığı hazırdır!', 'Tapşırıqlar bölməsindən böyük mükafatı aç.', 'quests');
+    // Update Clan War League progress if this was a war attack
+    let nextWar = prev.warLeague;
+    let warEndedInfo: { playerStars: number; rivalStars: number; medals: number } | null = null;
+    if (summary.isWarAttack && summary.warSlotId && prev.warLeague.status === 'active') {
+      const updatedSlots = prev.warLeague.enemySlots.map((slot) =>
+        slot.id === summary.warSlotId
+          ? {
+              ...slot,
+              attacked: true,
+              starsEarned: Math.max(slot.starsEarned, summary.stars),
+              destructionPct: Math.max(slot.destructionPct, summary.destructionPct),
+            }
+          : slot
+      );
+      const playerStars = updatedSlots.reduce((sum, s) => sum + s.starsEarned, 0);
+      const attacksLeft = Math.max(0, prev.warLeague.attacksLeft - 1);
+      // Simulate rival clan counter-attack stars smoothly (0..3 per round, balanced)
+      const rivalGain = Math.floor(Math.random() * 2) + (Math.random() > 0.35 ? 1 : 0);
+      const rivalStars = Math.min(9, prev.warLeague.rivalStars + rivalGain);
+
+      if (attacksLeft === 0) {
+        const league = getLeagueForTrophies(prev.trophies);
+        const rewards = computeWarRewards(league, playerStars, rivalStars);
+        const historyEntry = {
+          id: `wh-${Date.now()}`,
+          rivalName: prev.warLeague.rivalClan?.name ?? 'Rəqib Klan',
+          rivalTag: prev.warLeague.rivalClan?.tag ?? '#RIV',
+          leagueName: league.name,
+          playerStars,
+          rivalStars,
+          outcome: rewards.outcome,
+          medalsEarned: rewards.medals,
+          bonusGold: rewards.bonusGold,
+          bonusElixir: rewards.bonusElixir,
+          completedAt: Date.now(),
+        };
+        nextWar = {
+          ...prev.warLeague,
+          status: 'completed',
+          enemySlots: updatedSlots,
+          attacksLeft: 0,
+          playerStars,
+          rivalStars,
+          rewardsClaimed: false,
+          pendingMedals: rewards.medals,
+          pendingBonusGold: rewards.bonusGold,
+          pendingBonusElixir: rewards.bonusElixir,
+          lastOutcome: rewards.outcome,
+          history: [historyEntry, ...prev.warLeague.history].slice(0, 8),
+        };
+        warEndedInfo = { playerStars, rivalStars, medals: rewards.medals };
+      } else {
+        nextWar = {
+          ...prev.warLeague,
+          enemySlots: updatedSlots,
+          attacksLeft,
+          playerStars,
+          rivalStars,
+        };
       }
+    }
 
-      // Update Clan War League progress if this was a war attack
-      let nextWar = prev.warLeague;
-      if (summary.isWarAttack && summary.warSlotId && prev.warLeague.status === 'active') {
-        const updatedSlots = prev.warLeague.enemySlots.map((slot) =>
-          slot.id === summary.warSlotId
-            ? {
-                ...slot,
-                attacked: true,
-                starsEarned: Math.max(slot.starsEarned, summary.stars),
-                destructionPct: Math.max(slot.destructionPct, summary.destructionPct),
-              }
-            : slot
-        );
-        const playerStars = updatedSlots.reduce((sum, s) => sum + s.starsEarned, 0);
-        const attacksLeft = Math.max(0, prev.warLeague.attacksLeft - 1);
-        // Simulate rival clan counter-attack stars smoothly (0..3 per round, balanced)
-        const rivalGain = Math.floor(Math.random() * 2) + (Math.random() > 0.35 ? 1 : 0);
-        const rivalStars = Math.min(9, prev.warLeague.rivalStars + rivalGain);
+    const nextState: GameState = {
+      ...prev,
+      gold: Math.min(maxGold, prev.gold + summary.goldEarned),
+      elixir: Math.min(maxElixir, prev.elixir + summary.elixirEarned),
+      gems: summary.isDefense && summary.victory ? prev.gems + 10 : prev.gems,
+      trophies: Math.max(0, prev.trophies + summary.trophiesDelta),
+      army: summary.isDefense ? prev.army : remainingArmy,
+      spells: summary.isDefense ? prev.spells : remainingSpells,
+      starBonusStars: nextStarProgress,
+      warLeague: nextWar,
+      wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
+      totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
+      dailyQuests: {
+        ...prev.dailyQuests,
+        raidsWon: prev.dailyQuests.raidsWon + (!summary.isDefense && summary.victory ? 1 : 0),
+        spellsCast: prev.dailyQuests.spellsCast + summary.spellsUsed,
+      },
+      stats: {
+        ...prev.stats,
+        totalStarsEarned: prev.stats.totalStarsEarned + (summary.isDefense ? 0 : summary.stars),
+        spellsCast: prev.stats.spellsCast + summary.spellsUsed,
+        defensesWon: prev.stats.defensesWon + (summary.isDefense && summary.victory ? 1 : 0),
+        totalDefenses: prev.stats.totalDefenses + (summary.isDefense ? 1 : 0),
+      },
+    };
+    stateRef.current = nextState;
+    setState(nextState);
 
-        if (attacksLeft === 0) {
-          const league = getLeagueForTrophies(prev.trophies);
-          const rewards = computeWarRewards(league, playerStars, rivalStars);
-          const historyEntry = {
-            id: `wh-${Date.now()}`,
-            rivalName: prev.warLeague.rivalClan?.name ?? 'Rəqib Klan',
-            rivalTag: prev.warLeague.rivalClan?.tag ?? '#RIV',
-            leagueName: league.name,
-            playerStars,
-            rivalStars,
-            outcome: rewards.outcome,
-            medalsEarned: rewards.medals,
-            bonusGold: rewards.bonusGold,
-            bonusElixir: rewards.bonusElixir,
-            completedAt: Date.now(),
-          };
-          nextWar = {
-            ...prev.warLeague,
-            status: 'completed',
-            enemySlots: updatedSlots,
-            attacksLeft: 0,
-            playerStars,
-            rivalStars,
-            rewardsClaimed: false,
-            pendingMedals: rewards.medals,
-            pendingBonusGold: rewards.bonusGold,
-            pendingBonusElixir: rewards.bonusElixir,
-            lastOutcome: rewards.outcome,
-            history: [historyEntry, ...prev.warLeague.history].slice(0, 8),
-          };
-          onPushNotification(
-            'Klan müharibəsi bitdi!',
-            `Nəticə: ${playerStars} — ${rivalStars} · +${rewards.medals} medal hazırdır.`,
-            'village'
-          );
-        } else {
-          nextWar = {
-            ...prev.warLeague,
-            enemySlots: updatedSlots,
-            attacksLeft,
-            playerStars,
-            rivalStars,
-          };
-        }
-      }
-
-      return {
-        ...prev,
-        gold: Math.min(maxGold, prev.gold + summary.goldEarned),
-        elixir: Math.min(maxElixir, prev.elixir + summary.elixirEarned),
-        gems: summary.isDefense && summary.victory ? prev.gems + 10 : prev.gems,
-        trophies: Math.max(0, prev.trophies + summary.trophiesDelta),
-        army: summary.isDefense ? prev.army : remainingArmy,
-        spells: summary.isDefense ? prev.spells : remainingSpells,
-        starBonusStars: nextStarProgress,
-        warLeague: nextWar,
-        wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
-        totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
-        dailyQuests: {
-          ...prev.dailyQuests,
-          raidsWon: prev.dailyQuests.raidsWon + (!summary.isDefense && summary.victory ? 1 : 0),
-          spellsCast: prev.dailyQuests.spellsCast + summary.spellsUsed,
-        },
-        stats: {
-          ...prev.stats,
-          totalStarsEarned: prev.stats.totalStarsEarned + (summary.isDefense ? 0 : summary.stars),
-          spellsCast: prev.stats.spellsCast + summary.spellsUsed,
-          defensesWon: prev.stats.defensesWon + (summary.isDefense && summary.victory ? 1 : 0),
-          totalDefenses: prev.stats.totalDefenses + (summary.isDefense ? 1 : 0),
-        },
-      };
-    });
+    if (starChestReady) {
+      onPushNotification('Ulduz Sandığı hazırdır!', 'Tapşırıqlar bölməsindən böyük mükafatı aç.', 'quests');
+    }
+    if (warEndedInfo) {
+      onPushNotification(
+        'Klan müharibəsi bitdi!',
+        `Nəticə: ${warEndedInfo.playerStars} — ${warEndedInfo.rivalStars} · +${warEndedInfo.medals} medal hazırdır.`,
+        'village'
+      );
+    }
 
     const wasWar = Boolean(summary.isWarAttack);
     setActiveWarTarget(null);
@@ -851,35 +880,36 @@ export function ClashGame({
   };
 
   const handleFinishMatchmaking = () => {
-    setState((prev) => {
-      if (prev.warLeague.status !== 'matching') return prev;
-      const thLevel = getTownHallLevel(prev.buildings);
-      const { rivalClan, enemySlots, league } = generateWarMatch(
-        thLevel,
-        prev.trophies,
-        prev.warLeague.rivalClan?.id
-      );
-      sound.playOpenApp();
-      onPushNotification('Rəqib klan tapıldı!', `${rivalClan.name} (${league.name}) qarşına çıxır.`, 'village');
-      return {
-        ...prev,
-        warLeague: {
-          ...prev.warLeague,
-          status: 'active',
-          leagueId: league.id,
-          rivalClan,
-          enemySlots,
-          attacksLeft: 3,
-          playerStars: 0,
-          rivalStars: 0,
-          rewardsClaimed: false,
-          pendingMedals: 0,
-          pendingBonusGold: 0,
-          pendingBonusElixir: 0,
-          lastOutcome: null,
-        },
-      };
-    });
+    const prev = stateRef.current;
+    if (prev.warLeague.status !== 'matching') return;
+    const thLevel = getTownHallLevel(prev.buildings);
+    const { rivalClan, enemySlots, league } = generateWarMatch(
+      thLevel,
+      prev.trophies,
+      prev.warLeague.rivalClan?.id
+    );
+    const nextState: GameState = {
+      ...prev,
+      warLeague: {
+        ...prev.warLeague,
+        status: 'active',
+        leagueId: league.id,
+        rivalClan,
+        enemySlots,
+        attacksLeft: 3,
+        playerStars: 0,
+        rivalStars: 0,
+        rewardsClaimed: false,
+        pendingMedals: 0,
+        pendingBonusGold: 0,
+        pendingBonusElixir: 0,
+        lastOutcome: null,
+      },
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+    sound.playOpenApp();
+    onPushNotification('Rəqib klan tapıldı!', `${rivalClan.name} (${league.name}) qarşına çıxır.`, 'village');
   };
 
   const handleAttackWarSlot = (slot: WarTargetSlot) => {

@@ -38,6 +38,10 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
   }, []);
 
+  const clearDrawerSignal = useCallback(() => {
+    setOpenDrawerSignal(null);
+  }, []);
+
   const pushNotification = useCallback(
     (title: string, body: string, action?: 'village' | 'quests' | 'army') => {
       sound.playNotification();
@@ -205,7 +209,7 @@ export default function App() {
           isNight={isNight}
           backSignal={backSignal}
           openDrawerSignal={openDrawerSignal}
-          onClearDrawerSignal={() => setOpenDrawerSignal(null)}
+          onClearDrawerSignal={clearDrawerSignal}
           onPushNotification={pushNotification}
           onNotify={notify}
         />
