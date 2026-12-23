@@ -138,6 +138,25 @@ export interface TroopDefinition {
   color: string;
 }
 
+export interface SuperTroopDefinition {
+  baseType: TroopType;
+  superName: string;
+  abilityName: string;
+  shortDesc: string;
+  darkElixirCost: number;
+  minLevel: number;
+  hpMult: number;
+  damageMult: number;
+  speedMult: number;
+  rangeBonus: number;
+  splashBonus: number;
+  wallMultBonus?: number;
+  accentColor: string;
+  glowColor: string;
+}
+
+export type SuperTroopBoosts = Partial<Record<TroopType, number>>;
+
 export interface SpellDefinition {
   type: SpellType;
   name: string;
@@ -253,6 +272,7 @@ export interface BattleReplayEvent {
   kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
   unitType?: TroopType | 'king' | 'queen' | 'warden';
   skinId?: KingSkinId | QueenSkinId;
+  isSuper?: boolean;
   isEnemy?: boolean;
   spellType?: SpellType;
   x: number;
@@ -334,6 +354,7 @@ export interface GameState {
   troopLevels: TroopLevels;
   spellLevels: SpellLevels;
   activeResearch: ResearchItem | null;
+  superTroopBoosts?: SuperTroopBoosts;
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
@@ -441,6 +462,7 @@ export interface RaidUnitState {
   type: TroopType | 'king' | 'queen' | 'warden';
   skinId?: KingSkinId | QueenSkinId;
   heroLevel?: number;
+  isSuper?: boolean;
   isEnemy?: boolean;
   x: number;
   y: number;

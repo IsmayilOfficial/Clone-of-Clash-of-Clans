@@ -4,6 +4,7 @@ interface TroopSpriteProps {
   type: TroopType | 'king' | 'queen' | 'warden';
   facing?: number;
   isEnemy?: boolean;
+  isSuper?: boolean;
   skinId?: KingSkinId | QueenSkinId;
   heroLevel?: number;
   abilityActive?: boolean;
@@ -14,15 +15,17 @@ export function TroopSprite({
   type,
   facing = 1,
   isEnemy = false,
+  isSuper = false,
   skinId,
   heroLevel = 1,
   abilityActive = false,
   className = 'w-full h-full',
 }: TroopSpriteProps) {
   const transform = facing < 0 ? 'scale(-1, 1)' : undefined;
-  const tunicColor = isEnemy ? '#dc2626' : '#d97706';
+  const tunicColor = isEnemy ? '#dc2626' : isSuper ? '#f59e0b' : '#d97706';
 
-  switch (type) {
+  const renderSvg = () => {
+    switch (type) {
     case 'barbarian':
       return (
         <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
@@ -623,5 +626,33 @@ export function TroopSprite({
           <path d="M12 46 Q34 58 56 44" fill="none" stroke="#fb923c" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
         </svg>
       );
+    }
+  };
+
+  if (!isSuper) {
+    return renderSvg();
   }
+
+  return (
+    <div className={`relative ${className}`}>
+      <div
+        className="absolute inset-0 rounded-full pointer-events-none"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(251,191,36,0.42) 0%, rgba(217,70,239,0.22) 56%, transparent 74%)',
+        }}
+      />
+      <div className="relative w-full h-full drop-shadow-[0_0_6px_rgba(251,191,36,0.9)]">
+        {renderSvg()}
+      </div>
+      <svg
+        viewBox="0 0 20 20"
+        className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 pointer-events-none drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]"
+        aria-hidden="true"
+      >
+        <circle cx="10" cy="10" r="9" fill="#fbbf24" stroke="#78350f" strokeWidth="1.5" />
+        <polygon points="11,3 5,11 10,11 9,17 15,9 10,9" fill="#7c2d12" />
+      </svg>
+    </div>
+  );
 }

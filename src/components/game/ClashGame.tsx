@@ -7,6 +7,7 @@ import {
   DAILY_QUEST_DEFS,
   formatNumber,
   generateAllianceDonation,
+  getActiveSuperTroopTypes,
   getArmyCapacity,
   getArmyUsed,
   getBuilderCapacity,
@@ -33,9 +34,11 @@ import {
   getWardenStats,
   GRID_COLS,
   GRID_ROWS,
+  isSuperTroopActive,
   KING_SKINS,
   MAGIC_ITEM_DEFS,
   MAGIC_ITEM_ORDER,
+  MAX_ACTIVE_SUPER_TROOPS,
   MAX_MAGIC_ITEM_STACK,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
@@ -43,6 +46,8 @@ import {
   RESOURCE_POTION_MULTIPLIER,
   snapshotBuildingPositions,
   SPELL_DEFS,
+  SUPER_TROOP_DEFS,
+  SUPER_TROOP_DURATION_SEC,
   TRAINING_POTION_DURATION_SEC,
   TRAINING_POTION_MULTIPLIER,
   TROOP_DEFS,
@@ -955,6 +960,91 @@ export function ClashGame({
         : SPELL_DEFS[done.type as SpellType].name;
     onLogActivity('army', 'Tədqiqat sürətləndirildi', `${rName} Sv. ${nextLv}`);
     onNotify(`${rName} Sv. ${nextLv} tamamlandı!`);
+  };
+
+  const handleActivateSuperTroop = (type: TroopType) => {
+    const prev = stateRef.current;
+    const labLevel = getLaboratoryLevel(prev.buildings);
+    const labBuilding = prev.buildings.find((b) => b.type === 'laboratory');
+    if (labLevel === 0 || labBuilding?.buildEndsAt) {
+      sound.playError();
+      onNotify('Super çevirmə üçün əvvəlcə Laboratoriyanı hazır vəziyyətə gətir!');
+      return;
+    }
+
+    const thLevel = getTownHallLevel(prev.buildings);
+    const baseDef = TROOP_DEFS[type];
+    const superDef = SUPER_TROOP_DEFS[type];
+    const lv = prev.troopLevels[type] || 1;
+    if (thLevel < baseDef.unlockTH) {
+      sound.playError();
+      onNotify(`${baseDef.name} üçün TH ${baseDef.unlockTH} lazımdır!`);
+      return;
+    }
+    if (lv < superDef.minLevel) {
+      sound.playError();
+      onNotify(`${superDef.superName} üçün ${baseDef.name} Sv. ${superDef.minLevel} olmalıdır!`);
+      return;
+    }
+
+    const now = Date.now();
+    const alreadyActive = isSuperTroopActive(prev.superTroopBoosts, type, now);
+    const activeTypes = getActiveSuperTroopTypes(prev.superTroopBoosts, now);
+    if (!alreadyActive && activeTypes.length >= MAX_ACTIVE_SUPER_TROOPS) {
+      sound.playError();
+      onNotify(`Eyni anda maksimum ${MAX_ACTIVE_SUPER_TROOPS} Super Qoşun aktiv ola bilər!`);
+      return;
+    }
+
+    if (prev.darkElixir < superDef.darkElixirCost) {
+      sound.playError();
+      onNotify(`Kifayət qədər Qara Eliksir yoxdur (${superDef.darkElixirCost} lazımdır)!`);
+      return;
+    }
+
+    const endsAt = now + SUPER_TROOP_DURATION_SEC * 1000;
+    sound.playVictory();
+    setState((curr) => {
+      // Prune expired boosts while setting the new expiry
+      const cleaned: Partial<Record<TroopType, number>> = {};
+      for (const t of TROOP_ORDER) {
+        const exp = curr.superTroopBoosts?.[t];
+        if (typeof exp === 'number' && exp > now) cleaned[t] = exp;
+      }
+      cleaned[type] = endsAt;
+      return {
+        ...curr,
+        darkElixir: curr.darkElixir - superDef.darkElixirCost,
+        superTroopBoosts: cleaned,
+      };
+    });
+
+    const lab = prev.buildings.find((b) => b.type === 'laboratory');
+    if (lab) {
+      spawnFloatAt(lab.x, lab.y, 3, 3, `${superDef.superName}!`, superDef.accentColor);
+    }
+    const readyCount = prev.army[type] || 0;
+    const convertNote = readyCount > 0 ? ` (${readyCount} əsgər çevrildi!)` : '';
+    onLogActivity(
+      'army',
+      `${superDef.superName} aktivləşdi`,
+      `${alreadyActive ? 'Müddət yeniləndi' : '12 dəqiqəlik Super çevirmə'}${convertNote}`
+    );
+    onNotify(`${superDef.superName} aktivləşdi!${convertNote}`);
+  };
+
+  const handleDeactivateSuperTroop = (type: TroopType) => {
+    const superDef = SUPER_TROOP_DEFS[type];
+    sound.playTap();
+    setState((curr) => {
+      const next = { ...(curr.superTroopBoosts ?? {}) };
+      delete next[type];
+      return {
+        ...curr,
+        superTroopBoosts: next,
+      };
+    });
+    onNotify(`${superDef.superName} çevirməsi dayandırıldı.`);
   };
 
   const handleToggleInfernoMode = (id: string) => {
@@ -2333,6 +2423,7 @@ export function ClashGame({
       <RaidView
         availableArmy={state.army}
         troopLevels={state.troopLevels}
+        superTroopBoosts={state.superTroopBoosts}
         spellLevels={state.spellLevels}
         kingLevel={state.kingLevel}
         queenLevel={state.queenLevel}
@@ -2500,6 +2591,7 @@ export function ClashGame({
           buildings={state.buildings}
           army={state.army}
           troopLevels={state.troopLevels}
+          superTroopBoosts={state.superTroopBoosts}
           kingLevel={state.kingLevel}
           queenLevel={state.queenLevel}
           wardenLevel={state.wardenLevel || 1}
@@ -2540,13 +2632,17 @@ export function ClashGame({
           buildings={state.buildings}
           troopLevels={state.troopLevels}
           spellLevels={state.spellLevels}
+          army={state.army}
           activeResearch={state.activeResearch}
+          superTroopBoosts={state.superTroopBoosts}
           elixir={state.elixir}
           darkElixir={state.darkElixir}
           gems={state.gems}
           nowMs={nowMs}
           onStartResearch={handleStartResearch}
           onFinishResearchWithGems={handleFinishResearchWithGems}
+          onActivateSuperTroop={handleActivateSuperTroop}
+          onDeactivateSuperTroop={handleDeactivateSuperTroop}
           onClose={() => setLabOpen(false)}
         />
       )}

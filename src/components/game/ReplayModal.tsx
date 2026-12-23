@@ -41,6 +41,7 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
       id: string;
       type: NonNullable<(typeof replay.events)[number]['unitType']>;
       skinId?: (typeof replay.events)[number]['skinId'];
+      isSuper?: boolean;
       x: number;
       y: number;
       isEnemy?: boolean;
@@ -128,6 +129,7 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
           id: `u-${i}`,
           type: ev.unitType,
           skinId: ev.skinId,
+          isSuper: ev.isSuper,
           x: ev.x + (tx - ev.x) * progress,
           y: ev.y + (ty - ev.y) * progress,
           isEnemy: ev.isEnemy,
@@ -262,7 +264,7 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
                   aspectRatio: '1 / 1',
                 }}
               >
-                <TroopSprite type={u.type} skinId={u.skinId} isEnemy={u.isEnemy} />
+                <TroopSprite type={u.type} skinId={u.skinId} isSuper={u.isSuper} isEnemy={u.isEnemy} />
               </div>
             ))}
 

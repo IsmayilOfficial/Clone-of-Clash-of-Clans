@@ -38,10 +38,12 @@ import {
   getWardenStats,
   GRID_COLS,
   GRID_ROWS,
+  isSuperTroopActive,
   KING_SKINS,
   QUEEN_SKINS,
   SPELL_DEFS,
   SPELL_ORDER,
+  SUPER_TROOP_DEFS,
   TROOP_DEFS,
   TROOP_ORDER,
 } from '../../game/config';
@@ -65,6 +67,7 @@ import type {
   SpellCounts,
   SpellLevels,
   SpellType,
+  SuperTroopBoosts,
   TroopLevels,
   TroopType,
 } from '../../game/types';
@@ -86,6 +89,7 @@ const BATTLE_DURATION_SEC = 100;
 interface RaidViewProps {
   availableArmy: ArmyCounts;
   troopLevels: TroopLevels;
+  superTroopBoosts?: SuperTroopBoosts;
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
@@ -222,7 +226,8 @@ function makeUnit(
   gx: number,
   gy: number,
   level: number,
-  isEnemy = false
+  isEnemy = false,
+  isSuper = false
 ): RaidUnitState {
   if (type === 'king') {
     const k = getKingStats(level);
@@ -294,21 +299,22 @@ function makeUnit(
     };
   }
   const def = TROOP_DEFS[type];
-  const scaled = getTroopScaledStats(type, level);
+  const scaled = getTroopScaledStats(type, level, isSuper);
   return {
     id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     type,
+    isSuper,
     isEnemy,
     x: gx,
     y: gy,
     hp: scaled.hp,
     maxHp: scaled.hp,
     damage: scaled.damage,
-    speed: def.speed,
-    range: def.range,
+    speed: scaled.speed,
+    range: scaled.range,
     attackInterval: def.attackInterval,
-    splashRadius: def.splashRadius,
-    wallDamageMultiplier: def.wallDamageMultiplier,
+    splashRadius: scaled.splashRadius,
+    wallDamageMultiplier: scaled.wallDamageMultiplier,
     prefersDefense: def.prefersDefense,
     prefersWalls: def.prefersWalls,
     isFlying: def.isFlying,
@@ -325,6 +331,7 @@ function makeUnit(
 export function RaidView({
   availableArmy,
   troopLevels,
+  superTroopBoosts = {},
   kingLevel,
   queenLevel,
   wardenLevel,
@@ -416,6 +423,7 @@ export function RaidView({
   const ccDeployedRef = useRef(false);
   const spellsUsedRef = useRef(0);
   const simTimeRef = useRef(0);
+  const battleOpenedAtRef = useRef(Date.now());
   const hitStopUntilRef = useRef(0);
   const finishedRef = useRef(false);
   const remainingArmyRef = useRef<ArmyCounts>({ ...availableArmy });
@@ -999,18 +1007,28 @@ export function RaidView({
 
     const jitterX = (Math.random() - 0.5) * 0.35;
     const jitterY = (Math.random() - 0.5) * 0.35;
+    const isSuper = isSuperTroopActive(superTroopBoosts, tType, battleOpenedAtRef.current);
     const unit = makeUnit(
       tType,
       Math.max(0.35, Math.min(GRID_COLS - 0.35, gridX + 0.5 + jitterX)),
       Math.max(0.35, Math.min(GRID_ROWS - 0.35, gridY + 0.5 + jitterY)),
-      troopLevels[tType] || 1
+      troopLevels[tType] || 1,
+      false,
+      isSuper
     );
     unitsRef.current.push(unit);
     deployedCountRef.current += 1;
     deployedHousingRef.current += TROOP_DEFS[tType].housing;
-    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'deploy', unitType: tType, x: unit.x, y: unit.y });
+    replayEventsRef.current.push({
+      t: simTimeRef.current,
+      kind: 'deploy',
+      unitType: tType,
+      isSuper,
+      x: unit.x,
+      y: unit.y,
+    });
     sound.playDeploy();
-    pushExplosion(unit.x, unit.y, 34, TROOP_DEFS[tType].color);
+    pushExplosion(unit.x, unit.y, isSuper ? 44 : 34, isSuper ? SUPER_TROOP_DEFS[tType].accentColor : TROOP_DEFS[tType].color);
 
     const updatedArmy = { ...remainingArmyRef.current, [tType]: available - 1 };
     remainingArmyRef.current = updatedArmy;
@@ -2596,6 +2614,8 @@ export function RaidView({
                       ? 'rounded-full ring-2 ring-amber-200 drop-shadow-[0_0_12px_rgba(253,224,71,0.95)]'
                       : isRaged
                       ? 'drop-shadow-[0_0_8px_rgba(232,121,249,0.95)]'
+                      : u.isSuper
+                      ? 'drop-shadow-[0_0_9px_rgba(251,191,36,0.92)]'
                       : (u.type === 'king' || u.type === 'queen') && (u.heroLevel ?? 1) >= 4
                       ? 'drop-shadow-[0_0_7px_rgba(251,191,36,0.75)]'
                       : ''
@@ -2605,6 +2625,7 @@ export function RaidView({
                     type={u.type}
                     facing={u.facing}
                     isEnemy={u.isEnemy}
+                    isSuper={u.isSuper}
                     skinId={u.skinId ?? (u.type === 'king' ? kingSkin : u.type === 'queen' ? queenSkin : undefined)}
                     heroLevel={u.heroLevel ?? (u.type === 'king' ? kingLevel : u.type === 'queen' ? queenLevel : 1)}
                     abilityActive={(u.abilityUntil ?? 0) > simTimeRef.current}
@@ -2789,6 +2810,8 @@ export function RaidView({
             const def = TROOP_DEFS[type];
             const count = remainingArmy[type] || 0;
             const active = selection.kind === 'troop' && selection.type === type && count > 0;
+            const isSuper = isSuperTroopActive(superTroopBoosts, type, battleOpenedAtRef.current);
+            const displayName = isSuper ? SUPER_TROOP_DEFS[type].superName : def.name;
             return (
               <button
                 key={type}
@@ -2798,19 +2821,28 @@ export function RaidView({
                   sound.playTap();
                   setSelection({ kind: 'troop', type });
                 }}
-                className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[54px] shrink-0 transition-all tabular-nums ${
+                className={`relative flex flex-col items-center px-2 py-1 rounded-xl border min-w-[56px] shrink-0 transition-all tabular-nums ${
                   active
                     ? 'bg-amber-500/25 border-amber-400 scale-105 cursor-pointer'
+                    : isSuper && count > 0
+                    ? 'bg-gradient-to-b from-amber-500/20 to-fuchsia-500/10 border-amber-400/55 hover:border-amber-300 cursor-pointer'
                     : count > 0
                     ? 'bg-neutral-800/85 border-white/15 hover:bg-neutral-700 cursor-pointer'
                     : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
                 }`}
               >
+                {isSuper && (
+                  <span className="absolute -top-1.5 right-1 px-1 rounded bg-amber-400 text-[8px] font-black text-neutral-950 leading-tight">
+                    SUPER
+                  </span>
+                )}
                 <div className="w-7 h-7 sm:w-8 sm:h-8">
-                  <TroopSprite type={type} />
+                  <TroopSprite type={type} isSuper={isSuper} />
                 </div>
-                <span className="text-[10px] font-bold text-white leading-tight truncate max-w-[58px]">
-                  {def.name.split(' ')[0]}
+                <span className={`text-[10px] font-bold leading-tight truncate max-w-[60px] ${isSuper ? 'text-amber-200' : 'text-white'}`}>
+                  {isSuper && displayName.startsWith('Super ')
+                    ? `S. ${displayName.slice(6).split(' ')[0]}`
+                    : displayName.split(' ')[0]}
                 </span>
                 <span className={`text-[10px] font-extrabold leading-tight ${count > 0 ? 'text-amber-300' : 'text-neutral-500'}`}>
                   ×{count}

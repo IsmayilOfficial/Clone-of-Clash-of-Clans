@@ -18,6 +18,8 @@ import type {
   SpellDefinition,
   SpellLevels,
   SpellType,
+  SuperTroopBoosts,
+  SuperTroopDefinition,
   TroopDefinition,
   TroopLevels,
   TroopType,
@@ -786,6 +788,197 @@ export const TROOP_ORDER: TroopType[] = [
   'pekka',
 ];
 
+export const SUPER_TROOP_DURATION_SEC = 720; // 12 minutes
+export const MAX_ACTIVE_SUPER_TROOPS = 2;
+
+export const SUPER_TROOP_DEFS: Record<TroopType, SuperTroopDefinition> = {
+  barbarian: {
+    baseType: 'barbarian',
+    superName: 'Super Barbar',
+    abilityName: 'Qəzəb Başlanğıcı',
+    shortDesc: 'Daha iri qılınc və alovlu zireh. +65% can, +55% zərər və +25% sürətlə hücum edir.',
+    darkElixirCost: 120,
+    minLevel: 1,
+    hpMult: 1.65,
+    damageMult: 1.55,
+    speedMult: 1.25,
+    rangeBonus: 0,
+    splashBonus: 0,
+    accentColor: '#fbbf24',
+    glowColor: '#f59e0b',
+  },
+  archer: {
+    baseType: 'archer',
+    superName: 'Super Oxçu',
+    abilityName: 'Dəlici Ox',
+    shortDesc: 'Uzunməsafəli pirsinq oxları ilə qüllələri uzaqdan vurur (+1.2 məsafə, +50% zərər).',
+    darkElixirCost: 130,
+    minLevel: 1,
+    hpMult: 1.55,
+    damageMult: 1.5,
+    speedMult: 1.15,
+    rangeBonus: 1.2,
+    splashBonus: 0,
+    accentColor: '#38bdf8',
+    glowColor: '#ec4899',
+  },
+  giant: {
+    baseType: 'giant',
+    superName: 'Super Nəhəng',
+    abilityName: 'Titan Yumruğu',
+    shortDesc: 'Ağır zirehli qala qıran. +75% can və divarlara 2.5× əlavə zərər vurur.',
+    darkElixirCost: 170,
+    minLevel: 2,
+    hpMult: 1.75,
+    damageMult: 1.45,
+    speedMult: 1.12,
+    rangeBonus: 0,
+    splashBonus: 0,
+    wallMultBonus: 1.5,
+    accentColor: '#fb923c',
+    glowColor: '#ea580c',
+  },
+  wall_breaker: {
+    baseType: 'wall_breaker',
+    superName: 'Super Divar Sındıran',
+    abilityName: 'Meqa Çəllək',
+    shortDesc: 'Zirehli bomba çəlləyi daşıyır. +120% can, +30% sürət və daha geniş partlayış.',
+    darkElixirCost: 140,
+    minLevel: 1,
+    hpMult: 2.2,
+    damageMult: 1.65,
+    speedMult: 1.3,
+    rangeBonus: 0,
+    splashBonus: 0.7,
+    wallMultBonus: 1.0,
+    accentColor: '#22d3ee',
+    glowColor: '#f97316',
+  },
+  wizard: {
+    baseType: 'wizard',
+    superName: 'Super Sehrbaz',
+    abilityName: 'Zəncirvari Alov',
+    shortDesc: 'Geniş sahəyə yayılan elektrik-alov kürələri atır (+55% zərər, +0.55 sahə).',
+    darkElixirCost: 185,
+    minLevel: 2,
+    hpMult: 1.55,
+    damageMult: 1.55,
+    speedMult: 1.15,
+    rangeBonus: 0.45,
+    splashBonus: 0.55,
+    accentColor: '#c084fc',
+    glowColor: '#a855f7',
+  },
+  balloon: {
+    baseType: 'balloon',
+    superName: 'Roket Şarı',
+    abilityName: 'Turboreaktiv Uçuş',
+    shortDesc: 'Şimşək sürətli reaktiv hava bombardmançısı (+45% sürət, +60% zərər).',
+    darkElixirCost: 200,
+    minLevel: 2,
+    hpMult: 1.5,
+    damageMult: 1.6,
+    speedMult: 1.45,
+    rangeBonus: 0.2,
+    splashBonus: 0.4,
+    accentColor: '#f43f5e',
+    glowColor: '#fb7185',
+  },
+  dragon: {
+    baseType: 'dragon',
+    superName: 'Super Əjdaha',
+    abilityName: 'Qovurucu Şüa',
+    shortDesc: 'Davamlı alov nəfəsi ilə hədəfləri yandırır (+60% can, +55% zərər, +0.75 sahə).',
+    darkElixirCost: 260,
+    minLevel: 2,
+    hpMult: 1.6,
+    damageMult: 1.55,
+    speedMult: 1.18,
+    rangeBonus: 0.35,
+    splashBonus: 0.75,
+    accentColor: '#f97316',
+    glowColor: '#facc15',
+  },
+  minion: {
+    baseType: 'minion',
+    superName: 'Super Minyon',
+    abilityName: 'Qaranlıq Raket',
+    shortDesc: 'Müdafiə dairəsindən kənarda qalaraq uzaqmənzilli zərbələr vurur (+1.5 məsafə).',
+    darkElixirCost: 165,
+    minLevel: 2,
+    hpMult: 1.8,
+    damageMult: 1.65,
+    speedMult: 1.15,
+    rangeBonus: 1.5,
+    splashBonus: 0,
+    accentColor: '#a855f7',
+    glowColor: '#e879f9',
+  },
+  hog_rider: {
+    baseType: 'hog_rider',
+    superName: 'Super Donuz Süvarisi',
+    abilityName: 'İldırım Çəkici',
+    shortDesc: 'Divarları aşan zirehli süvari. +65% can, +50% zərər və +20% sürət.',
+    darkElixirCost: 215,
+    minLevel: 2,
+    hpMult: 1.65,
+    damageMult: 1.5,
+    speedMult: 1.2,
+    rangeBonus: 0,
+    splashBonus: 0,
+    accentColor: '#fbbf24',
+    glowColor: '#b45309',
+  },
+  valkyrie: {
+    baseType: 'valkyrie',
+    superName: 'Super Valkiriya',
+    abilityName: 'Fırtına Baltası',
+    shortDesc: 'Daha geniş 360° fırlanan balta zərbəsi (+60% can, +55% zərər, +0.45 sahə).',
+    darkElixirCost: 230,
+    minLevel: 2,
+    hpMult: 1.6,
+    damageMult: 1.55,
+    speedMult: 1.18,
+    rangeBonus: 0.15,
+    splashBonus: 0.45,
+    accentColor: '#fb7185',
+    glowColor: '#f97316',
+  },
+  pekka: {
+    baseType: 'pekka',
+    superName: 'Meqa P.E.K.K.A',
+    abilityName: 'İkiqat Qılınc',
+    shortDesc: 'Əfsanəvi enerji zirehi və sarsıdıcı qılınc (+55% can, +60% zərər, +20% sürət).',
+    darkElixirCost: 290,
+    minLevel: 2,
+    hpMult: 1.55,
+    damageMult: 1.6,
+    speedMult: 1.2,
+    rangeBonus: 0.15,
+    splashBonus: 0.35,
+    accentColor: '#60a5fa',
+    glowColor: '#e879f9',
+  },
+};
+
+export function isSuperTroopActive(
+  boosts: SuperTroopBoosts | undefined,
+  type: TroopType,
+  nowMs = Date.now()
+): boolean {
+  if (!boosts) return false;
+  const endsAt = boosts[type];
+  return typeof endsAt === 'number' && endsAt > nowMs;
+}
+
+export function getActiveSuperTroopTypes(
+  boosts: SuperTroopBoosts | undefined,
+  nowMs = Date.now()
+): TroopType[] {
+  if (!boosts) return [];
+  return TROOP_ORDER.filter((t) => isSuperTroopActive(boosts, t, nowMs));
+}
+
 export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
   heal: {
     type: 'heal',
@@ -1071,19 +1264,36 @@ export function getWardenAbilityStats(level: number) {
   };
 }
 
-export function getTroopScaledStats(type: TroopType, level: number) {
+export function getTroopScaledStats(type: TroopType, level: number, isSuper = false) {
   const def = TROOP_DEFS[type];
+  const superDef = SUPER_TROOP_DEFS[type];
   const mult = 1 + (Math.max(1, level) - 1) * 0.18;
   const isDark = Boolean(def.darkElixirCost && def.darkElixirCost > 0);
   const upgradeCost = isDark
     ? Math.round((160 + (def.darkElixirCost ?? 15) * 8) * Math.pow(1.42, level - 1) / 10) * 10
     : Math.round((850 + def.elixirCost * 3.5) * Math.pow(1.55, level - 1) / 50) * 50;
+  const baseHp = Math.round(def.hp * mult);
+  const baseDamage = Math.round(def.damage * mult);
+  const hp = isSuper ? Math.round(baseHp * superDef.hpMult) : baseHp;
+  const damage = isSuper ? Math.round(baseDamage * superDef.damageMult) : baseDamage;
+  const speed = isSuper ? Number((def.speed * superDef.speedMult).toFixed(2)) : def.speed;
+  const range = isSuper ? Number((def.range + superDef.rangeBonus).toFixed(2)) : def.range;
+  const splashRadius = isSuper
+    ? (def.splashRadius ?? 0) + superDef.splashBonus || undefined
+    : def.splashRadius;
+  const wallDamageMultiplier = isSuper
+    ? (def.wallDamageMultiplier ?? 1) + (superDef.wallMultBonus ?? 0)
+    : def.wallDamageMultiplier;
   return {
-    hp: Math.round(def.hp * mult),
-    damage: Math.round(def.damage * mult),
+    hp,
+    damage,
+    speed,
+    range,
+    splashRadius,
+    wallDamageMultiplier,
     upgradeCost,
     isDark,
-    researchTimeSec: Math.round((9 + def.housing * 2 + (level - 1) * 4)),
+    researchTimeSec: Math.round(9 + def.housing * 2 + (level - 1) * 4),
   };
 }
 
@@ -1596,6 +1806,7 @@ export function createInitialGameState(): GameState {
     troopLevels: createInitialTroopLevels(),
     spellLevels: createInitialSpellLevels(),
     activeResearch: null,
+    superTroopBoosts: {},
     kingLevel: 1,
     queenLevel: 1,
     wardenLevel: 1,

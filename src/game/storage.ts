@@ -135,6 +135,10 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
           parsed.activeResearch && typeof parsed.activeResearch === 'object'
             ? parsed.activeResearch
             : null,
+        superTroopBoosts:
+          parsed.superTroopBoosts && typeof parsed.superTroopBoosts === 'object'
+            ? parsed.superTroopBoosts
+            : {},
         spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
         kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
         queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
@@ -274,6 +278,10 @@ export function importSaveJson(raw: string): GameState | null {
         parsed.activeResearch && typeof parsed.activeResearch === 'object'
           ? parsed.activeResearch
           : null,
+      superTroopBoosts:
+        parsed.superTroopBoosts && typeof parsed.superTroopBoosts === 'object'
+          ? parsed.superTroopBoosts
+          : {},
       spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
       kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
       queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,

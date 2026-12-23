@@ -35,11 +35,13 @@ import {
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
   getWardenStats,
+  isSuperTroopActive,
   KING_SKINS,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
   SPELL_DEFS,
   SPELL_ORDER,
+  SUPER_TROOP_DEFS,
   TRAINING_POTION_MULTIPLIER,
   TROOP_DEFS,
   TROOP_ORDER,
@@ -51,6 +53,7 @@ import type {
   QueenSkinId,
   SpellCounts,
   SpellType,
+  SuperTroopBoosts,
   TrainingItem,
   TroopLevels,
   TroopType,
@@ -61,6 +64,7 @@ interface TrainDrawerProps {
   buildings: BuildingInstance[];
   army: ArmyCounts;
   troopLevels: TroopLevels;
+  superTroopBoosts?: SuperTroopBoosts;
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
@@ -95,6 +99,7 @@ export function TrainDrawer({
   buildings,
   army,
   troopLevels,
+  superTroopBoosts = {},
   kingLevel,
   queenLevel,
   wardenLevel,
@@ -305,7 +310,10 @@ export function TrainDrawer({
                           className="relative group w-14 h-16 rounded-xl bg-neutral-900 border border-white/10 hover:border-rose-400/50 p-1 shrink-0 flex flex-col items-center justify-between cursor-pointer"
                         >
                           <div className="w-9 h-9">
-                            <TroopSprite type={item.type} />
+                            <TroopSprite
+                              type={item.type}
+                              isSuper={isSuperTroopActive(superTroopBoosts, item.type, nowMs)}
+                            />
                           </div>
                           <span className="text-[10px] font-semibold text-neutral-300 tabular-nums">
                             {idx === 0 ? formatDuration(itemRemaining) : 'Növbə'}
@@ -330,7 +338,9 @@ export function TrainDrawer({
                 {TROOP_ORDER.map((type) => {
                   const def = TROOP_DEFS[type];
                   const lv = troopLevels[type] || 1;
-                  const scaled = getTroopScaledStats(type, lv);
+                  const isSuper = isSuperTroopActive(superTroopBoosts, type, nowMs);
+                  const superDef = SUPER_TROOP_DEFS[type];
+                  const scaled = getTroopScaledStats(type, lv, isSuper);
                   const locked = thLevel < def.unlockTH;
                   const effectiveTime = Math.max(1, def.trainTime / speedMult);
                   const isDarkTroop = Boolean(def.darkElixirCost && def.darkElixirCost > 0);
@@ -345,17 +355,26 @@ export function TrainDrawer({
                       className={`flex flex-col rounded-xl border p-3.5 ${
                         locked
                           ? 'bg-neutral-900/50 border-white/5 opacity-65'
+                          : isSuper
+                          ? 'bg-gradient-to-br from-amber-500/15 via-neutral-800/80 to-fuchsia-500/10 border-amber-400/55'
                           : 'bg-neutral-800/75 border-white/10'
                       }`}
                     >
                       <div className="flex items-center gap-3 mb-2.5">
                         <div className="w-14 h-14 rounded-xl bg-emerald-950/60 border border-white/10 p-1 shrink-0">
-                          <TroopSprite type={type} />
+                          <TroopSprite type={type} isSuper={isSuper} />
                         </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="font-display text-sm font-bold text-white truncate">{def.name}</h3>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <h3 className="font-display text-sm font-bold text-white truncate">
+                              {isSuper ? superDef.superName : def.name}
+                            </h3>
                             <span className="text-[10px] font-bold text-amber-300 tabular-nums">Sv.{lv}</span>
+                            {isSuper && (
+                              <span className="px-1.5 py-0.2 rounded bg-amber-400/25 border border-amber-300/45 text-[9px] font-extrabold text-amber-200">
+                                SUPER
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-emerald-300 font-semibold tabular-nums">
                             Hazır: {army[type] || 0}
@@ -367,12 +386,18 @@ export function TrainDrawer({
                       </div>
 
                       <p className="text-xs text-neutral-300 leading-snug mb-2.5 flex-1">
-                        {def.shortDesc}
+                        {isSuper ? superDef.shortDesc : def.shortDesc}
                       </p>
 
                       <div className="flex items-center gap-3 text-[11px] text-neutral-300 tabular-nums mb-3 pt-2 border-t border-white/10">
-                        <span className="flex items-center gap-1"><Heart className="w-3 h-3 text-rose-400" />{scaled.hp}</span>
-                        <span className="flex items-center gap-1"><Swords className="w-3 h-3 text-amber-400" />{scaled.damage}</span>
+                        <span className={`flex items-center gap-1 ${isSuper ? 'text-emerald-300 font-bold' : ''}`}>
+                          <Heart className="w-3 h-3 text-rose-400" />
+                          {scaled.hp}
+                        </span>
+                        <span className={`flex items-center gap-1 ${isSuper ? 'text-amber-300 font-bold' : ''}`}>
+                          <Swords className="w-3 h-3 text-amber-400" />
+                          {scaled.damage}
+                        </span>
                         <span className="flex items-center gap-1"><Clock className="w-3 h-3 text-neutral-400" />{effectiveTime.toFixed(1)}s</span>
                       </div>
 
