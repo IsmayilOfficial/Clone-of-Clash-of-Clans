@@ -611,6 +611,65 @@ export function getBuilderCapacity(buildings: BuildingInstance[]): number {
   return Math.max(2, Math.min(5, houses));
 }
 
+export function getClanCastleLevel(buildings: BuildingInstance[]): number {
+  const cc = buildings.find((b) => b.type === 'clan_castle');
+  return cc ? cc.level : 0;
+}
+
+export function getClanCastleCapacity(buildings: BuildingInstance[]): number {
+  const level = getClanCastleLevel(buildings);
+  if (level <= 0) return 0;
+  return 10 + (level - 1) * 5;
+}
+
+export function getClanCastleTreasuryCap(buildings: BuildingInstance[]): number {
+  const level = getClanCastleLevel(buildings);
+  if (level <= 0) return 0;
+  return 5000 + (level - 1) * 4000;
+}
+
+export function getClanCastleHousingUsed(troops: Record<string, number>): number {
+  let total = 0;
+  for (const t of TROOP_ORDER) {
+    total += (troops[t] || 0) * TROOP_DEFS[t].housing;
+  }
+  return total;
+}
+
+export function generateAllianceDonation(
+  capacity: number,
+  castleLevel: number
+): Record<string, number> {
+  const troops: Record<string, number> = {};
+  let remaining = capacity;
+  const addTroop = (type: TroopType, maxUnits: number) => {
+    const housing = TROOP_DEFS[type].housing;
+    let added = 0;
+    while (added < maxUnits && remaining >= housing) {
+      troops[type] = (troops[type] || 0) + 1;
+      remaining -= housing;
+      added += 1;
+    }
+  };
+
+  if (castleLevel >= 4 && remaining >= TROOP_DEFS.dragon.housing) {
+    addTroop('dragon', 1);
+  }
+  if (castleLevel >= 2 && remaining >= TROOP_DEFS.giant.housing) {
+    addTroop('giant', 1);
+  }
+  if (remaining >= TROOP_DEFS.wizard.housing) {
+    addTroop('wizard', castleLevel >= 3 ? 2 : 1);
+  }
+  if (remaining >= TROOP_DEFS.archer.housing) {
+    addTroop('archer', remaining);
+  }
+  if (remaining >= TROOP_DEFS.barbarian.housing) {
+    addTroop('barbarian', remaining);
+  }
+  return troops;
+}
+
 export function canPlaceBuildingAt(
   buildings: BuildingInstance[],
   obstacles: ObstacleInstance[],
@@ -861,7 +920,7 @@ export function createInitialGameState(): GameState {
     warLeague: createInitialWarLeagueState(),
     magicItems: createInitialMagicItems(),
     magicBoosts: createInitialMagicBoosts(),
-    clanCastleReinforcements: { troops: { archer: 6, giant: 1, wizard: 2 }, count: 9, maxCount: 15 },
+    clanCastleReinforcements: { troops: { archer: 5, giant: 1, wizard: 2 }, count: 15, maxCount: 15 },
     clanCastleLoot: { gold: 3500, elixir: 2800 },
     wins: 0,
     totalRaids: 0,

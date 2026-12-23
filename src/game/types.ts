@@ -316,6 +316,7 @@ export interface RaidSummary {
   isDefense?: boolean;
   isWarAttack?: boolean;
   warSlotId?: string;
+  ccDeployed?: boolean;
 }
 
 export interface RivalClanInfo {

@@ -31,6 +31,9 @@ import {
   getBuildingBuildTime,
   getBuildingMaxHp,
   getBuildingUpgradeCost,
+  getClanCastleCapacity,
+  getClanCastleHousingUsed,
+  getClanCastleTreasuryCap,
   getCollectorCapacity,
   getCollectorRatePerMinute,
   getDefenseDamage,
@@ -88,6 +91,7 @@ interface VillageViewProps {
   questAlertCount: number;
   onOpenWarLeague: () => void;
   warAlert: boolean;
+  onOpenClanCastle: () => void;
   onOpenRaid: () => void;
   floatingTexts: FloatingText[];
 }
@@ -120,6 +124,7 @@ export function VillageView({
   questAlertCount,
   onOpenWarLeague,
   warAlert,
+  onOpenClanCastle,
   onOpenRaid,
   floatingTexts,
 }: VillageViewProps) {
@@ -285,6 +290,12 @@ export function VillageView({
     }
     if (b.type === 'house') {
       return `İnşaatçı dəstəyi · HP ${getBuildingMaxHp(b.type, b.level)}`;
+    }
+    if (b.type === 'clan_castle') {
+      const cap = getClanCastleCapacity(state.buildings);
+      const used = getClanCastleHousingUsed(state.clanCastleReinforcements.troops || {});
+      const tCap = getClanCastleTreasuryCap(state.buildings);
+      return `Dəstək ${used}/${cap} yer · Xəzinə limiti ${formatNumber(tCap)}`;
     }
     return `Yeni binalar, əsgərlər və iksirlər açır`;
   };
@@ -627,6 +638,29 @@ export function VillageView({
                     {formatNumber(collectAmount)}
                   </button>
                 )}
+
+                {/* Floating Clan Castle Treasury Bubble */}
+                {b.type === 'clan_castle' &&
+                  !isBuilding &&
+                  !placingType &&
+                  !movingBuildingId &&
+                  !dragState &&
+                  (state.clanCastleLoot.gold || 0) + (state.clanCastleLoot.elixir || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenClanCastle();
+                      }}
+                      className="absolute left-1/2 top-0 z-30 animate-float-bubble flex items-center gap-1 px-2.5 py-1 rounded-full border border-amber-200 bg-amber-400 text-neutral-950 shadow-lg text-[11px] font-extrabold tabular-nums whitespace-nowrap cursor-pointer transition-transform hover:scale-110"
+                      aria-label="Klan Qəsri xəzinəsini aç"
+                    >
+                      <Shield className="w-3 h-3" />
+                      {formatNumber(
+                        (state.clanCastleLoot.gold || 0) + (state.clanCastleLoot.elixir || 0)
+                      )}
+                    </button>
+                  )}
               </div>
             );
           })}
@@ -764,6 +798,17 @@ export function VillageView({
                   </button>
                 );
               })()}
+
+              {selectedBuilding.type === 'clan_castle' && (
+                <button
+                  type="button"
+                  onClick={onOpenClanCastle}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-neutral-950 text-xs font-extrabold cursor-pointer"
+                >
+                  <Shield className="w-3.5 h-3.5" />
+                  Klan Qəsri
+                </button>
+              )}
 
               <button
                 type="button"

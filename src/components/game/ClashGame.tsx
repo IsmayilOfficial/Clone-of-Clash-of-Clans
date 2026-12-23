@@ -5,11 +5,16 @@ import {
   canPlaceBuildingAt,
   DAILY_QUEST_DEFS,
   formatNumber,
+  generateAllianceDonation,
   getArmyCapacity,
   getArmyUsed,
   getBuilderCapacity,
   getBuildingBuildTime,
   getBuildingUpgradeCost,
+  getClanCastleCapacity,
+  getClanCastleHousingUsed,
+  getClanCastleLevel,
+  getClanCastleTreasuryCap,
   getCollectorCapacity,
   getCollectorRatePerMinute,
   getGemCostForSeconds,
@@ -31,6 +36,7 @@ import {
   TRAINING_POTION_DURATION_SEC,
   TRAINING_POTION_MULTIPLIER,
   TROOP_DEFS,
+  TROOP_ORDER,
 } from '../../game/config';
 import { sound } from '../../game/sound';
 import type {
@@ -52,6 +58,7 @@ import {
   type MedalShopItem,
 } from '../../game/warLeague';
 import { BuildDrawer } from './BuildDrawer';
+import { ClanCastleModal } from './ClanCastleModal';
 import { ClanWarModal } from './ClanWarModal';
 import { MagicItemsDrawer } from './MagicItemsDrawer';
 import { QuestsDrawer } from './QuestsDrawer';
@@ -94,6 +101,7 @@ export function ClashGame({
   const [magicOpen, setMagicOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
+  const [clanCastleOpen, setClanCastleOpen] = useState(false);
   const [activeWarTarget, setActiveWarTarget] = useState<WarTargetSlot | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const stateRef = useRef(state);
@@ -118,6 +126,7 @@ export function ClashGame({
     else if (magicOpen) setMagicOpen(false);
     else if (questsOpen) setQuestsOpen(false);
     else if (warOpen) setWarOpen(false);
+    else if (clanCastleOpen) setClanCastleOpen(false);
     else if (placingType || movingBuildingId) {
       setPlacingType(null);
       setMovingBuildingId(null);
@@ -986,6 +995,14 @@ export function ClashGame({
       trophies: Math.max(0, prev.trophies + summary.trophiesDelta),
       army: summary.isDefense ? prev.army : remainingArmy,
       spells: summary.isDefense ? prev.spells : remainingSpells,
+      clanCastleReinforcements:
+        !summary.isDefense && summary.ccDeployed
+          ? {
+              troops: {},
+              count: 0,
+              maxCount: getClanCastleCapacity(prev.buildings),
+            }
+          : prev.clanCastleReinforcements,
       starBonusStars: nextStarProgress,
       warLeague: nextWar,
       wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
@@ -1088,34 +1105,157 @@ export function ClashGame({
   };
 
   const handleClaimWarRewards = () => {
-    const war = state.warLeague;
+    const prev = stateRef.current;
+    const war = prev.warLeague;
     if (war.status !== 'completed' || war.rewardsClaimed) return;
+    const ccLevel = getClanCastleLevel(prev.buildings);
+    const treasuryCap = getClanCastleTreasuryCap(prev.buildings);
+    const currentCcGold = Math.floor(prev.clanCastleLoot.gold || 0);
+    const currentCcElixir = Math.floor(prev.clanCastleLoot.elixir || 0);
+    const storedGoldAdd =
+      ccLevel > 0 ? Math.min(Math.max(0, treasuryCap - currentCcGold), war.pendingBonusGold) : 0;
+    const storedElixirAdd =
+      ccLevel > 0 ? Math.min(Math.max(0, treasuryCap - currentCcElixir), war.pendingBonusElixir) : 0;
+    const overflowGold = war.pendingBonusGold - storedGoldAdd;
+    const overflowElixir = war.pendingBonusElixir - storedElixirAdd;
+
     sound.playVictory();
-    setState((prev) => {
-      const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
-      const rewardItem = prev.warLeague.pendingMagicItem;
+    setState((curr) => {
+      const { maxGold, maxElixir } = getResourceCapacities(curr.buildings);
+      const rewardItem = curr.warLeague.pendingMagicItem;
       const nextMagic = rewardItem
         ? {
-            ...prev.magicItems,
-            [rewardItem]: Math.min(MAX_MAGIC_ITEM_STACK, (prev.magicItems[rewardItem] || 0) + 1),
+            ...curr.magicItems,
+            [rewardItem]: Math.min(MAX_MAGIC_ITEM_STACK, (curr.magicItems[rewardItem] || 0) + 1),
           }
-        : prev.magicItems;
+        : curr.magicItems;
+      const tCap = getClanCastleTreasuryCap(curr.buildings);
+      const hasCc = getClanCastleLevel(curr.buildings) > 0;
+      const gCur = Math.floor(curr.clanCastleLoot.gold || 0);
+      const eCur = Math.floor(curr.clanCastleLoot.elixir || 0);
+      const gToCc = hasCc ? Math.min(Math.max(0, tCap - gCur), curr.warLeague.pendingBonusGold) : 0;
+      const eToCc = hasCc ? Math.min(Math.max(0, tCap - eCur), curr.warLeague.pendingBonusElixir) : 0;
       return {
-        ...prev,
-        gold: Math.min(maxGold, prev.gold + prev.warLeague.pendingBonusGold),
-        elixir: Math.min(maxElixir, prev.elixir + prev.warLeague.pendingBonusElixir),
-        warMedals: prev.warMedals + prev.warLeague.pendingMedals,
+        ...curr,
+        gold: Math.min(maxGold, curr.gold + (curr.warLeague.pendingBonusGold - gToCc)),
+        elixir: Math.min(maxElixir, curr.elixir + (curr.warLeague.pendingBonusElixir - eToCc)),
+        clanCastleLoot: {
+          gold: gCur + gToCc,
+          elixir: eCur + eToCc,
+        },
+        warMedals: curr.warMedals + curr.warLeague.pendingMedals,
         magicItems: nextMagic,
         warLeague: {
-          ...prev.warLeague,
+          ...curr.warLeague,
           rewardsClaimed: true,
           pendingMagicItem: null,
-          seasonNumber: prev.warLeague.seasonNumber + 1,
+          seasonNumber: curr.warLeague.seasonNumber + 1,
         },
       };
     });
     const itemNote = war.pendingMagicItem ? ` və +1 ${MAGIC_ITEM_DEFS[war.pendingMagicItem].name}` : '';
-    onNotify(`+${war.pendingMedals} müharibə medalı, bonus qənimət${itemNote} alındı!`);
+    const placedInCc = storedGoldAdd > 0 || storedElixirAdd > 0;
+    const lootNote = placedInCc
+      ? overflowGold > 0 || overflowElixir > 0
+        ? 'bonus qənimət Klan Qəsrinə və anbara köçürüldü'
+        : 'bonus qənimət Klan Qəsri xəzinəsinə əlavə olundu'
+      : 'bonus qənimət alındı';
+    onNotify(`+${war.pendingMedals} müharibə medalı, ${lootNote}${itemNote}!`);
+  };
+
+  const handleRequestReinforcements = () => {
+    const prev = stateRef.current;
+    const cc = prev.buildings.find((b) => b.type === 'clan_castle');
+    if (!cc) {
+      sound.playError();
+      onNotify('Əvvəlcə Klan Qəsri tikməlisən!');
+      return;
+    }
+    const capacity = getClanCastleCapacity(prev.buildings);
+    const donation = generateAllianceDonation(capacity, cc.level);
+    const housingUsed = getClanCastleHousingUsed(donation);
+    const unitCount = TROOP_ORDER.reduce((sum, t) => sum + (donation[t] || 0), 0);
+
+    sound.playTrain();
+    spawnFloatAt(cc.x, cc.y, 2, 2, 'Dəstək gəldi!', '#7dd3fc');
+    setState((curr) => ({
+      ...curr,
+      clanCastleReinforcements: {
+        troops: donation,
+        count: housingUsed,
+        maxCount: capacity,
+      },
+    }));
+    onPushNotification(
+      'Klan dəstəyi çatdı!',
+      `${unitCount} ittifaq əsgəri (${housingUsed}/${capacity} yer) Klan Qəsrində hazırdır.`,
+      'village'
+    );
+  };
+
+  const handleDismissReinforcements = () => {
+    const prev = stateRef.current;
+    const capacity = getClanCastleCapacity(prev.buildings);
+    sound.playTap();
+    setState((curr) => ({
+      ...curr,
+      clanCastleReinforcements: {
+        troops: {},
+        count: 0,
+        maxCount: capacity,
+      },
+    }));
+    onNotify('Klan Qəsrindəki dəstək əsgərləri azad edildi.');
+  };
+
+  const handleCollectClanTreasury = () => {
+    const prev = stateRef.current;
+    const cc = prev.buildings.find((b) => b.type === 'clan_castle');
+    const goldStored = Math.floor(prev.clanCastleLoot.gold || 0);
+    const elixirStored = Math.floor(prev.clanCastleLoot.elixir || 0);
+    if (goldStored <= 0 && elixirStored <= 0) {
+      sound.playError();
+      onNotify('Müharibə xəzinəsi boşdur.');
+      return;
+    }
+    const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+    const takeGold = Math.min(Math.max(0, maxGold - prev.gold), goldStored);
+    const takeElixir = Math.min(Math.max(0, maxElixir - prev.elixir), elixirStored);
+    if (takeGold <= 0 && takeElixir <= 0) {
+      sound.playError();
+      onNotify('Qızıl və eliksir anbarların doludur!');
+      return;
+    }
+    sound.playCoin();
+    if (cc) {
+      spawnFloatAt(
+        cc.x,
+        cc.y,
+        2,
+        2,
+        `+${formatNumber(takeGold + takeElixir)}`,
+        '#fde047'
+      );
+    }
+    setState((curr) => {
+      const caps = getResourceCapacities(curr.buildings);
+      const gAv = Math.floor(curr.clanCastleLoot.gold || 0);
+      const eAv = Math.floor(curr.clanCastleLoot.elixir || 0);
+      const gTake = Math.min(Math.max(0, caps.maxGold - curr.gold), gAv);
+      const eTake = Math.min(Math.max(0, caps.maxElixir - curr.elixir), eAv);
+      return {
+        ...curr,
+        gold: curr.gold + gTake,
+        elixir: curr.elixir + eTake,
+        clanCastleLoot: {
+          gold: gAv - gTake,
+          elixir: eAv - eTake,
+        },
+      };
+    });
+    onNotify(
+      `Xəzinədən yığıldı: +${formatNumber(takeGold)} qızıl · +${formatNumber(takeElixir)} eliksir`
+    );
   };
 
   const handleBuyMedalItem = (item: MedalShopItem) => {
@@ -1195,6 +1335,7 @@ export function ClashGame({
         troopLevels={state.troopLevels}
         kingLevel={state.kingLevel}
         availableSpells={state.spells}
+        clanCastleTroops={state.clanCastleReinforcements.troops}
         playerBuildings={mode === 'defense' ? state.buildings : undefined}
         isDefenseMode={mode === 'defense'}
         warTarget={
@@ -1272,6 +1413,10 @@ export function ClashGame({
           setWarOpen(true);
         }}
         warAlert={warAlert}
+        onOpenClanCastle={() => {
+          sound.playTap();
+          setClanCastleOpen(true);
+        }}
         onOpenRaid={() => {
           sound.playTap();
           setSelectedBuildingId(null);
@@ -1362,6 +1507,16 @@ export function ClashGame({
           onClaimWarRewards={handleClaimWarRewards}
           onBuyMedalItem={handleBuyMedalItem}
           onClose={() => setWarOpen(false)}
+        />
+      )}
+
+      {clanCastleOpen && (
+        <ClanCastleModal
+          state={state}
+          onRequestReinforcements={handleRequestReinforcements}
+          onDismissReinforcements={handleDismissReinforcements}
+          onCollectTreasury={handleCollectClanTreasury}
+          onClose={() => setClanCastleOpen(false)}
         />
       )}
     </div>

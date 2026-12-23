@@ -59,6 +59,7 @@ interface RaidViewProps {
   troopLevels: TroopLevels;
   kingLevel: number;
   availableSpells: SpellCounts;
+  clanCastleTroops?: Record<string, number>;
   playerBuildings?: BuildingInstance[];
   isDefenseMode?: boolean;
   warTarget?: { slotId: string; base: EnemyBaseTemplate } | null;
@@ -74,6 +75,7 @@ interface RaidViewProps {
 type DeploySelection =
   | { kind: 'troop'; type: TroopType }
   | { kind: 'king' }
+  | { kind: 'cc' }
   | { kind: 'spell'; type: SpellType };
 
 function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingState[] {
@@ -212,6 +214,7 @@ export function RaidView({
   troopLevels,
   kingLevel,
   availableSpells,
+  clanCastleTroops,
   playerBuildings,
   isDefenseMode = false,
   warTarget = null,
@@ -219,6 +222,15 @@ export function RaidView({
   onCompleteRaid,
   onExitWithoutAttack,
 }: RaidViewProps) {
+  const ccTroopList: TroopType[] = [];
+  if (clanCastleTroops) {
+    for (const t of TROOP_ORDER) {
+      const cnt = clanCastleTroops[t] || 0;
+      for (let i = 0; i < cnt; i += 1) ccTroopList.push(t);
+    }
+  }
+  const hasCcTroops = ccTroopList.length > 0;
+
   const [baseIndex, setBaseIndex] = useState(() =>
     Math.floor(Math.random() * ENEMY_BASE_TEMPLATES.length)
   );
@@ -231,10 +243,13 @@ export function RaidView({
   const [kingReady, setKingReady] = useState(!isDefenseMode);
   const [kingDeployed, setKingDeployed] = useState(false);
   const [kingAbilityUsed, setKingAbilityUsed] = useState(false);
+  const [ccDeployed, setCcDeployed] = useState(false);
   const [selection, setSelection] = useState<DeploySelection>(() => {
     if (availableArmy.giant > 0) return { kind: 'troop', type: 'giant' };
     const first = TROOP_ORDER.find((t) => availableArmy[t] > 0);
-    return first ? { kind: 'troop', type: first } : { kind: 'king' };
+    if (first) return { kind: 'troop', type: first };
+    if (ccTroopList.length > 0) return { kind: 'cc' };
+    return { kind: 'king' };
   });
 
   const [timeLeft, setTimeLeft] = useState(BATTLE_DURATION_SEC);
@@ -258,6 +273,7 @@ export function RaidView({
   const goldEarnedRef = useRef(0);
   const elixirEarnedRef = useRef(0);
   const deployedCountRef = useRef(0);
+  const ccDeployedRef = useRef(false);
   const spellsUsedRef = useRef(0);
   const simTimeRef = useRef(0);
   const finishedRef = useRef(false);
@@ -298,7 +314,37 @@ export function RaidView({
       { type: 'archer', x: 6.2, y: 7.5 },
       { type: 'wizard', x: 4.5, y: 7.4 },
     ];
-    unitsRef.current = wave.map((w) => makeUnit(w.type, w.x, w.y, 2, true));
+    const spawned: RaidUnitState[] = wave.map((w) => makeUnit(w.type, w.x, w.y, 2, true));
+
+    // Spawn Clan Castle alliance reinforcements as friendly defenders
+    const ccBuilding = buildingsRef.current.find((b) => b.type === 'clan_castle' && !b.destroyed);
+    if (ccBuilding && clanCastleTroops) {
+      const center = getBuildingCenter(ccBuilding);
+      let idx = 0;
+      for (const t of TROOP_ORDER) {
+        const cnt = clanCastleTroops[t] || 0;
+        for (let i = 0; i < cnt; i += 1) {
+          const angle = (idx * 2.1) % (Math.PI * 2);
+          const dist = 0.45 + (idx % 3) * 0.2;
+          spawned.push(
+            makeUnit(
+              t,
+              Math.max(0.5, Math.min(GRID_COLS - 0.5, center.x + Math.cos(angle) * dist)),
+              Math.max(0.5, Math.min(GRID_ROWS - 0.5, center.y + Math.sin(angle) * dist)),
+              Math.max(2, troopLevels[t] || 1),
+              false
+            )
+          );
+          idx += 1;
+        }
+      }
+      if (idx > 0) {
+        pushExplosion(center.x, center.y, 92, '#fbbf24');
+        pushFloat(center.x, center.y - 0.45, 'Klan dəstəyi!', '#fde047');
+      }
+    }
+
+    unitsRef.current = spawned;
     deployedCountRef.current = wave.length;
     sound.playDeploy();
     setTick((t) => t + 1);
@@ -385,6 +431,7 @@ export function RaidView({
       isDefense: isDefenseMode,
       isWarAttack: Boolean(warTarget),
       warSlotId: warTarget?.slotId,
+      ccDeployed: ccDeployedRef.current,
     });
     setPhase('result');
     phaseRef.current = 'result';
@@ -542,6 +589,42 @@ export function RaidView({
 
       const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
       if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
+      setTick((t) => t + 1);
+      return;
+    }
+
+    if (selection.kind === 'cc') {
+      if (!hasCcTroops || ccDeployedRef.current) return;
+      if (phaseRef.current === 'scout') {
+        setPhase('battle');
+        phaseRef.current = 'battle';
+      }
+      ccDeployedRef.current = true;
+      setCcDeployed(true);
+      const cx = gridX + 0.5;
+      const cy = gridY + 0.5;
+      ccTroopList.forEach((tType, idx) => {
+        const angle = (idx * 2.15) % (Math.PI * 2);
+        const radius = Math.min(0.65, 0.16 + idx * 0.06);
+        const unit = makeUnit(
+          tType,
+          Math.max(0.35, Math.min(GRID_COLS - 0.35, cx + Math.cos(angle) * radius)),
+          Math.max(0.35, Math.min(GRID_ROWS - 0.35, cy + Math.sin(angle) * radius)),
+          Math.max(2, troopLevels[tType] || 1),
+          false
+        );
+        unitsRef.current.push(unit);
+        deployedCountRef.current += 1;
+      });
+      sound.playKingAbility();
+      triggerShake();
+      pushExplosion(cx, cy, 96, '#fbbf24');
+      pushFloat(cx, cy - 0.45, 'Klan dəstəyi!', '#fde047');
+
+      const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
+      if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      else if (kingReady) setSelection({ kind: 'king' });
       setTick((t) => t + 1);
       return;
     }
@@ -578,6 +661,7 @@ export function RaidView({
       stopHoldDeploy();
       const next = TROOP_ORDER.find((t) => updatedArmy[t] > 0);
       if (next) setSelection({ kind: 'troop', type: next });
+      else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
       else if (kingReady) setSelection({ kind: 'king' });
     }
     setTick((t) => t + 1);
@@ -634,6 +718,80 @@ export function RaidView({
         const isRaged = (u.ragedUntil ?? 0) > t || (u.abilityUntil ?? 0) > t;
         const spd = u.speed * (isRaged ? 1.5 : 1);
         const dmgBase = Math.round(u.damage * (isRaged ? 1.7 : 1));
+
+        // Friendly Clan Castle defenders fight enemy raiders directly in Defense mode
+        if (isDefenseMode && !u.isEnemy) {
+          let enemyTarget = units.find((e) => e.id === u.targetId && e.alive && e.isEnemy) ?? null;
+          if (!enemyTarget) {
+            let bestEnemyDist = Infinity;
+            for (const e of units) {
+              if (!e.alive || !e.isEnemy) continue;
+              const d = Math.hypot(e.x - u.x, e.y - u.y);
+              if (d < bestEnemyDist) {
+                bestEnemyDist = d;
+                enemyTarget = e;
+              }
+            }
+            u.targetId = enemyTarget?.id ?? null;
+          }
+          if (!enemyTarget) {
+            u.isAttacking = false;
+            continue;
+          }
+          const dx = enemyTarget.x - u.x;
+          const dy = enemyTarget.y - u.y;
+          const dist = Math.hypot(dx, dy);
+          u.facing = dx >= 0 ? 1 : -1;
+          const defRange = Math.max(0.75, u.range);
+          if (dist > defRange) {
+            u.isAttacking = false;
+            const move = Math.min(dist - defRange * 0.72, spd * dt);
+            u.x += (dx / Math.max(0.01, dist)) * move;
+            u.y += (dy / Math.max(0.01, dist)) * move;
+          } else {
+            u.isAttacking = true;
+            if (t - u.lastAttackAt >= u.attackInterval) {
+              u.lastAttackAt = t;
+              enemyTarget.hp -= dmgBase;
+              enemyTarget.lastHitAt = now;
+              if (u.type === 'archer') {
+                sound.playArrow();
+                projectilesRef.current.push({
+                  id: `da-${Math.random().toString(36).slice(2, 8)}`,
+                  kind: 'arrow',
+                  fromX: u.x,
+                  fromY: u.y,
+                  toX: enemyTarget.x,
+                  toY: enemyTarget.y,
+                  progress: 0,
+                  speed: 3.8,
+                  color: '#fde047',
+                });
+              } else if (u.type === 'wizard' || u.type === 'dragon') {
+                sound.playFireball();
+                projectilesRef.current.push({
+                  id: `df-${Math.random().toString(36).slice(2, 8)}`,
+                  kind: u.type === 'dragon' ? 'flame' : 'fireball',
+                  fromX: u.x,
+                  fromY: u.y,
+                  toX: enemyTarget.x,
+                  toY: enemyTarget.y,
+                  progress: 0,
+                  speed: 3.3,
+                  color: u.type === 'dragon' ? '#f97316' : '#38bdf8',
+                });
+              } else {
+                sound.playSword();
+              }
+              if (enemyTarget.hp <= 0) {
+                enemyTarget.hp = 0;
+                enemyTarget.alive = false;
+                pushExplosion(enemyTarget.x, enemyTarget.y, 40, '#fbbf24');
+              }
+            }
+          }
+          continue;
+        }
 
         let target = buildings.find((b) => b.id === u.targetId && !b.destroyed) ?? null;
         if (!target) {
@@ -790,6 +948,7 @@ export function RaidView({
         let bestDist = Infinity;
         for (const u of units) {
           if (!u.alive) continue;
+          if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
           if (u.isFlying && !bDef.canTargetAir) continue;
           const d = Math.hypot(u.x - bc.x, u.y - bc.y);
           if (d <= range && d < bestDist) {
@@ -823,6 +982,7 @@ export function RaidView({
             pushExplosion(nearest.x, nearest.y, 92, '#f97316');
             for (const u of units) {
               if (!u.alive || u.isFlying) continue;
+              if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
               if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
                 u.hp -= dmg;
                 u.lastHitAt = now;
@@ -886,10 +1046,14 @@ export function RaidView({
 
       const countable = buildings.filter((b) => b.type !== 'wall');
       const allDestroyed = countable.every((b) => b.destroyed);
-      const anyUnitAlive = units.some((u) => u.alive);
+      const anyUnitAlive = isDefenseMode
+        ? units.some((u) => u.alive && u.isEnemy)
+        : units.some((u) => u.alive);
       const anyLeftToDeploy =
         !isDefenseMode &&
-        (TROOP_ORDER.some((tr) => remainingArmyRef.current[tr] > 0) || kingReady);
+        (TROOP_ORDER.some((tr) => remainingArmyRef.current[tr] > 0) ||
+          kingReady ||
+          (hasCcTroops && !ccDeployedRef.current));
 
       setTick((prev) => prev + 1);
 
@@ -911,7 +1075,8 @@ export function RaidView({
 
   const { stars, destructionPct } = calculateStars(buildingsRef.current);
   const totalRemainingTroops = TROOP_ORDER.reduce((s, t) => s + remainingArmy[t], 0);
-  const totalRemainingAll = totalRemainingTroops + (kingReady ? 1 : 0);
+  const ccRemainingCount = hasCcTroops && !ccDeployed ? ccTroopList.length : 0;
+  const totalRemainingAll = totalRemainingTroops + (kingReady ? 1 : 0) + ccRemainingCount;
   const kingUnitAlive = unitsRef.current.find((u) => u.type === 'king' && u.alive);
   const nowPerf = performance.now();
 
@@ -1343,6 +1508,36 @@ export function RaidView({
               <span className="text-[10px] font-bold text-amber-200 leading-tight">Kral</span>
               <span className="text-[10px] font-extrabold text-amber-300 leading-tight">
                 {kingReady ? `Sv.${kingLevel}` : 'Döyüşdə'}
+              </span>
+            </button>
+          )}
+
+          {/* Clan Castle Reinforcements Banner */}
+          {hasCcTroops && (
+            <button
+              type="button"
+              disabled={ccDeployed || phase === 'result'}
+              onClick={() => {
+                sound.playTap();
+                setSelection({ kind: 'cc' });
+              }}
+              className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[60px] shrink-0 transition-all tabular-nums ${
+                selection.kind === 'cc' && !ccDeployed
+                  ? 'bg-amber-400/30 border-amber-300 scale-105 cursor-pointer shadow-md'
+                  : !ccDeployed
+                  ? 'bg-amber-500/15 border-amber-400/50 hover:bg-amber-500/25 cursor-pointer'
+                  : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
+              }`}
+              title="Klan Qəsri dəstəyini yerləşdir"
+            >
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-400/20 border border-amber-300/40 flex items-center justify-center">
+                <Shield className="w-4 h-4 text-amber-300" />
+              </div>
+              <span className="text-[10px] font-bold text-amber-200 leading-tight whitespace-nowrap">
+                Qəsr
+              </span>
+              <span className="text-[10px] font-extrabold text-amber-300 leading-tight">
+                {ccDeployed ? 'Bitdi' : `×${ccTroopList.length}`}
               </span>
             </button>
           )}
