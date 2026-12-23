@@ -1355,6 +1355,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'archer_tower', level: 2, x: 7, y: 5 },
       { type: 'mortar', level: 2, x: 5, y: 5 },
       { type: 'air_defense', level: 1, x: 6, y: 1 },
+      { type: 'wizard_tower', level: 1, x: 8, y: 5 },
       { type: 'hidden_tesla', level: 1, x: 5, y: 2 },
       { type: 'seeking_air_mine', level: 1, x: 8, y: 1 },
       { type: 'gold_storage', level: 3, x: 3, y: 5 },

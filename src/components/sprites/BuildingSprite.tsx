@@ -473,8 +473,8 @@ export function BuildingSprite({
           <ellipse cx="50" cy="82" rx="34" ry="12" fill="#102112" opacity="0.5" />
           {/* Tapered crystal-stone spire */}
           <polygon points="24,80 34,32 66,32 76,80" fill={level >= 3 ? '#6d28d9' : '#64748b'} stroke="#1e1b4b" strokeWidth="2.6" strokeLinejoin="round" />
-          {/* Luminous magenta rune veins */}
-          <path d="M40 76 L44 50 L50 58 L56 48 L60 76" fill="none" stroke="#e879f9" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
+          {/* Luminous fire rune veins */}
+          <path d="M40 76 L44 50 L50 58 L56 48 L60 76" fill="none" stroke="#fb923c" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.9" />
           {/* Top stone parapet ring */}
           <ellipse cx="50" cy="34" rx="22" ry="8" fill="#475569" stroke="#0f172a" strokeWidth="2.4" />
           <ellipse cx="50" cy="33" rx="17" ry="5.5" fill={level >= 3 ? '#3b0764' : '#334155'} />
@@ -482,10 +482,11 @@ export function BuildingSprite({
           <path d="M40 33 L44 17 L56 17 L60 33 Z" fill="#7e22ce" stroke="#2e1065" strokeWidth="2" strokeLinejoin="round" />
           <circle cx="50" cy="14" r="6.5" fill="#fed7aa" stroke="#451a03" strokeWidth="1.6" />
           <path d="M41 15 Q44 3 50 4 Q56 3 59 15 Q54 9 50 9 Q46 9 41 15 Z" fill="#581c87" stroke="#2e1065" strokeWidth="1.6" />
-          {/* Glowing arcane orb floating beside tower */}
-          <circle cx="66" cy="16" r="8" fill="#c026d3" opacity="0.45" />
-          <circle cx="66" cy="16" r="5" fill="#e879f9" stroke="#fdf4ff" strokeWidth="1.4" />
-          <circle cx="66" cy="16" r="2.2" fill="#ffffff" />
+          {/* Blazing fireball floating beside tower */}
+          <circle cx="67" cy="16" r="10" fill="#ea580c" opacity="0.4" />
+          <path d="M67 6 Q73 10 73 16 A6 6 0 1 1 61 16 Q61 10 67 6 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="1.2" />
+          <circle cx="67" cy="16.5" r="4" fill="#fde047" />
+          <circle cx="67" cy="17" r="1.9" fill="#ffffff" />
           {/* Gold base trim */}
           <rect x="22" y="72" width="56" height="8" rx="3" fill={trimGold} stroke="#1e1b4b" strokeWidth="2" />
         </svg>

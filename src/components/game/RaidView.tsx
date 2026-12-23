@@ -441,6 +441,9 @@ export function RaidView({
       { type: 'archer', x: 10.8, y: 6.5 },
       { type: 'archer', x: 6.2, y: 7.5 },
       { type: 'wizard', x: 4.5, y: 7.4 },
+      { type: 'minion', x: 8.6, y: 0.6 },
+      { type: 'minion', x: 9.1, y: 0.7 },
+      { type: 'minion', x: 8.2, y: 0.9 },
     ];
     const spawned: RaidUnitState[] = wave.map((w) => makeUnit(w.type, w.x, w.y, 2, true));
 
@@ -1605,27 +1608,34 @@ export function RaidView({
             }
           } else if (b.type === 'wizard_tower') {
             sound.playWizardSplash();
+            triggerShake();
             const splash = bDef.splashRadius ?? 1.25;
             projectilesRef.current.push({
               id: `pwt-${Math.random().toString(36).slice(2, 8)}`,
-              kind: 'arcane',
+              kind: 'fireball',
               fromX: bc.x,
               fromY: bc.y,
               toX: nearest.x,
               toY: nearest.y,
               progress: 0,
-              speed: 3.0,
-              color: '#e879f9',
+              speed: 2.8,
+              color: '#f97316',
               splashRadius: splash,
             });
-            pushExplosion(nearest.x, nearest.y, 82, '#d946ef');
+            pushExplosion(nearest.x, nearest.y, 92, '#f97316');
+            pushExplosion(nearest.x, nearest.y, 56, '#fde047');
+            let splashHits = 0;
             for (const u of units) {
               if (!u.alive) continue;
               if ((u.cloakedUntil ?? 0) > t) continue;
               if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
               if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
                 damageUnit(u, dmg);
+                splashHits += 1;
               }
+            }
+            if (splashHits >= 2) {
+              pushFloat(nearest.x, nearest.y - 0.35, `Alov ×${splashHits}!`, '#fdba74');
             }
           } else if (b.type === 'cannon') {
             sound.playCannon();
@@ -2145,7 +2155,9 @@ export function RaidView({
                   height: sizePx,
                   backgroundColor: p.color,
                   boxShadow:
-                    p.kind === 'arcane'
+                    p.kind === 'fireball' || p.kind === 'flame'
+                      ? '0 0 12px #f97316, 0 0 6px #fde047 inset'
+                      : p.kind === 'arcane'
                       ? '0 0 10px #e879f9'
                       : p.kind === 'rocket'
                       ? '0 0 8px #facc15'
@@ -2157,6 +2169,8 @@ export function RaidView({
                   border:
                     p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket'
                       ? '2px solid #f59e0b'
+                      : p.kind === 'fireball' || p.kind === 'flame'
+                      ? '2px solid #fef08a'
                       : '1px solid #fff',
                 }}
               />
