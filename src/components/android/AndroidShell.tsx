@@ -12,6 +12,7 @@ import {
   Grid3x3,
   Hammer,
   Layers,
+  MessageSquare,
   Moon,
   Music,
   RotateCcw,
@@ -46,6 +47,7 @@ interface AndroidShellProps {
   onScreenChange: (screen: AndroidScreen) => void;
   gameRunning: boolean;
   onLaunchGame: () => void;
+  onLaunchClan: () => void;
   onCloseGame: () => void;
   onBackPress: () => void;
   muted: boolean;
@@ -78,6 +80,7 @@ interface AndroidShellProps {
     armyReady: number;
     pendingLoot: number;
   };
+  clanContent: ReactNode;
   children: ReactNode;
 }
 
@@ -86,6 +89,7 @@ export function AndroidShell({
   onScreenChange,
   gameRunning,
   onLaunchGame,
+  onLaunchClan,
   onCloseGame,
   onBackPress,
   muted,
@@ -110,6 +114,7 @@ export function AndroidShell({
   onDismissNotification,
   onNotificationClick,
   snapshot,
+  clanContent,
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
@@ -147,6 +152,10 @@ export function AndroidShell({
     }
     if (screen === 'recents') {
       onScreenChange(gameRunning ? 'game' : 'home');
+      return;
+    }
+    if (screen === 'clan') {
+      onScreenChange('home');
       return;
     }
     if (screen === 'game') {
@@ -192,6 +201,12 @@ export function AndroidShell({
             <>
               <span className="text-neutral-600" aria-hidden="true">·</span>
               <span className="text-amber-300 font-medium truncate max-w-[140px]">Clash of Clans</span>
+            </>
+          )}
+          {screen === 'clan' && (
+            <>
+              <span className="text-neutral-600" aria-hidden="true">·</span>
+              <span className="text-sky-300 font-medium truncate max-w-[140px]">Klan və Reytinq</span>
             </>
           )}
         </div>
@@ -565,42 +580,60 @@ export function AndroidShell({
             </div>
 
             <div className="relative z-10 flex flex-col items-center my-auto">
-              <button
-                type="button"
-                onClick={onLaunchGame}
-                className="group flex flex-col items-center gap-3 cursor-pointer"
-              >
-                <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
-                  {!iconFailed ? (
-                    <img
-                      src={APP_ICON_URL}
-                      alt="Clash of Clans"
-                      referrerPolicy="no-referrer"
-                      onError={() => setIconFailed(true)}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <Shield className="w-12 h-12 text-amber-300" />
-                  )}
-                  {snapshot.pendingLoot > 0 && (
-                    <span className="absolute top-1.5 right-1.5 min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-neutral-950 text-[11px] font-bold flex items-center justify-center shadow">
-                      !
+              <div className="flex items-start justify-center gap-8 sm:gap-12">
+                <button
+                  type="button"
+                  onClick={onLaunchGame}
+                  className="group flex flex-col items-center gap-3 cursor-pointer"
+                >
+                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
+                    {!iconFailed ? (
+                      <img
+                        src={APP_ICON_URL}
+                        alt="Clash of Clans"
+                        referrerPolicy="no-referrer"
+                        onError={() => setIconFailed(true)}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <Shield className="w-12 h-12 text-amber-300" />
+                    )}
+                    {snapshot.pendingLoot > 0 && (
+                      <span className="absolute top-1.5 right-1.5 min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-neutral-950 text-[11px] font-bold flex items-center justify-center shadow">
+                        !
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-base sm:text-lg font-bold text-white drop-shadow">
+                    Clash of Clans
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchClan}
+                  className="group flex flex-col items-center gap-3 cursor-pointer"
+                >
+                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-sky-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-sky-500 via-indigo-600 to-slate-900 flex items-center justify-center">
+                    <MessageSquare className="w-11 h-11 sm:w-12 sm:h-12 text-white drop-shadow-md" />
+                    <span className="absolute bottom-2 right-2 w-6 h-6 rounded-full bg-amber-400 text-neutral-950 flex items-center justify-center shadow">
+                      <Shield className="w-3.5 h-3.5" />
                     </span>
-                  )}
-                </div>
-                <span className="font-display text-lg font-bold text-white drop-shadow">
-                  Clash of Clans
-                </span>
-              </button>
-              <p className="mt-1 text-xs sm:text-sm text-white/80 drop-shadow">
+                  </div>
+                  <span className="font-display text-base sm:text-lg font-bold text-white drop-shadow">
+                    Klan
+                  </span>
+                </button>
+              </div>
+              <p className="mt-3 text-xs sm:text-sm text-white/80 drop-shadow text-center">
                 {snapshot.pendingLoot > 0
                   ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
-                  : 'Oyunu açmaq üçün ikona toxun'}
+                  : 'Oyunu və ya Klan Söhbətini açmaq üçün ikona toxun'}
               </p>
             </div>
 
             <div className="relative z-10 text-xs text-white/70">
-              Yüngül Android Emulator · Yalnız Clash of Clans
+              Yüngül Android Emulator · Clash of Clans və Klan
             </div>
           </div>
         )}
@@ -677,6 +710,12 @@ export function AndroidShell({
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {screen === 'clan' && (
+          <div className="h-full w-full">
+            {clanContent}
           </div>
         )}
 

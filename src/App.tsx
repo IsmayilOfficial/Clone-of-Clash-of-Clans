@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AndroidShell } from './components/android/AndroidShell';
+import { ClanSocialApp } from './components/android/ClanSocialApp';
 import { ClashGame } from './components/game/ClashGame';
-import { getTotalArmyCount, getTownHallLevel } from './game/config';
+import { ReplayModal } from './components/game/ReplayModal';
+import { generateClanReply } from './game/campaign';
+import {
+  generateAllianceDonation,
+  getClanCastleCapacity,
+  getClanCastleHousingUsed,
+  getClanCastleLevel,
+  getTotalArmyCount,
+  getTownHallLevel,
+} from './game/config';
 import { sound } from './game/sound';
 import {
   clearGameState,
@@ -16,6 +26,8 @@ import type {
   ActivityKind,
   AndroidNotification,
   AndroidScreen,
+  BattleReplay,
+  ClanChatMessage,
   GameState,
 } from './game/types';
 
@@ -36,8 +48,10 @@ export default function App() {
   const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [notification, setNotification] = useState<AndroidNotification | null>(null);
+  const [clanReplay, setClanReplay] = useState<BattleReplay | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const notifTimerRef = useRef<number | null>(null);
+  const clanReplyTimerRef = useRef<number | null>(null);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -126,6 +140,77 @@ export default function App() {
     setScreen('game');
   };
 
+  const handleLaunchClan = () => {
+    sound.playOpenApp();
+    setScreen('clan');
+  };
+
+  const handleSendClanMessage = useCallback(
+    (text: string, kind: ClanChatMessage['kind'], replay?: BattleReplay) => {
+      sound.playTap();
+      const myMsg: ClanChatMessage = {
+        id: `chat-me-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'Sən',
+        role: 'sən',
+        isMe: true,
+        text,
+        kind,
+        replayId: replay?.id,
+        replaySummary: replay
+          ? { title: replay.title, stars: replay.stars, destructionPct: replay.destructionPct }
+          : undefined,
+        createdAt: Date.now(),
+      };
+      setGameState((prev) => ({
+        ...prev,
+        clanChat: [...(prev.clanChat || []), myMsg].slice(-60),
+      }));
+      logActivity('clan', kind === 'replay' ? 'Təkrar paylaşıldı' : 'Klan mesajı', text);
+
+      if (clanReplyTimerRef.current) window.clearTimeout(clanReplyTimerRef.current);
+      clanReplyTimerRef.current = window.setTimeout(() => {
+        const reply = generateClanReply(text, kind);
+        setGameState((prev) => ({
+          ...prev,
+          clanChat: [...(prev.clanChat || []), reply].slice(-60),
+        }));
+        sound.playNotification();
+      }, 1100);
+    },
+    [logActivity]
+  );
+
+  const handleShareReplayToClan = useCallback(
+    (replay: BattleReplay) => {
+      handleSendClanMessage(
+        `${replay.title} döyüşünün təkrarı (${replay.stars} ulduz, ${replay.destructionPct}%).`,
+        'replay',
+        replay
+      );
+      notify('Təkrar klan söhbətində paylaşıldı!');
+    },
+    [handleSendClanMessage, notify]
+  );
+
+  const handleClanRequestReinforcements = useCallback(() => {
+    window.setTimeout(() => {
+      setGameState((prev) => {
+        const cap = getClanCastleCapacity(prev.buildings);
+        const castleLv = getClanCastleLevel(prev.buildings);
+        const troops = generateAllianceDonation(cap, castleLv);
+        return {
+          ...prev,
+          clanCastleReinforcements: {
+            troops,
+            count: getClanCastleHousingUsed(troops),
+            maxCount: cap,
+          },
+        };
+      });
+      pushNotification('Klan dəstəyi gəldi!', 'İttifaq üzvləri Klan Qəsrinə əsgər göndərdi.', 'village');
+    }, 1500);
+  }, [pushNotification]);
+
   const handleCloseGame = () => {
     sound.playTap();
     setGameRunning(false);
@@ -207,6 +292,7 @@ export default function App() {
       }}
       gameRunning={gameRunning}
       onLaunchGame={handleLaunchGame}
+      onLaunchClan={handleLaunchClan}
       onCloseGame={handleCloseGame}
       onBackPress={() => {
         sound.playTap();
@@ -260,6 +346,21 @@ export default function App() {
       onDismissNotification={() => setNotification(null)}
       onNotificationClick={handleNotificationClick}
       snapshot={snapshot}
+      clanContent={
+        <ClanSocialApp
+          state={gameState}
+          onSendMessage={handleSendClanMessage}
+          onWatchReplay={(replay) => {
+            sound.playTap();
+            setClanReplay(replay);
+          }}
+          onRequestReinforcements={handleClanRequestReinforcements}
+          onBackHome={() => {
+            sound.playTap();
+            setScreen('home');
+          }}
+        />
+      }
     >
       {gameRunning && (
         <ClashGame
@@ -273,7 +374,16 @@ export default function App() {
           onClearDrawerSignal={clearDrawerSignal}
           onPushNotification={pushNotification}
           onLogActivity={logActivity}
+          onShareReplayToClan={handleShareReplayToClan}
           onNotify={notify}
+        />
+      )}
+
+      {clanReplay && (
+        <ReplayModal
+          replay={clanReplay}
+          isNight={isNight}
+          onClose={() => setClanReplay(null)}
         />
       )}
 

@@ -13,7 +13,9 @@ export type BuildingType =
   | 'wall'
   | 'clan_castle'
   | 'dark_elixir_drill'
-  | 'dark_elixir_storage';
+  | 'dark_elixir_storage'
+  | 'bomb'
+  | 'spring_trap';
 
 export type TroopType =
   | 'barbarian'
@@ -21,7 +23,8 @@ export type TroopType =
   | 'giant'
   | 'wall_breaker'
   | 'wizard'
-  | 'dragon';
+  | 'dragon'
+  | 'minion';
 
 export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison';
 
@@ -74,6 +77,10 @@ export interface BuildingDefinition {
   fireInterval?: number;
   splashRadius?: number;
   canTargetAir?: boolean;
+  isTrap?: boolean;
+  triggerRadius?: number;
+  trapDamage?: number;
+  springCapacity?: number;
   unlockTH: number;
 }
 
@@ -83,6 +90,7 @@ export interface TroopDefinition {
   shortDesc: string;
   housing: number;
   elixirCost: number;
+  darkElixirCost?: number;
   trainTime: number;
   hp: number;
   damage: number;
@@ -175,6 +183,8 @@ export type ActivityKind =
   | 'army'
   | 'magic'
   | 'layout'
+  | 'campaign'
+  | 'clan'
   | 'system';
 
 export interface ActivityLogEntry {
@@ -183,6 +193,88 @@ export interface ActivityLogEntry {
   title: string;
   detail: string;
   createdAt: number;
+}
+
+export interface BattleReplayBuilding {
+  id: string;
+  type: BuildingType;
+  level: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  maxHp: number;
+}
+
+export interface BattleReplayEvent {
+  t: number; // seconds from battle start
+  kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
+  unitType?: TroopType | 'king' | 'queen';
+  isEnemy?: boolean;
+  spellType?: SpellType;
+  x: number;
+  y: number;
+  buildingId?: string;
+  trapType?: 'bomb' | 'spring_trap';
+  label?: string;
+}
+
+export interface BattleReplay {
+  id: string;
+  title: string;
+  mode: 'raid' | 'defense' | 'war' | 'campaign';
+  stars: number;
+  destructionPct: number;
+  goldEarned: number;
+  elixirEarned: number;
+  trophiesDelta: number;
+  victory: boolean;
+  createdAt: number;
+  durationSec: number;
+  buildings: BattleReplayBuilding[];
+  events: BattleReplayEvent[];
+}
+
+export interface ClanChatMessage {
+  id: string;
+  sender: string;
+  role: 'lider' | 'vitse' | 'üzv' | 'sən';
+  isMe?: boolean;
+  text: string;
+  kind: 'text' | 'request' | 'replay';
+  replayId?: string;
+  replaySummary?: {
+    title: string;
+    stars: number;
+    destructionPct: number;
+  };
+  createdAt: number;
+}
+
+export interface GoblinStage {
+  id: string;
+  order: number;
+  name: string;
+  region: string;
+  difficultyLabel: string;
+  thLevel: number;
+  rewardGold: number;
+  rewardElixir: number;
+  rewardDarkElixir: number;
+  rewardGemsFirstWin: number;
+  chestGems3Star: number;
+  base: EnemyBaseTemplate;
+}
+
+export interface ClanMemberInfo {
+  id: string;
+  name: string;
+  role: 'lider' | 'vitse' | 'üzv' | 'sən';
+  thLevel: number;
+  trophies: number;
+  warStars: number;
+  donations: number;
+  isPlayer?: boolean;
 }
 
 export interface GameState {
@@ -213,6 +305,10 @@ export interface GameState {
   layouts: LayoutSlot[];
   activeLayoutIndex: number;
   activityLog: ActivityLogEntry[];
+  campaignProgress: Record<string, number>;
+  campaignClaimedChests: string[];
+  battleReplays: BattleReplay[];
+  clanChat: ClanChatMessage[];
   wins: number;
   totalRaids: number;
   lastSavedAt: number;
@@ -244,7 +340,7 @@ export interface EnemyBaseTemplate {
   }>;
 }
 
-export type AndroidScreen = 'home' | 'game' | 'recents';
+export type AndroidScreen = 'home' | 'game' | 'clan' | 'recents';
 
 export type LightingMode = 'auto' | 'day' | 'night';
 
@@ -274,6 +370,7 @@ export interface RaidBuildingState {
   aimAngle: number;
   frozenUntil?: number;
   poisonedUntil?: number;
+  triggered?: boolean;
 }
 
 export interface RaidUnitState {
@@ -353,6 +450,8 @@ export interface RaidSummary {
   isDefense?: boolean;
   isWarAttack?: boolean;
   warSlotId?: string;
+  isCampaign?: boolean;
+  campaignStageId?: string;
   ccDeployed?: boolean;
 }
 

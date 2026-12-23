@@ -278,8 +278,10 @@ export function TrainDrawer({
                   const scaled = getTroopScaledStats(type, lv);
                   const locked = thLevel < def.unlockTH;
                   const effectiveTime = Math.max(1, def.trainTime / speedMult);
+                  const isDarkTroop = Boolean(def.darkElixirCost && def.darkElixirCost > 0);
+                  const trainCost = isDarkTroop ? def.darkElixirCost! : def.elixirCost;
                   const canFit = capacity - used >= def.housing;
-                  const canAfford = elixir >= def.elixirCost;
+                  const canAfford = isDarkTroop ? darkElixir >= trainCost : elixir >= trainCost;
                   const canAdd = !locked && canFit && canAfford;
 
                   return (
@@ -332,20 +334,26 @@ export function TrainDrawer({
                             onClick={() => onTrainTroop(type, 1)}
                             className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold tabular-nums ${
                               canAdd
-                                ? 'bg-fuchsia-500 hover:bg-fuchsia-400 text-white cursor-pointer'
+                                ? isDarkTroop
+                                  ? 'bg-purple-600 hover:bg-purple-500 text-white cursor-pointer'
+                                  : 'bg-fuchsia-500 hover:bg-fuchsia-400 text-white cursor-pointer'
                                 : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
                             }`}
                           >
                             <Plus className="w-3.5 h-3.5" />
-                            <Droplet className="w-3 h-3" />
-                            {formatNumber(def.elixirCost)}
+                            {isDarkTroop ? (
+                              <Flame className="w-3 h-3" />
+                            ) : (
+                              <Droplet className="w-3 h-3" />
+                            )}
+                            {formatNumber(trainCost)}
                           </button>
                           <button
                             type="button"
-                            disabled={!canFit || elixir < def.elixirCost * 2}
+                            disabled={!canFit || (isDarkTroop ? darkElixir < trainCost * 2 : elixir < trainCost * 2)}
                             onClick={() => onTrainTroop(type, 5)}
                             className={`px-3 py-2 rounded-xl text-xs font-bold tabular-nums border ${
-                              canFit && elixir >= def.elixirCost * 2
+                              canFit && (isDarkTroop ? darkElixir >= trainCost * 2 : elixir >= trainCost * 2)
                                 ? 'bg-white/10 hover:bg-white/15 border-white/15 text-white cursor-pointer'
                                 : 'bg-neutral-800 border-white/5 text-neutral-500 cursor-not-allowed'
                             }`}

@@ -143,6 +143,20 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
             ? Math.max(0, Math.min(2, parsed.activeLayoutIndex))
             : 0,
         activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog.slice(0, 30) : base.activityLog,
+        campaignProgress:
+          parsed.campaignProgress && typeof parsed.campaignProgress === 'object'
+            ? parsed.campaignProgress
+            : base.campaignProgress,
+        campaignClaimedChests: Array.isArray(parsed.campaignClaimedChests)
+          ? parsed.campaignClaimedChests
+          : base.campaignClaimedChests,
+        battleReplays: Array.isArray(parsed.battleReplays)
+          ? parsed.battleReplays.slice(0, 10)
+          : base.battleReplays,
+        clanChat:
+          Array.isArray(parsed.clanChat) && parsed.clanChat.length > 0
+            ? parsed.clanChat.slice(-60)
+            : base.clanChat,
         trainingQueue,
         lastSavedAt: now,
       },
@@ -229,6 +243,20 @@ export function importSaveJson(raw: string): GameState | null {
           ? Math.max(0, Math.min(2, parsed.activeLayoutIndex))
           : 0,
       activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog.slice(0, 30) : base.activityLog,
+      campaignProgress:
+        parsed.campaignProgress && typeof parsed.campaignProgress === 'object'
+          ? parsed.campaignProgress
+          : base.campaignProgress,
+      campaignClaimedChests: Array.isArray(parsed.campaignClaimedChests)
+        ? parsed.campaignClaimedChests
+        : base.campaignClaimedChests,
+      battleReplays: Array.isArray(parsed.battleReplays)
+        ? parsed.battleReplays.slice(0, 10)
+        : base.battleReplays,
+      clanChat:
+        Array.isArray(parsed.clanChat) && parsed.clanChat.length > 0
+          ? parsed.clanChat.slice(-60)
+          : base.clanChat,
       lastSavedAt: now,
     };
     saveGameState(next);

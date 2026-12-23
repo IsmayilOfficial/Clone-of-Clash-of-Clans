@@ -174,5 +174,30 @@ export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-
           <circle cx="40" cy="21" r="1.8" fill="#0f172a" />
         </svg>
       );
+
+    case 'minion':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          {/* Flying ground shadow */}
+          <ellipse cx="32" cy="57" rx="12" ry="4.5" fill="#0f172a" opacity="0.3" />
+          {/* Bat wings */}
+          <path d="M24 30 L6 16 L10 34 L22 36 Z" fill="#4c1d95" stroke="#1e1b4b" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M40 30 L58 16 L54 34 L42 36 Z" fill="#4c1d95" stroke="#1e1b4b" strokeWidth="2.2" strokeLinejoin="round" />
+          {/* Imp body */}
+          <ellipse cx="32" cy="34" rx="11" ry="12" fill="#6d28d9" stroke="#1e1b4b" strokeWidth="2.4" />
+          {/* Dark belly */}
+          <ellipse cx="32" cy="37" rx="6" ry="6" fill="#a78bfa" opacity="0.55" />
+          {/* Demon head & curved horns */}
+          <circle cx="32" cy="21" r="10" fill="#7c3aed" stroke="#1e1b4b" strokeWidth="2.4" />
+          <path d="M24 14 Q19 6 27 11" fill="#e2e8f0" stroke="#1e1b4b" strokeWidth="1.5" />
+          <path d="M40 14 Q45 6 37 11" fill="#e2e8f0" stroke="#1e1b4b" strokeWidth="1.5" />
+          {/* Glowing eyes */}
+          <circle cx="28" cy="20" r="2.2" fill="#f0abfc" />
+          <circle cx="36" cy="20" r="2.2" fill="#f0abfc" />
+          {/* Dark elixir spit orb */}
+          <circle cx="48" cy="27" r="4" fill="#c084fc" opacity="0.9" />
+          <circle cx="48" cy="27" r="2" fill="#ffffff" />
+        </svg>
+      );
   }
 }

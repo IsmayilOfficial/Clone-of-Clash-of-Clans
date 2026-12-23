@@ -37,6 +37,8 @@ import { sound } from '../../game/sound';
 import type {
   ActiveSpellState,
   ArmyCounts,
+  BattleReplay,
+  BattleReplayEvent,
   BuildingInstance,
   EnemyBaseTemplate,
   ExplosionState,
@@ -67,11 +69,13 @@ interface RaidViewProps {
   playerBuildings?: BuildingInstance[];
   isDefenseMode?: boolean;
   warTarget?: { slotId: string; base: EnemyBaseTemplate } | null;
+  campaignTarget?: { stageId: string; base: EnemyBaseTemplate } | null;
   isNight: boolean;
   onCompleteRaid: (
     summary: RaidSummary,
     remainingArmy: ArmyCounts,
-    remainingSpells: SpellCounts
+    remainingSpells: SpellCounts,
+    replay?: BattleReplay
   ) => void;
   onExitWithoutAttack: () => void;
 }
@@ -84,14 +88,16 @@ type DeploySelection =
   | { kind: 'spell'; type: SpellType };
 
 function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingState[] {
-  const nonWall = template.buildings.filter((b) => b.type !== 'wall').length;
+  const nonWall = template.buildings.filter(
+    (b) => b.type !== 'wall' && b.type !== 'bomb' && b.type !== 'spring_trap'
+  ).length;
   const goldPer = Math.round(template.rewardGold / Math.max(1, nonWall));
   const elixirPer = Math.round(template.rewardElixir / Math.max(1, nonWall));
 
   return template.buildings.map((b, idx) => {
     const def = BUILDING_DEFS[b.type];
     const maxHp = getBuildingMaxHp(b.type, b.level);
-    const isWall = b.type === 'wall';
+    const isNonLoot = b.type === 'wall' || b.type === 'bomb' || b.type === 'spring_trap';
     return {
       id: `eb-${idx}-${b.type}`,
       type: b.type,
@@ -103,10 +109,11 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
       hp: maxHp,
       maxHp,
       destroyed: false,
+      triggered: false,
       lastFireAt: 0,
       lastHitAt: 0,
-      goldShare: isWall ? 0 : b.type === 'town_hall' ? Math.round(goldPer * 1.7) : goldPer,
-      elixirShare: isWall ? 0 : b.type === 'town_hall' ? Math.round(elixirPer * 1.7) : elixirPer,
+      goldShare: isNonLoot ? 0 : b.type === 'town_hall' ? Math.round(goldPer * 1.7) : goldPer,
+      elixirShare: isNonLoot ? 0 : b.type === 'town_hall' ? Math.round(elixirPer * 1.7) : elixirPer,
       aimAngle: 0,
     };
   });
@@ -145,7 +152,9 @@ function isPerimeterCell(x: number, y: number): boolean {
 }
 
 function calculateStars(buildings: RaidBuildingState[]): { stars: number; destructionPct: number } {
-  const countable = buildings.filter((b) => b.type !== 'wall');
+  const countable = buildings.filter(
+    (b) => b.type !== 'wall' && b.type !== 'bomb' && b.type !== 'spring_trap'
+  );
   const total = countable.length;
   const destroyed = countable.filter((b) => b.destroyed).length;
   const destructionPct = total > 0 ? Math.round((destroyed / total) * 100) : 0;
@@ -246,6 +255,7 @@ export function RaidView({
   playerBuildings,
   isDefenseMode = false,
   warTarget = null,
+  campaignTarget = null,
   isNight,
   onCompleteRaid,
   onExitWithoutAttack,
@@ -290,7 +300,11 @@ export function RaidView({
   const [backdropFailed, setBackdropFailed] = useState(false);
   const [, setTick] = useState(0);
 
-  const template = warTarget ? warTarget.base : ENEMY_BASE_TEMPLATES[baseIndex];
+  const template = warTarget
+    ? warTarget.base
+    : campaignTarget
+    ? campaignTarget.base
+    : ENEMY_BASE_TEMPLATES[baseIndex];
   const buildingsRef = useRef<RaidBuildingState[]>(
     isDefenseMode && playerBuildings
       ? buildBuildingsFromPlayer(playerBuildings)
@@ -301,6 +315,8 @@ export function RaidView({
   const projectilesRef = useRef<ProjectileState[]>([]);
   const explosionsRef = useRef<ExplosionState[]>([]);
   const floatsRef = useRef<FloatingText[]>([]);
+  const replayEventsRef = useRef<BattleReplayEvent[]>([]);
+  const replayRef = useRef<BattleReplay | undefined>(undefined);
   const goldEarnedRef = useRef(0);
   const elixirEarnedRef = useRef(0);
   const deployedCountRef = useRef(0);
@@ -440,7 +456,9 @@ export function RaidView({
       victory = reasonVictoryOverride ?? stars >= 1;
       goldEarned = Math.min(template.rewardGold, goldEarnedRef.current);
       elixirEarned = Math.min(template.rewardElixir, elixirEarnedRef.current);
-      trophiesDelta = victory
+      trophiesDelta = campaignTarget
+        ? 0
+        : victory
         ? Math.max(8, Math.round(template.rewardTrophies * (stars / 3)))
         : -Math.max(4, Math.round(template.rewardTrophies * 0.35));
     }
@@ -448,20 +466,56 @@ export function RaidView({
     if (victory) sound.playVictory();
     else sound.playDefeat();
 
-    setSummary({
-      stars: isDefenseMode ? Math.max(0, 3 - stars) : stars,
+    const finalStars = isDefenseMode ? Math.max(0, 3 - stars) : stars;
+    const finalTitle = isDefenseMode ? 'Müdafiə Sınağı' : template.name;
+
+    replayRef.current = {
+      id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: finalTitle,
+      mode: isDefenseMode
+        ? 'defense'
+        : warTarget
+        ? 'war'
+        : campaignTarget
+        ? 'campaign'
+        : 'raid',
+      stars: finalStars,
       destructionPct,
       goldEarned,
       elixirEarned,
       trophiesDelta,
       victory,
-      enemyName: isDefenseMode ? 'Müdafiə Sınağı' : template.name,
+      createdAt: Date.now(),
+      durationSec: Math.max(2, simTimeRef.current),
+      buildings: buildingsRef.current.map((b) => ({
+        id: b.id,
+        type: b.type,
+        level: b.level,
+        x: b.x,
+        y: b.y,
+        width: b.width,
+        height: b.height,
+        maxHp: b.maxHp,
+      })),
+      events: replayEventsRef.current.slice(0, 220),
+    };
+
+    setSummary({
+      stars: finalStars,
+      destructionPct,
+      goldEarned,
+      elixirEarned,
+      trophiesDelta,
+      victory,
+      enemyName: finalTitle,
       deployedCount: deployedCountRef.current,
       survivingCount: unitsRef.current.filter((u) => u.alive).length,
       spellsUsed: spellsUsedRef.current,
       isDefense: isDefenseMode,
       isWarAttack: Boolean(warTarget),
       warSlotId: warTarget?.slotId,
+      isCampaign: Boolean(campaignTarget),
+      campaignStageId: campaignTarget?.stageId,
       ccDeployed: ccDeployedRef.current,
     });
     setPhase('result');
@@ -478,6 +532,7 @@ export function RaidView({
     projectilesRef.current = [];
     explosionsRef.current = [];
     floatsRef.current = [];
+    replayEventsRef.current = [];
     goldEarnedRef.current = 0;
     elixirEarnedRef.current = 0;
     deployedCountRef.current = 0;
@@ -499,6 +554,7 @@ export function RaidView({
     triggerShake();
     pushExplosion(king.x, king.y, 110, '#fbbf24');
     pushFloat(king.x, king.y - 0.5, 'Dəmir Yumruq!', '#fde047');
+    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: king.x, y: king.y, label: 'Dəmir Yumruq' });
 
     // Summon 3 allied Barbarians around the King
     const offsets = [
@@ -529,6 +585,7 @@ export function RaidView({
     sound.playKingAbility();
     pushExplosion(queen.x, queen.y, 100, '#c084fc');
     pushFloat(queen.x, queen.y - 0.5, 'Kral Pərdəsi!', '#e9d5ff');
+    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: queen.x, y: queen.y, label: 'Kral Pərdəsi' });
 
     const offsets = [
       { dx: -0.45, dy: 0.3 },
@@ -572,6 +629,7 @@ export function RaidView({
       const updatedSpells = { ...remainingSpellsRef.current, [sType]: count - 1 };
       remainingSpellsRef.current = updatedSpells;
       setRemainingSpells(updatedSpells);
+      replayEventsRef.current.push({ t: simTimeRef.current, kind: 'spell', spellType: sType, x: cx, y: cy });
 
       if (sType === 'lightning') {
         sound.playLightning();
@@ -595,6 +653,7 @@ export function RaidView({
             if (b.hp <= 0) {
               b.hp = 0;
               b.destroyed = true;
+              replayEventsRef.current.push({ t: simTimeRef.current, kind: 'destroy', buildingId: b.id, x: bc.x, y: bc.y });
               goldEarnedRef.current += b.goldShare;
               elixirEarnedRef.current += b.elixirShare;
               sound.playExplosion();
@@ -646,6 +705,7 @@ export function RaidView({
       sound.playKingAbility();
       pushExplosion(king.x, king.y, 58, '#fbbf24');
       pushFloat(king.x, king.y - 0.45, 'Barbar Kralı!', '#fde047');
+      replayEventsRef.current.push({ t: simTimeRef.current, kind: 'deploy', unitType: 'king', x: king.x, y: king.y });
 
       const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
       if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
@@ -669,6 +729,7 @@ export function RaidView({
       sound.playKingAbility();
       pushExplosion(queen.x, queen.y, 64, '#c084fc');
       pushFloat(queen.x, queen.y - 0.45, 'Oxçu Kraliçası!', '#e9d5ff');
+      replayEventsRef.current.push({ t: simTimeRef.current, kind: 'deploy', unitType: 'queen', x: queen.x, y: queen.y });
 
       const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
       if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
@@ -700,6 +761,7 @@ export function RaidView({
         );
         unitsRef.current.push(unit);
         deployedCountRef.current += 1;
+        replayEventsRef.current.push({ t: simTimeRef.current, kind: 'deploy', unitType: tType, x: unit.x, y: unit.y });
       });
       sound.playKingAbility();
       triggerShake();
@@ -734,6 +796,7 @@ export function RaidView({
     );
     unitsRef.current.push(unit);
     deployedCountRef.current += 1;
+    replayEventsRef.current.push({ t: simTimeRef.current, kind: 'deploy', unitType: tType, x: unit.x, y: unit.y });
     sound.playDeploy();
     pushExplosion(unit.x, unit.y, 34, TROOP_DEFS[tType].color);
 
@@ -926,9 +989,13 @@ export function RaidView({
           continue;
         }
 
-        let target = buildings.find((b) => b.id === u.targetId && !b.destroyed) ?? null;
+        let target = buildings.find(
+          (b) => b.id === u.targetId && !b.destroyed && b.type !== 'bomb' && b.type !== 'spring_trap'
+        ) ?? null;
         if (!target) {
-          const intact = buildings.filter((b) => !b.destroyed);
+          const intact = buildings.filter(
+            (b) => !b.destroyed && b.type !== 'bomb' && b.type !== 'spring_trap'
+          );
           if (intact.length === 0) break;
 
           let pool = intact;
@@ -1000,6 +1067,7 @@ export function RaidView({
               if (b.hp <= 0 && !b.destroyed) {
                 b.hp = 0;
                 b.destroyed = true;
+                replayEventsRef.current.push({ t: simTimeRef.current, kind: 'destroy', buildingId: b.id, x: b.x + b.width / 2, y: b.y + b.height / 2 });
                 if (!isDefenseMode) {
                   goldEarnedRef.current += b.goldShare;
                   elixirEarnedRef.current += b.elixirShare;
@@ -1031,7 +1099,7 @@ export function RaidView({
                 speed: 3.6,
                 color: '#f472b6',
               });
-            } else if (u.type === 'wizard' || u.type === 'dragon') {
+            } else if (u.type === 'wizard' || u.type === 'dragon' || u.type === 'minion') {
               sound.playFireball();
               projectilesRef.current.push({
                 id: `pf-${Math.random().toString(36).slice(2, 8)}`,
@@ -1041,8 +1109,8 @@ export function RaidView({
                 toX: tc.x,
                 toY: tc.y,
                 progress: 0,
-                speed: 3.1,
-                color: u.type === 'dragon' ? '#f97316' : '#a855f7',
+                speed: u.type === 'minion' ? 3.9 : 3.1,
+                color: u.type === 'dragon' ? '#f97316' : u.type === 'minion' ? '#c084fc' : '#a855f7',
               });
             } else {
               sound.playSword();
@@ -1063,6 +1131,81 @@ export function RaidView({
               }
             } else {
               applyBuildingDmg(target, dmgBase);
+            }
+          }
+        }
+      }
+
+      // Trigger hidden traps (Bomb & Spring Trap) against ground attackers
+      for (const b of buildings) {
+        if ((b.type !== 'bomb' && b.type !== 'spring_trap') || b.triggered || b.destroyed) continue;
+        const bDef = BUILDING_DEFS[b.type];
+        const bc = getBuildingCenter(b);
+        const trigR = bDef.triggerRadius ?? 1.15;
+        const victim = units.find(
+          (u) =>
+            u.alive &&
+            !u.isFlying &&
+            (isDefenseMode ? Boolean(u.isEnemy) : !u.isEnemy) &&
+            Math.hypot(u.x - bc.x, u.y - bc.y) <= trigR
+        );
+        if (!victim) continue;
+
+        b.triggered = true;
+        b.destroyed = true;
+        b.lastHitAt = now;
+
+        if (b.type === 'bomb') {
+          const splash = bDef.splashRadius ?? 1.55;
+          const dmg = Math.round((bDef.trapDamage ?? 165) * (1 + (b.level - 1) * 0.28));
+          sound.playExplosion();
+          triggerShake();
+          pushExplosion(bc.x, bc.y, 108, '#f97316');
+          pushFloat(bc.x, bc.y - 0.3, 'BOMBA!', '#fb923c');
+          replayEventsRef.current.push({
+            t: simTimeRef.current,
+            kind: 'trap',
+            buildingId: b.id,
+            trapType: 'bomb',
+            x: bc.x,
+            y: bc.y,
+            label: 'BOMBA!',
+          });
+          for (const u of units) {
+            if (!u.alive || u.isFlying) continue;
+            if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+            if (Math.hypot(u.x - bc.x, u.y - bc.y) <= splash) {
+              u.hp -= dmg;
+              u.lastHitAt = now;
+              if (u.hp <= 0) {
+                u.hp = 0;
+                u.alive = false;
+              }
+            }
+          }
+        } else {
+          const cap = (bDef.springCapacity ?? 2) + (b.level >= 3 ? 1 : 0);
+          sound.playSpellRage();
+          pushExplosion(bc.x, bc.y, 92, '#38bdf8');
+          pushFloat(bc.x, bc.y - 0.35, 'UÇDU!', '#7dd3fc');
+          replayEventsRef.current.push({
+            t: simTimeRef.current,
+            kind: 'trap',
+            buildingId: b.id,
+            trapType: 'spring_trap',
+            x: bc.x,
+            y: bc.y,
+            label: 'UÇDU!',
+          });
+          let flung = 0;
+          for (const u of units) {
+            if (flung >= cap) break;
+            if (!u.alive || u.isFlying || u.type === 'king' || u.type === 'queen') continue;
+            if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+            if (Math.hypot(u.x - bc.x, u.y - bc.y) <= trigR + 0.55) {
+              u.hp = 0;
+              u.alive = false;
+              flung += 1;
             }
           }
         }
@@ -1245,7 +1388,11 @@ export function RaidView({
             </h2>
             {!isDefenseMode && (
               <span className="text-[11px] font-semibold text-amber-300 whitespace-nowrap">
-                {warTarget ? `Klan Liqası · TH ${template.thLevel}` : `TH ${template.thLevel} · ${template.difficultyLabel}`}
+                {warTarget
+                  ? `Klan Liqası · TH ${template.thLevel}`
+                  : campaignTarget
+                  ? `Qoblin Kampaniyası · TH ${template.thLevel}`
+                  : `TH ${template.thLevel} · ${template.difficultyLabel}`}
               </span>
             )}
           </div>
@@ -1315,7 +1462,7 @@ export function RaidView({
 
           {phase === 'scout' ? (
             <div className="flex items-center gap-1.5">
-              {!warTarget && (
+              {!warTarget && !campaignTarget && (
                 <button
                   type="button"
                   onClick={switchNextTarget}
@@ -1437,6 +1584,9 @@ export function RaidView({
 
           {/* Buildings */}
           {buildingsRef.current.map((b) => {
+            const isTrap = b.type === 'bomb' || b.type === 'spring_trap';
+            // Hide enemy traps until triggered (visible dimly in defense mode for owner)
+            if (isTrap && !b.triggered && !isDefenseMode) return null;
             const recentlyHit = nowPerf - b.lastHitAt < 140;
             const hpPct = Math.max(0, (b.hp / b.maxHp) * 100);
             return (
@@ -1444,7 +1594,7 @@ export function RaidView({
                 key={b.id}
                 className={`absolute pointer-events-none flex items-center justify-center ${
                   recentlyHit ? 'animate-hit-flash' : ''
-                }`}
+                } ${isTrap && !b.triggered && isDefenseMode ? 'opacity-70' : ''}`}
                 style={{
                   left: `${(b.x / GRID_COLS) * 100}%`,
                   top: `${(b.y / GRID_ROWS) * 100}%`,
@@ -1836,7 +1986,7 @@ export function RaidView({
 
             <button
               type="button"
-              onClick={() => onCompleteRaid(summary, remainingArmy, remainingSpells)}
+              onClick={() => onCompleteRaid(summary, remainingArmy, remainingSpells, replayRef.current)}
               className="w-full px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm cursor-pointer"
             >
               Kəndə qayıt

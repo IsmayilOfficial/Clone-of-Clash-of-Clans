@@ -9,6 +9,7 @@ import {
   Gem,
   Hammer,
   Layers,
+  Map,
   Medal,
   Move,
   Paintbrush,
@@ -98,6 +99,8 @@ interface VillageViewProps {
   warAlert: boolean;
   onOpenClanCastle: () => void;
   onOpenLayoutEditor: () => void;
+  onOpenCampaign: () => void;
+  campaignAlert: boolean;
   onOpenRaid: () => void;
   floatingTexts: FloatingText[];
 }
@@ -134,6 +137,8 @@ export function VillageView({
   warAlert,
   onOpenClanCastle,
   onOpenLayoutEditor,
+  onOpenCampaign,
+  campaignAlert,
   onOpenRaid,
   floatingTexts,
 }: VillageViewProps) {
@@ -307,6 +312,12 @@ export function VillageView({
     }
     if (b.type === 'army_camp') {
       return `+${(def.armyCapacity ?? 14) + (b.level - 1) * 5} ordu yeri`;
+    }
+    if (b.type === 'bomb') {
+      return `Gizli partlayış: ${Math.round((def.trapDamage ?? 165) * (1 + (b.level - 1) * 0.28))} zərər · radius ${def.splashRadius ?? 1.5}`;
+    }
+    if (b.type === 'spring_trap') {
+      return `Gizli yay tələsi: ${(def.springCapacity ?? 2) + (b.level >= 3 ? 1 : 0)} yerüstü əsgər atır`;
     }
     if (b.type === 'cannon' || b.type === 'archer_tower' || b.type === 'mortar') {
       return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə${b.type === 'mortar' ? ' · sahəvi' : ''}${def.canTargetAir ? ' · hava+yer' : ''}`;
@@ -982,6 +993,18 @@ export function VillageView({
         >
           <Layers className={`w-4 h-4 ${wallPaintActive ? 'text-neutral-950' : 'text-emerald-300'}`} />
           Plan
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenCampaign}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Map className="w-4 h-4 text-emerald-300" />
+          Xəritə
+          {campaignAlert && (
+            <span className="ml-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+          )}
         </button>
 
         <button

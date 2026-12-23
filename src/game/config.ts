@@ -18,6 +18,7 @@ import type {
   TroopLevels,
   TroopType,
 } from './types';
+import { createInitialClanChat } from './campaign';
 import { createInitialWarLeagueState } from './warLeague';
 
 export const GRID_COLS = 12;
@@ -310,6 +311,49 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     maxCountByTH: { 1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 7: 28, 8: 32 },
     unlockTH: 1,
   },
+  bomb: {
+    type: 'bomb',
+    name: 'Gizli Bomba',
+    shortDesc: 'Düşmənə görünməz tələ. Yaxınlaşan yerüstü əsgərlərə güclü partlayış zərəri vurur.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 260,
+    costMultiplier: 1.45,
+    baseBuildTime: 1,
+    baseHp: 120,
+    hpPerLevel: 20,
+    maxLevel: 5,
+    maxCountByTH: { 1: 1, 2: 2, 3: 2, 4: 3, 5: 4, 6: 4, 7: 5, 8: 6 },
+    isTrap: true,
+    triggerRadius: 1.25,
+    trapDamage: 165,
+    splashRadius: 1.55,
+    canTargetAir: false,
+    unlockTH: 2,
+  },
+  spring_trap: {
+    type: 'spring_trap',
+    name: 'Yaylı Tələ',
+    shortDesc: 'Üzərinə basan yerüstü əsgərləri havaya atıb döyüşdən çıxarır.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 340,
+    costMultiplier: 1.5,
+    baseBuildTime: 1,
+    baseHp: 120,
+    hpPerLevel: 20,
+    maxLevel: 4,
+    maxCountByTH: { 1: 0, 2: 1, 3: 2, 4: 2, 5: 3, 6: 4, 7: 4, 8: 5 },
+    isTrap: true,
+    triggerRadius: 1.05,
+    springCapacity: 2,
+    canTargetAir: false,
+    unlockTH: 3,
+  },
 };
 
 export const BUILDING_LIST: BuildingDefinition[] = Object.values(BUILDING_DEFS);
@@ -417,6 +461,24 @@ export const TROOP_DEFS: Record<TroopType, TroopDefinition> = {
     unlockTH: 4,
     color: '#ef4444',
   },
+  minion: {
+    type: 'minion',
+    name: 'Minyon',
+    shortDesc: 'Qara Eliksirlə hazırlanan sürətli uçan döyüşçü. Gizli tələlərdən yan keçir.',
+    housing: 2,
+    elixirCost: 0,
+    darkElixirCost: 14,
+    trainTime: 2.6,
+    hp: 82,
+    damage: 34,
+    range: 2.6,
+    speed: 2.05,
+    attackInterval: 0.9,
+    prefersDefense: false,
+    isFlying: true,
+    unlockTH: 4,
+    color: '#8b5cf6',
+  },
 };
 
 export const TROOP_ORDER: TroopType[] = [
@@ -426,6 +488,7 @@ export const TROOP_ORDER: TroopType[] = [
   'wall_breaker',
   'wizard',
   'dragon',
+  'minion',
 ];
 
 export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
@@ -910,6 +973,7 @@ export function createInitialArmy(): ArmyCounts {
     wall_breaker: 2,
     wizard: 2,
     dragon: 1,
+    minion: 2,
   };
 }
 
@@ -921,6 +985,7 @@ export function createInitialTroopLevels(): TroopLevels {
     wall_breaker: 1,
     wizard: 1,
     dragon: 1,
+    minion: 1,
   };
 }
 
@@ -970,6 +1035,9 @@ export function createInitialGameState(): GameState {
     { id: 'b-w2', type: 'wall', level: 2, x: 5, y: 6, storedResource: 0, buildEndsAt: null },
     { id: 'b-w3', type: 'wall', level: 2, x: 6, y: 6, storedResource: 0, buildEndsAt: null },
     { id: 'b-w4', type: 'wall', level: 2, x: 7, y: 6, storedResource: 0, buildEndsAt: null },
+    // Hidden defense traps guarding front lane
+    { id: 'b-bomb1', type: 'bomb', level: 1, x: 3, y: 6, storedResource: 0, buildEndsAt: null },
+    { id: 'b-spr1', type: 'spring_trap', level: 1, x: 8, y: 6, storedResource: 0, buildEndsAt: null },
   ];
 
   const obstacles: ObstacleInstance[] = [
@@ -1026,10 +1094,14 @@ export function createInitialGameState(): GameState {
         id: 'act-init',
         kind: 'system',
         title: 'Kənd hazırdır',
-        detail: 'Qara Eliksir Buruğu, Oxçu Kraliçası və Plan Redaktoru aktivdir.',
+        detail: 'Qoblin Xəritəsi, Döyüş Təkrarları, Minyon və Gizli Tələlər aktivdir.',
         createdAt: now,
       },
     ],
+    campaignProgress: {},
+    campaignClaimedChests: [],
+    battleReplays: [],
+    clanChat: createInitialClanChat(),
     wins: 0,
     totalRaids: 0,
     lastSavedAt: now,

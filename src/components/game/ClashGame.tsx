@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GOBLIN_CAMPAIGN_STAGES } from '../../game/campaign';
 import {
   ACHIEVEMENT_DEFS,
   BUILDING_DEFS,
@@ -45,9 +46,11 @@ import { sound } from '../../game/sound';
 import type {
   ActivityKind,
   ArmyCounts,
+  BattleReplay,
   BuildingType,
   FloatingText,
   GameState,
+  GoblinStage,
   MagicItemType,
   RaidSummary,
   SpellCounts,
@@ -62,12 +65,14 @@ import {
   type MedalShopItem,
 } from '../../game/warLeague';
 import { BuildDrawer } from './BuildDrawer';
+import { CampaignModal } from './CampaignModal';
 import { ClanCastleModal } from './ClanCastleModal';
 import { ClanWarModal } from './ClanWarModal';
 import { LayoutEditorModal } from './LayoutEditorModal';
 import { MagicItemsDrawer } from './MagicItemsDrawer';
 import { QuestsDrawer } from './QuestsDrawer';
 import { RaidView } from './RaidView';
+import { ReplayModal } from './ReplayModal';
 import { TrainDrawer } from './TrainDrawer';
 import { VillageView } from './VillageView';
 
@@ -82,6 +87,7 @@ interface ClashGameProps {
   onClearDrawerSignal?: () => void;
   onPushNotification: (title: string, body: string, action?: 'village' | 'quests' | 'army') => void;
   onLogActivity: (kind: ActivityKind, title: string, detail: string) => void;
+  onShareReplayToClan: (replay: BattleReplay) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -96,6 +102,7 @@ export function ClashGame({
   onClearDrawerSignal,
   onPushNotification,
   onLogActivity,
+  onShareReplayToClan,
   onNotify,
 }: ClashGameProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -110,8 +117,11 @@ export function ClashGame({
   const [warOpen, setWarOpen] = useState(false);
   const [clanCastleOpen, setClanCastleOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
+  const [campaignOpen, setCampaignOpen] = useState(false);
   const [wallPaintActive, setWallPaintActive] = useState(false);
   const [activeWarTarget, setActiveWarTarget] = useState<WarTargetSlot | null>(null);
+  const [activeCampaignStage, setActiveCampaignStage] = useState<GoblinStage | null>(null);
+  const [watchingReplay, setWatchingReplay] = useState<BattleReplay | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const stateRef = useRef(state);
 
@@ -136,6 +146,8 @@ export function ClashGame({
     else if (questsOpen) setQuestsOpen(false);
     else if (warOpen) setWarOpen(false);
     else if (clanCastleOpen) setClanCastleOpen(false);
+    else if (watchingReplay) setWatchingReplay(null);
+    else if (campaignOpen) setCampaignOpen(false);
     else if (layoutOpen) setLayoutOpen(false);
     else if (placingType || movingBuildingId || wallPaintActive) {
       setPlacingType(null);
@@ -625,11 +637,15 @@ export function ClashGame({
 
     let used = getArmyUsed(prev.army, prev.trainingQueue);
     let elixir = prev.elixir;
+    let darkElixir = prev.darkElixir;
+    const isDarkTroop = Boolean(def.darkElixirCost && def.darkElixirCost > 0);
+    const unitCost = isDarkTroop ? def.darkElixirCost! : def.elixirCost;
     const newItems = [...prev.trainingQueue];
     let added = 0;
 
     for (let i = 0; i < count; i++) {
-      if (used + def.housing > cap || elixir < def.elixirCost) break;
+      const canAfford = isDarkTroop ? darkElixir >= unitCost : elixir >= unitCost;
+      if (used + def.housing > cap || !canAfford) break;
       const baseStart = newItems.length > 0 ? newItems[newItems.length - 1].endsAt : Date.now();
       newItems.push({
         id: `tq-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${i}`,
@@ -638,18 +654,25 @@ export function ClashGame({
         endsAt: baseStart + effectiveTimeMs,
       });
       used += def.housing;
-      elixir -= def.elixirCost;
+      if (isDarkTroop) darkElixir -= unitCost;
+      else elixir -= unitCost;
       added += 1;
     }
 
     if (added === 0) {
       sound.playError();
-      onNotify(used + def.housing > cap ? 'Ordu Düşərgəsi doludur!' : 'Eliksirin çatmır!');
+      onNotify(
+        used + def.housing > cap
+          ? 'Ordu Düşərgəsi doludur!'
+          : isDarkTroop
+          ? 'Qara Eliksirin çatmır!'
+          : 'Eliksirin çatmır!'
+      );
       return;
     }
 
     sound.playTrain();
-    const nextState: GameState = { ...prev, elixir, trainingQueue: newItems };
+    const nextState: GameState = { ...prev, elixir, darkElixir, trainingQueue: newItems };
     stateRef.current = nextState;
     setState(nextState);
   };
@@ -902,8 +925,9 @@ export function ClashGame({
     setState((prev) => {
       const target = prev.trainingQueue.find((i) => i.id === itemId);
       if (!target) return prev;
-      const { maxElixir } = getResourceCapacities(prev.buildings);
-      const refund = TROOP_DEFS[target.type].elixirCost;
+      const { maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
+      const tDef = TROOP_DEFS[target.type];
+      const isDarkTroop = Boolean(tDef.darkElixirCost && tDef.darkElixirCost > 0);
       const now = Date.now();
       const boostActive = Boolean(
         prev.magicBoosts.trainingBoostEndsAt && prev.magicBoosts.trainingBoostEndsAt > now
@@ -923,7 +947,10 @@ export function ClashGame({
 
       return {
         ...prev,
-        elixir: Math.min(maxElixir, prev.elixir + refund),
+        elixir: isDarkTroop ? prev.elixir : Math.min(maxElixir, prev.elixir + tDef.elixirCost),
+        darkElixir: isDarkTroop
+          ? Math.min(maxDarkElixir, prev.darkElixir + (tDef.darkElixirCost ?? 0))
+          : prev.darkElixir,
         trainingQueue: repacked,
       };
     });
@@ -1154,17 +1181,51 @@ export function ClashGame({
     );
   };
 
+  const handleClaimCampaignChest = (stageId: string) => {
+    const prev = stateRef.current;
+    const stage = GOBLIN_CAMPAIGN_STAGES.find((s) => s.id === stageId);
+    if (!stage) return;
+    if ((prev.campaignProgress[stageId] || 0) < 3) return;
+    if (prev.campaignClaimedChests.includes(stageId)) return;
+    sound.playGem();
+    setState((curr) => ({
+      ...curr,
+      gems: curr.gems + stage.chestGems3Star,
+      campaignClaimedChests: [...curr.campaignClaimedChests, stageId],
+    }));
+    onLogActivity('campaign', 'Qoblin sandığı açıldı', `${stage.name}: +${stage.chestGems3Star} daş.`);
+    onNotify(`3 ulduz sandığı açıldı! +${stage.chestGems3Star} daş!`);
+  };
+
   const handleCompleteRaid = (
     summary: RaidSummary,
     remainingArmy: ArmyCounts,
-    remainingSpells: SpellCounts
+    remainingSpells: SpellCounts,
+    replay?: BattleReplay
   ) => {
     const prev = stateRef.current;
-    const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+    const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
     const nextStarProgress = summary.isDefense
       ? prev.starBonusStars
       : Math.min(5, prev.starBonusStars + summary.stars);
     const starChestReady = !summary.isDefense && prev.starBonusStars < 5 && nextStarProgress >= 5;
+
+    // Update Goblin campaign progress if this was a campaign attack
+    let nextCampaignProgress = prev.campaignProgress;
+    let campaignDarkBonus = 0;
+    let campaignGemBonus = 0;
+    if (summary.isCampaign && summary.campaignStageId) {
+      const st = GOBLIN_CAMPAIGN_STAGES.find((s) => s.id === summary.campaignStageId);
+      const prevStars = prev.campaignProgress[summary.campaignStageId] || 0;
+      const bestStars = Math.max(prevStars, summary.stars);
+      nextCampaignProgress = { ...prev.campaignProgress, [summary.campaignStageId]: bestStars };
+      if (st && summary.victory) {
+        campaignDarkBonus = Math.round(st.rewardDarkElixir * (summary.stars / 3));
+        if (prevStars === 0) {
+          campaignGemBonus = st.rewardGemsFirstWin;
+        }
+      }
+    }
 
     // Update Clan War League progress if this was a war attack
     let nextWar = prev.warLeague;
@@ -1229,11 +1290,14 @@ export function ClashGame({
       }
     }
 
+    const nextReplays = replay ? [replay, ...(prev.battleReplays || [])].slice(0, 10) : prev.battleReplays;
+
     const nextState: GameState = {
       ...prev,
       gold: Math.min(maxGold, prev.gold + summary.goldEarned),
       elixir: Math.min(maxElixir, prev.elixir + summary.elixirEarned),
-      gems: summary.isDefense && summary.victory ? prev.gems + 10 : prev.gems,
+      darkElixir: Math.min(maxDarkElixir, prev.darkElixir + campaignDarkBonus),
+      gems: prev.gems + (summary.isDefense && summary.victory ? 10 : 0) + campaignGemBonus,
       trophies: Math.max(0, prev.trophies + summary.trophiesDelta),
       army: summary.isDefense ? prev.army : remainingArmy,
       spells: summary.isDefense ? prev.spells : remainingSpells,
@@ -1246,6 +1310,8 @@ export function ClashGame({
             }
           : prev.clanCastleReinforcements,
       starBonusStars: nextStarProgress,
+      campaignProgress: nextCampaignProgress,
+      battleReplays: nextReplays,
       warLeague: nextWar,
       wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
       totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
@@ -1276,16 +1342,28 @@ export function ClashGame({
       );
     }
 
+    onLogActivity(
+      summary.isCampaign ? 'campaign' : summary.isWarAttack ? 'war' : 'raid',
+      summary.isDefense ? 'Müdafiə Sınağı bitdi' : `${summary.enemyName} (${summary.stars}★)`,
+      `${summary.destructionPct}% dağıntı · +${formatNumber(summary.goldEarned)} qızıl`
+    );
+
     const wasWar = Boolean(summary.isWarAttack);
+    const wasCampaign = Boolean(summary.isCampaign);
     setActiveWarTarget(null);
+    setActiveCampaignStage(null);
     setMode('village');
     if (wasWar) {
       setWarOpen(true);
+    } else if (wasCampaign) {
+      setCampaignOpen(true);
     }
     if (summary.isDefense) {
       onNotify(summary.victory ? 'Müdafiə uğurlu! +10 bonus daş!' : 'Müdafiəni gücləndirməyə çalış.');
     } else if (summary.victory) {
-      onNotify(`Qələbə! +${formatNumber(summary.goldEarned)} qızıl, +${formatNumber(summary.elixirEarned)} eliksir`);
+      const darkNote = campaignDarkBonus > 0 ? `, +${campaignDarkBonus} qara` : '';
+      const gemNote = campaignGemBonus > 0 ? `, +${campaignGemBonus} daş` : '';
+      onNotify(`Qələbə! +${formatNumber(summary.goldEarned)} qızıl${darkNote}${gemNote}`);
     } else {
       onNotify(`Hücum bitdi · ${summary.destructionPct}% dağıntı`);
     }
@@ -1589,14 +1667,22 @@ export function ClashGame({
             ? { slotId: activeWarTarget.id, base: activeWarTarget.base }
             : null
         }
+        campaignTarget={
+          mode === 'raid' && activeCampaignStage
+            ? { stageId: activeCampaignStage.id, base: activeCampaignStage.base }
+            : null
+        }
         isNight={isNight}
         onCompleteRaid={handleCompleteRaid}
         onExitWithoutAttack={() => {
           sound.playTap();
           const wasWar = Boolean(activeWarTarget);
+          const wasCampaign = Boolean(activeCampaignStage);
           setActiveWarTarget(null);
+          setActiveCampaignStage(null);
           setMode('village');
           if (wasWar) setWarOpen(true);
+          else if (wasCampaign) setCampaignOpen(true);
         }}
       />
     );
@@ -1675,6 +1761,17 @@ export function ClashGame({
           setSelectedObstacleId(null);
           setLayoutOpen(true);
         }}
+        onOpenCampaign={() => {
+          sound.playTap();
+          setSelectedBuildingId(null);
+          setSelectedObstacleId(null);
+          setCampaignOpen(true);
+        }}
+        campaignAlert={GOBLIN_CAMPAIGN_STAGES.some(
+          (s) =>
+            (state.campaignProgress[s.id] || 0) >= 3 &&
+            !state.campaignClaimedChests.includes(s.id)
+        )}
         onOpenRaid={() => {
           sound.playTap();
           setSelectedBuildingId(null);
@@ -1682,6 +1779,7 @@ export function ClashGame({
           setPlacingType(null);
           setMovingBuildingId(null);
           setActiveWarTarget(null);
+          setActiveCampaignStage(null);
           setMode('raid');
         }}
         floatingTexts={floatingTexts}
@@ -1797,6 +1895,37 @@ export function ClashGame({
           }}
           onUpgradeAllWalls={handleUpgradeAllWalls}
           onClose={() => setLayoutOpen(false)}
+        />
+      )}
+
+      {campaignOpen && (
+        <CampaignModal
+          state={state}
+          onAttackStage={(stage) => {
+            sound.playTap();
+            setCampaignOpen(false);
+            setActiveWarTarget(null);
+            setActiveCampaignStage(stage);
+            setMode('raid');
+          }}
+          onClaimChest={handleClaimCampaignChest}
+          onWatchReplay={(replay) => {
+            sound.playTap();
+            setWatchingReplay(replay);
+          }}
+          onShareReplayToClan={(replay) => {
+            sound.playTap();
+            onShareReplayToClan(replay);
+          }}
+          onClose={() => setCampaignOpen(false)}
+        />
+      )}
+
+      {watchingReplay && (
+        <ReplayModal
+          replay={watchingReplay}
+          isNight={isNight}
+          onClose={() => setWatchingReplay(null)}
         />
       )}
     </div>

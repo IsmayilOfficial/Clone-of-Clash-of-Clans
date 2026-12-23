@@ -393,5 +393,46 @@ export function BuildingSprite({
           <circle cx="50" cy="25" r="4" fill="#a855f7" />
         </svg>
       );
+
+    case 'bomb':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="70" rx="30" ry="12" fill="#0f172a" opacity="0.4" />
+          {/* Subtle hazard ring */}
+          <ellipse cx="50" cy="64" rx="33" ry="15" fill="none" stroke="#f97316" strokeWidth="2" strokeDasharray="6 5" opacity="0.7" />
+          {/* Cast iron bomb sphere */}
+          <circle cx="50" cy="54" r="24" fill={level >= 3 ? '#1e293b' : '#27272a'} stroke="#09090b" strokeWidth="3" />
+          {/* Metallic rim highlight */}
+          <path d="M35 44 Q42 36 52 38" fill="none" stroke="#94a3b8" strokeWidth="3.5" strokeLinecap="round" opacity="0.55" />
+          {/* Top fuse collar */}
+          <rect x="43" y="25" width="14" height="9" rx="2" fill={level >= 3 ? '#fbbf24' : '#64748b'} stroke="#09090b" strokeWidth="2" />
+          {/* Lit fuse */}
+          <path d="M50 25 Q56 14 68 18" fill="none" stroke="#a16207" strokeWidth="3.5" strokeLinecap="round" />
+          {/* Spark */}
+          <circle cx="69" cy="18" r="7" fill="#f97316" />
+          <circle cx="69" cy="18" r="3.8" fill="#fef08a" />
+          {/* Skull emblem hint */}
+          <circle cx="50" cy="56" r="5" fill="#ef4444" opacity="0.85" />
+        </svg>
+      );
+
+    case 'spring_trap':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="68" rx="34" ry="14" fill="#0f172a" opacity="0.38" />
+          {/* Coiled iron springs underneath */}
+          <ellipse cx="50" cy="64" rx="22" ry="8" fill="none" stroke="#94a3b8" strokeWidth="4" />
+          <ellipse cx="50" cy="56" rx="19" ry="7" fill="none" stroke="#cbd5e1" strokeWidth="4" />
+          {/* Wooden pressure plate */}
+          <rect x="20" y="38" width="60" height="22" rx="6" fill="#92400e" stroke="#451a03" strokeWidth="2.8" />
+          {/* Iron edge straps */}
+          <rect x="26" y="38" width="7" height="22" fill={level >= 2 ? '#fbbf24' : '#64748b'} stroke="#1f2937" strokeWidth="1.5" />
+          <rect x="67" y="38" width="7" height="22" fill={level >= 2 ? '#fbbf24' : '#64748b'} stroke="#1f2937" strokeWidth="1.5" />
+          {/* Plank groove lines */}
+          <line x1="22" y1="49" x2="78" y2="49" stroke="#451a03" strokeWidth="2" />
+          {/* Upward spring launch chevron */}
+          <path d="M40 31 L50 20 L60 31" fill="none" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
   }
 }
