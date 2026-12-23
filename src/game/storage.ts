@@ -2,6 +2,7 @@ import {
   createEmptyDailyQuests,
   createInitialArmy,
   createInitialGameState,
+  createInitialSpellLevels,
   createInitialSpells,
   createInitialTroopLevels,
   getCollectorCapacity,
@@ -129,6 +130,11 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         obstacles: Array.isArray(parsed.obstacles) ? parsed.obstacles : base.obstacles,
         army,
         troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
+        spellLevels: { ...createInitialSpellLevels(), ...(parsed.spellLevels ?? {}) },
+        activeResearch:
+          parsed.activeResearch && typeof parsed.activeResearch === 'object'
+            ? parsed.activeResearch
+            : null,
         spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
         kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
         queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
@@ -237,6 +243,11 @@ export function importSaveJson(raw: string): GameState | null {
       obstacles: Array.isArray(parsed.obstacles) ? parsed.obstacles : base.obstacles,
       army: { ...createInitialArmy(), ...(parsed.army ?? {}) },
       troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
+      spellLevels: { ...createInitialSpellLevels(), ...(parsed.spellLevels ?? {}) },
+      activeResearch:
+        parsed.activeResearch && typeof parsed.activeResearch === 'object'
+          ? parsed.activeResearch
+          : null,
       spells: { ...createInitialSpells(), ...(parsed.spells ?? {}) },
       kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
       queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,

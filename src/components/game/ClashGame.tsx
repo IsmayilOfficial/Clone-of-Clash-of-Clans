@@ -20,9 +20,12 @@ import {
   getCollectorRatePerMinute,
   getGemCostForSeconds,
   getKingStats,
+  getLaboratoryLevel,
+  getLaboratorySpeedMultiplier,
   getMaxBuildingsOfType,
   getQueenStats,
   getResourceCapacities,
+  getSpellScaledStats,
   getTotalSpellsCount,
   getTownHallLevel,
   getTrainingSpeedMultiplier,
@@ -70,6 +73,7 @@ import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
 import { ClanCastleModal } from './ClanCastleModal';
 import { ClanWarModal } from './ClanWarModal';
+import { LaboratoryDrawer } from './LaboratoryDrawer';
 import { LayoutEditorModal } from './LayoutEditorModal';
 import { MagicItemsDrawer } from './MagicItemsDrawer';
 import { QuestsDrawer } from './QuestsDrawer';
@@ -114,6 +118,7 @@ export function ClashGame({
   const [movingBuildingId, setMovingBuildingId] = useState<string | null>(null);
   const [buildShopOpen, setBuildShopOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
+  const [labOpen, setLabOpen] = useState(false);
   const [magicOpen, setMagicOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
@@ -144,6 +149,7 @@ export function ClashGame({
     if (backSignal === 0) return;
     if (buildShopOpen) setBuildShopOpen(false);
     else if (trainOpen) setTrainOpen(false);
+    else if (labOpen) setLabOpen(false);
     else if (magicOpen) setMagicOpen(false);
     else if (questsOpen) setQuestsOpen(false);
     else if (warOpen) setWarOpen(false);
@@ -189,6 +195,8 @@ export function ClashGame({
       const finishedBuild = snap.buildings.find((b) => b.buildEndsAt !== null && b.buildEndsAt <= current);
       const completedBuildName = finishedBuild ? BUILDING_DEFS[finishedBuild.type].name : null;
       const trainedDoneCount = snap.trainingQueue.filter((item) => item.endsAt <= current).length;
+      const finishedResearch =
+        snap.activeResearch && snap.activeResearch.endsAt <= current ? snap.activeResearch : null;
       const prepExpired =
         snap.warLeague.status === 'prep' &&
         snap.warLeague.prepEndsAt !== null &&
@@ -302,6 +310,28 @@ export function ClashGame({
           }
         }
 
+        let nextTroopLevels = prev.troopLevels;
+        let nextSpellLevels = prev.spellLevels;
+        let nextActiveResearch = prev.activeResearch;
+        if (prev.activeResearch && prev.activeResearch.endsAt <= current) {
+          changed = true;
+          const done = prev.activeResearch;
+          if (done.kind === 'troop') {
+            const tKey = done.type as TroopType;
+            nextTroopLevels = {
+              ...prev.troopLevels,
+              [tKey]: Math.min(5, (prev.troopLevels[tKey] || 1) + 1),
+            };
+          } else {
+            const sKey = done.type as SpellType;
+            nextSpellLevels = {
+              ...prev.spellLevels,
+              [sKey]: Math.min(5, (prev.spellLevels?.[sKey] || 1) + 1),
+            };
+          }
+          nextActiveResearch = null;
+        }
+
         let nextWarLeague = prev.warLeague;
         if (
           prev.warLeague.status === 'prep' &&
@@ -326,6 +356,9 @@ export function ClashGame({
           buildings: finalBuildings,
           army: nextArmy,
           trainingQueue: nextQueue,
+          troopLevels: nextTroopLevels,
+          spellLevels: nextSpellLevels,
+          activeResearch: nextActiveResearch,
           dailyQuests: nextDaily,
           warLeague: nextWarLeague,
         };
@@ -334,6 +367,22 @@ export function ClashGame({
       if (completedBuildName) {
         sound.playUpgradeComplete();
         onPushNotification('İnşaat tamamlandı!', `${completedBuildName} artıq hazırdır.`, 'village');
+      } else if (finishedResearch) {
+        sound.playUpgradeComplete();
+        const rName =
+          finishedResearch.kind === 'troop'
+            ? TROOP_DEFS[finishedResearch.type as TroopType].name
+            : SPELL_DEFS[finishedResearch.type as SpellType].name;
+        const rLevel =
+          finishedResearch.kind === 'troop'
+            ? Math.min(5, (snap.troopLevels[finishedResearch.type as TroopType] || 1) + 1)
+            : Math.min(5, (snap.spellLevels?.[finishedResearch.type as SpellType] || 1) + 1);
+        onPushNotification(
+          'Tədqiqat tamamlandı!',
+          `${rName} Sv. ${rLevel} səviyyəsinə çatdı.`,
+          'army'
+        );
+        onLogActivity('army', 'Laboratoriya tədqiqatı bitdi', `${rName} Sv. ${rLevel}`);
       } else if (trainedDoneCount > 0) {
         sound.playTrain();
       }
@@ -777,24 +826,147 @@ export function ClashGame({
     onNotify(`${def.name} hazırlandı!`);
   };
 
-  const handleUpgradeTroop = (type: TroopType) => {
-    const lv = state.troopLevels[type] || 1;
-    const thLevel = getTownHallLevel(state.buildings);
-    const maxLv = Math.min(5, thLevel);
-    if (lv >= maxLv) return;
-    const cost = getTroopScaledStats(type, lv).upgradeCost;
-    if (state.elixir < cost) {
+  const handleStartResearch = (kind: 'troop' | 'spell', type: TroopType | SpellType) => {
+    const prev = stateRef.current;
+    const labLevel = getLaboratoryLevel(prev.buildings);
+    const labBuilding = prev.buildings.find((b) => b.type === 'laboratory');
+    if (labLevel === 0 || labBuilding?.buildEndsAt) {
+      sound.playError();
+      onNotify('Əvvəlcə Laboratoriya inşa et və ya tamamlanmasını gözlə!');
+      return;
+    }
+    if (prev.activeResearch) {
+      sound.playError();
+      onNotify('Laboratoriyada artıq tədqiqat gedir!');
+      return;
+    }
+
+    const thLevel = getTownHallLevel(prev.buildings);
+    const maxUpgradeLv = Math.min(5, Math.min(thLevel, labLevel + 2));
+    const speedMult = getLaboratorySpeedMultiplier(prev.buildings);
+
+    if (kind === 'troop') {
+      const troopType = type as TroopType;
+      const lv = prev.troopLevels[troopType] || 1;
+      if (lv >= maxUpgradeLv) return;
+      const stats = getTroopScaledStats(troopType, lv);
+      if (stats.isDark) {
+        if (prev.darkElixir < stats.upgradeCost) {
+          sound.playError();
+          onNotify('Qara Eliksirin çatmır!');
+          return;
+        }
+      } else if (prev.elixir < stats.upgradeCost) {
+        sound.playError();
+        onNotify('Eliksirin çatmır!');
+        return;
+      }
+      const durationMs = Math.max(4000, Math.round((stats.researchTimeSec / speedMult) * 1000));
+      const now = Date.now();
+      sound.playBuild();
+      setState((curr) => ({
+        ...curr,
+        elixir: stats.isDark ? curr.elixir : curr.elixir - stats.upgradeCost,
+        darkElixir: stats.isDark ? curr.darkElixir - stats.upgradeCost : curr.darkElixir,
+        activeResearch: {
+          kind: 'troop',
+          type: troopType,
+          startedAt: now,
+          endsAt: now + durationMs,
+        },
+      }));
+      onNotify(`${TROOP_DEFS[troopType].name} Sv. ${lv + 1} tədqiqatı başladı!`);
+      return;
+    }
+
+    const spellType = type as SpellType;
+    const lv = prev.spellLevels?.[spellType] || 1;
+    if (lv >= maxUpgradeLv) return;
+    const stats = getSpellScaledStats(spellType, lv);
+    if (prev.elixir < stats.upgradeCost) {
       sound.playError();
       onNotify('Eliksirin çatmır!');
       return;
     }
-    sound.playUpgradeComplete();
+    const durationMs = Math.max(4000, Math.round((stats.researchTimeSec / speedMult) * 1000));
+    const now = Date.now();
+    sound.playElixir();
+    setState((curr) => ({
+      ...curr,
+      elixir: curr.elixir - stats.upgradeCost,
+      activeResearch: {
+        kind: 'spell',
+        type: spellType,
+        startedAt: now,
+        endsAt: now + durationMs,
+      },
+    }));
+    onNotify(`${SPELL_DEFS[spellType].name} Sv. ${lv + 1} tədqiqatı başladı!`);
+  };
+
+  const handleFinishResearchWithGems = () => {
+    const prev = stateRef.current;
+    if (!prev.activeResearch) return;
+    const remSec = Math.max(0, (prev.activeResearch.endsAt - Date.now()) / 1000);
+    const gemCost = getGemCostForSeconds(remSec);
+    if (prev.gems < gemCost) {
+      sound.playError();
+      onNotify('Daşların çatmır!');
+      return;
+    }
+    const done = prev.activeResearch;
+    const nextLv =
+      done.kind === 'troop'
+        ? Math.min(5, (prev.troopLevels[done.type as TroopType] || 1) + 1)
+        : Math.min(5, (prev.spellLevels?.[done.type as SpellType] || 1) + 1);
+    sound.playGem();
+    setState((curr) => {
+      if (!curr.activeResearch) return curr;
+      const d = curr.activeResearch;
+      return {
+        ...curr,
+        gems: curr.gems - gemCost,
+        troopLevels:
+          d.kind === 'troop'
+            ? { ...curr.troopLevels, [d.type]: Math.min(5, (curr.troopLevels[d.type as TroopType] || 1) + 1) }
+            : curr.troopLevels,
+        spellLevels:
+          d.kind === 'spell'
+            ? { ...curr.spellLevels, [d.type]: Math.min(5, (curr.spellLevels?.[d.type as SpellType] || 1) + 1) }
+            : curr.spellLevels,
+        activeResearch: null,
+      };
+    });
+    const rName =
+      done.kind === 'troop'
+        ? TROOP_DEFS[done.type as TroopType].name
+        : SPELL_DEFS[done.type as SpellType].name;
+    onLogActivity('army', 'Tədqiqat sürətləndirildi', `${rName} Sv. ${nextLv}`);
+    onNotify(`${rName} Sv. ${nextLv} tamamlandı!`);
+  };
+
+  const handleToggleInfernoMode = (id: string) => {
+    sound.playTap();
     setState((prev) => ({
       ...prev,
-      elixir: prev.elixir - cost,
-      troopLevels: { ...prev.troopLevels, [type]: lv + 1 },
+      buildings: prev.buildings.map((b) =>
+        b.id === id && b.type === 'inferno_tower'
+          ? { ...b, infernoMode: (b.infernoMode ?? 'single') === 'single' ? 'multi' : 'single' }
+          : b
+      ),
     }));
-    onNotify(`${TROOP_DEFS[type].name} Sv. ${lv + 1} oldu!`);
+  };
+
+  const handleToggleXbowMode = (id: string) => {
+    sound.playTap();
+    setState((prev) => ({
+      ...prev,
+      buildings: prev.buildings.map((b) =>
+        b.id === id && b.type === 'x_bow'
+          ? { ...b, xbowMode: (b.xbowMode ?? 'air_ground') === 'air_ground' ? 'ground' : 'air_ground' }
+          : b
+      ),
+    }));
   };
 
   const handleUpgradeKing = () => {
@@ -992,7 +1164,9 @@ export function ClashGame({
             t === 'mortar' ||
             t === 'air_defense' ||
             t === 'wizard_tower' ||
-            t === 'air_sweeper'
+            t === 'air_sweeper' ||
+            t === 'inferno_tower' ||
+            t === 'x_bow'
           ) {
             return 3;
           }
@@ -1005,7 +1179,9 @@ export function ClashGame({
           t === 'mortar' ||
           t === 'air_defense' ||
           t === 'wizard_tower' ||
-          t === 'air_sweeper'
+          t === 'air_sweeper' ||
+          t === 'inferno_tower' ||
+          t === 'x_bow'
         ) {
           return 2;
         }
@@ -1838,6 +2014,7 @@ export function ClashGame({
       <RaidView
         availableArmy={state.army}
         troopLevels={state.troopLevels}
+        spellLevels={state.spellLevels}
         kingLevel={state.kingLevel}
         queenLevel={state.queenLevel}
         wardenLevel={state.wardenLevel || 1}
@@ -1912,6 +2089,8 @@ export function ClashGame({
         onFinishBuildWithGems={handleFinishBuildWithGems}
         onUseBookOnBuilding={(id) => handleUseMagicItem('book_of_building', id)}
         onDemolishBuilding={handleDemolishBuilding}
+        onToggleInfernoMode={handleToggleInfernoMode}
+        onToggleXbowMode={handleToggleXbowMode}
         onClearObstacle={handleClearObstacle}
         onOpenBuildShop={() => {
           sound.playTap();
@@ -1922,6 +2101,11 @@ export function ClashGame({
           sound.playTap();
           setWallPaintActive(false);
           setTrainOpen(true);
+        }}
+        onOpenLaboratory={() => {
+          sound.playTap();
+          setWallPaintActive(false);
+          setLabOpen(true);
         }}
         onOpenMagicItems={() => {
           sound.playTap();
@@ -2012,11 +2196,31 @@ export function ClashGame({
           onFinishQueueWithGems={handleFinishQueueWithGems}
           onUseTrainingPotion={() => handleUseMagicItem('training_potion')}
           onCraftSpell={handleCraftSpell}
-          onUpgradeTroop={handleUpgradeTroop}
+          onOpenLaboratory={() => {
+            sound.playTap();
+            setTrainOpen(false);
+            setLabOpen(true);
+          }}
           onUpgradeKing={handleUpgradeKing}
           onUpgradeQueen={handleUpgradeQueen}
           onUpgradeWarden={handleUpgradeWarden}
           onClose={() => setTrainOpen(false)}
+        />
+      )}
+
+      {labOpen && (
+        <LaboratoryDrawer
+          buildings={state.buildings}
+          troopLevels={state.troopLevels}
+          spellLevels={state.spellLevels}
+          activeResearch={state.activeResearch}
+          elixir={state.elixir}
+          darkElixir={state.darkElixir}
+          gems={state.gems}
+          nowMs={nowMs}
+          onStartResearch={handleStartResearch}
+          onFinishResearchWithGems={handleFinishResearchWithGems}
+          onClose={() => setLabOpen(false)}
         />
       )}
 

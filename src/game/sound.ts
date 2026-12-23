@@ -262,6 +262,20 @@ class SoundEngine {
     this.tone(290, 115, 0.26, 'sine', 0.045);
   }
 
+  playInfernoBeam() {
+    this.tone(210, 390, 0.16, 'sawtooth', 0.04);
+    this.noise(0.12, 1600, 0.032);
+  }
+
+  playXBowBolt() {
+    this.tone(920, 480, 0.055, 'triangle', 0.025);
+  }
+
+  playValkyrieSpin() {
+    this.noise(0.12, 2400, 0.05);
+    this.tone(360, 190, 0.11, 'sawtooth', 0.04);
+  }
+
   playPekkaSwing() {
     this.tone(190, 58, 0.2, 'sawtooth', 0.075);
     this.noise(0.1, 1400, 0.045, 0.01);

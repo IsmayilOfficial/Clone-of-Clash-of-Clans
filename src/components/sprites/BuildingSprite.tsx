@@ -585,5 +585,77 @@ export function BuildingSprite({
           <circle cx="50" cy="52" r="2.8" fill="#ffffff" />
         </svg>
       );
+
+    case 'inferno_tower':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="84" rx="33" ry="12" fill="#09070f" opacity="0.54" />
+          {/* Dark obsidian basalt base */}
+          <polygon points="22,82 32,64 68,64 78,82" fill="#292524" stroke="#0c0a09" strokeWidth="2.4" strokeLinejoin="round" />
+          {/* Magma reservoir veins */}
+          <polygon points="32,76 38,34 62,34 68,76" fill="#1c1917" stroke="#44403c" strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M44 74 L46 42 L54 42 L56 74 Z" fill="#ea580c" opacity="0.85" />
+          <rect x="47" y="42" width="6" height="32" fill="#fde047" opacity="0.85" />
+          {/* Steel brace rings */}
+          <rect x="34" y="46" width="32" height="6" rx="2" fill={trimGold} stroke="#0c0a09" strokeWidth="1.8" />
+          <rect x="32" y="60" width="36" height="6" rx="2" fill="#57534e" stroke="#0c0a09" strokeWidth="1.8" />
+          {/* Glowing Dark Tower Orb Crown */}
+          <path d="M36 34 L30 16 L43 26 M64 34 L70 16 L57 26" fill="none" stroke="#57534e" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="50" cy="20" r="14" fill="#ef4444" opacity="0.35" />
+          <circle cx="50" cy="20" r="9.5" fill="#f97316" stroke="#7c2d12" strokeWidth="2" />
+          <circle cx="50" cy="20" r="5" fill="#fef08a" />
+          <circle cx="50" cy="20" r="2.2" fill="#ffffff" />
+        </svg>
+      );
+
+    case 'x_bow':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="34" ry="13" fill="#0f172a" opacity="0.48" />
+          {/* Reinforced stone octagonal turret */}
+          <rect x="20" y="54" width="60" height="22" rx="6" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+          <ellipse cx="50" cy="54" rx="28" ry="12" fill="#334155" stroke={trimGold} strokeWidth="2" />
+          {/* Rotating Heavy Crossbow Turret */}
+          <g transform={`rotate(${aimAngle}, 50, 48)`}>
+            {/* Bow limbs */}
+            <path d="M46 22 Q70 48 46 74" fill="none" stroke="#94a3b8" strokeWidth="5.5" strokeLinecap="round" />
+            <path d="M46 22 Q68 48 46 74" fill="none" stroke={trimGold} strokeWidth="2" strokeLinecap="round" />
+            {/* Bowstring */}
+            <line x1="46" y1="22" x2="36" y2="48" stroke="#e9d5ff" strokeWidth="2" />
+            <line x1="46" y1="74" x2="36" y2="48" stroke="#e9d5ff" strokeWidth="2" />
+            {/* Bolt rail & elixir magazine */}
+            <rect x="28" y="42" width="48" height="12" rx="4" fill="#1e1b4b" stroke="#0f172a" strokeWidth="2.2" />
+            <rect x="31" y="44" width="16" height="8" rx="3" fill="#a855f7" />
+            {/* Glowing bolt tip */}
+            <polygon points="73,43 87,48 73,53" fill="#e879f9" stroke="#4a044e" strokeWidth="1.4" />
+          </g>
+          {/* Center pivot */}
+          <circle cx="50" cy="48" r="6.5" fill={trimGold} stroke="#0f172a" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'laboratory':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="82" rx="36" ry="13" fill="#102112" opacity="0.48" />
+          {/* Stone laboratory base */}
+          <rect x="18" y="46" width="64" height="32" rx="5" fill={stoneWall} stroke="#1e293b" strokeWidth="2.5" />
+          {/* Arcane doorway */}
+          <path d="M41 78 L41 58 Q50 50 59 58 L59 78 Z" fill="#1e1b4b" stroke="#0f172a" strokeWidth="2" />
+          {/* Blue/Violet laboratory dome roof */}
+          <path d="M14 48 Q50 18 86 48 Z" fill={level >= 3 ? '#0284c7' : '#2563eb'} stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
+          {/* Chimney & bubbling flask */}
+          <rect x="64" y="22" width="10" height="16" rx="2" fill="#475569" stroke="#0f172a" strokeWidth="2" />
+          <circle cx="69" cy="17" r="4.5" fill="#e879f9" opacity="0.85" />
+          <circle cx="74" cy="10" r="3" fill="#f0abfc" opacity="0.7" />
+          {/* Glowing Elixir Roof Orb */}
+          <circle cx="50" cy="27" r="11" fill="#c026d3" opacity="0.35" />
+          <circle cx="50" cy="27" r="7" fill="#d946ef" stroke={trimGold} strokeWidth="2" />
+          <circle cx="48" cy="25" r="2.2" fill="#fdf4ff" />
+          {/* Side potion window */}
+          <circle cx="28" cy="60" r="5" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.8" />
+          <circle cx="72" cy="60" r="5" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.8" />
+        </svg>
+      );
   }
 }

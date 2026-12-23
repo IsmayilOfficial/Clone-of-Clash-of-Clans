@@ -83,7 +83,9 @@ export function WarBaseMiniMap({
           b.type === 'mortar' ||
           b.type === 'air_defense' ||
           b.type === 'wizard_tower' ||
-          b.type === 'air_sweeper';
+          b.type === 'air_sweeper' ||
+          b.type === 'inferno_tower' ||
+          b.type === 'x_bow';
         const isTh = b.type === 'town_hall';
         return (
           <div
@@ -266,6 +268,8 @@ export function WarBaseInspector({
               if (!def.range) return null;
               const isSelected = selectedIdx === idx;
               if (!showAllRanges && !isSelected) return null;
+              const rangeVal =
+                b.type === 'x_bow' ? ((b.xbowMode ?? 'air_ground') === 'ground' ? 5.2 : 3.8) : def.range;
               const cx = b.x + def.width / 2;
               const cy = b.y + def.height / 2;
               return (
@@ -274,6 +278,10 @@ export function WarBaseInspector({
                   className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none border ${
                     isSelected
                       ? 'border-amber-300/90 bg-amber-400/15 z-10'
+                      : b.type === 'inferno_tower'
+                      ? 'border-orange-500/60 bg-orange-500/10'
+                      : b.type === 'x_bow'
+                      ? 'border-purple-400/55 bg-purple-500/10'
                       : b.type === 'air_defense'
                       ? 'border-red-400/50 bg-red-500/8'
                       : b.type === 'air_sweeper'
@@ -289,8 +297,8 @@ export function WarBaseInspector({
                   style={{
                     left: `${(cx / GRID_COLS) * 100}%`,
                     top: `${(cy / GRID_ROWS) * 100}%`,
-                    width: `${((def.range * 2) / GRID_COLS) * 100}%`,
-                    height: `${((def.range * 2) / GRID_ROWS) * 100}%`,
+                    width: `${((rangeVal * 2) / GRID_COLS) * 100}%`,
+                    height: `${((rangeVal * 2) / GRID_ROWS) * 100}%`,
                   }}
                 />
               );
@@ -353,7 +361,22 @@ export function WarBaseInspector({
                       {selectedDef.range && (
                         <span className="inline-flex items-center gap-1">
                           <Crosshair className="w-3 h-3 text-sky-400" />
-                          {selectedDef.range} xanə
+                          {selectedBuilding.type === 'x_bow'
+                            ? (selectedBuilding.xbowMode ?? 'air_ground') === 'ground'
+                              ? '5.2'
+                              : '3.8'
+                            : selectedDef.range}{' '}
+                          xanə
+                        </span>
+                      )}
+                      {selectedBuilding.type === 'inferno_tower' && (
+                        <span className="inline-flex items-center gap-1 text-orange-300 font-semibold">
+                          {(selectedBuilding.infernoMode ?? 'single') === 'multi' ? 'Çox Hədəf' : 'Tək Hədəf'}
+                        </span>
+                      )}
+                      {selectedBuilding.type === 'x_bow' && (
+                        <span className="inline-flex items-center gap-1 text-purple-300 font-semibold">
+                          {(selectedBuilding.xbowMode ?? 'air_ground') === 'ground' ? 'Yalnız Yer' : 'Hava+Yer'}
                         </span>
                       )}
                       {selectedDef.pushbackForce && (
@@ -362,7 +385,7 @@ export function WarBaseInspector({
                           İtələmə {((selectedDef.pushbackForce ?? 1.6) + (selectedBuilding.level - 1) * 0.22).toFixed(1)}x
                         </span>
                       )}
-                      {selectedDef.canTargetAir && (
+                      {selectedDef.canTargetAir && selectedBuilding.type !== 'x_bow' && (
                         <span className="inline-flex items-center gap-0.5 text-sky-300 font-semibold">
                           <Wind className="w-3 h-3" /> {selectedDef.onlyAir ? 'Yalnız Hava' : 'Hava+Yer'}
                         </span>

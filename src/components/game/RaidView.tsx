@@ -31,6 +31,7 @@ import {
   getKingStats,
   getQueenAbilityStats,
   getQueenStats,
+  getSpellScaledStats,
   getTroopScaledStats,
   getWardenAbilityStats,
   getWardenStats,
@@ -57,6 +58,7 @@ import type {
   RaidSummary,
   RaidUnitState,
   SpellCounts,
+  SpellLevels,
   SpellType,
   TroopLevels,
   TroopType,
@@ -83,6 +85,7 @@ interface RaidViewProps {
   queenLevel: number;
   wardenLevel: number;
   availableSpells: SpellCounts;
+  spellLevels?: SpellLevels;
   clanCastleTroops?: Record<string, number>;
   playerBuildings?: BuildingInstance[];
   isDefenseMode?: boolean;
@@ -146,6 +149,8 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
       goldShare: isNonLoot ? 0 : b.type === 'town_hall' ? Math.round(goldPer * 1.7) : goldPer,
       elixirShare: isNonLoot ? 0 : b.type === 'town_hall' ? Math.round(elixirPer * 1.7) : elixirPer,
       aimAngle: 0,
+      infernoMode: b.infernoMode ?? 'single',
+      xbowMode: b.xbowMode ?? 'air_ground',
     };
   });
 }
@@ -170,6 +175,8 @@ function buildBuildingsFromPlayer(list: BuildingInstance[]): RaidBuildingState[]
       goldShare: 0,
       elixirShare: 0,
       aimAngle: 0,
+      infernoMode: b.infernoMode ?? 'single',
+      xbowMode: b.xbowMode ?? 'air_ground',
     };
   });
 }
@@ -313,6 +320,7 @@ export function RaidView({
   queenLevel,
   wardenLevel,
   availableSpells,
+  spellLevels = { heal: 1, rage: 1, lightning: 1, freeze: 1, poison: 1 },
   clanCastleTroops,
   playerBuildings,
   isDefenseMode = false,
@@ -383,6 +391,9 @@ export function RaidView({
   const unitsRef = useRef<RaidUnitState[]>([]);
   const spellsRef = useRef<ActiveSpellState[]>([]);
   const projectilesRef = useRef<ProjectileState[]>([]);
+  const infernoBeamsRef = useRef<
+    Array<{ id: string; x1: number; y1: number; x2: number; y2: number; heat: number; isMulti: boolean }>
+  >([]);
   const explosionsRef = useRef<ExplosionState[]>([]);
   const floatsRef = useRef<FloatingText[]>([]);
   const replayEventsRef = useRef<BattleReplayEvent[]>([]);
@@ -790,7 +801,7 @@ export function RaidView({
           if (b.destroyed) continue;
           const bc = getBuildingCenter(b);
           if (Math.hypot(bc.x - cx, bc.y - cy) <= def.radius + 0.45) {
-            const dmg = 260;
+            const dmg = getSpellScaledStats('lightning', spellLevels.lightning || 1).powerValue;
             b.hp -= dmg;
             b.lastHitAt = performance.now();
             pushFloat(bc.x, bc.y - 0.2, `-${dmg}`, '#7dd3fc');
@@ -810,6 +821,11 @@ export function RaidView({
         else if (sType === 'freeze') sound.playLightning();
         else sound.playSpellRage();
 
+        const spellDur =
+          sType === 'freeze'
+            ? getSpellScaledStats('freeze', spellLevels.freeze || 1).duration
+            : def.duration;
+
         spellsRef.current.push({
           id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           type: sType,
@@ -817,7 +833,7 @@ export function RaidView({
           y: cy,
           radius: def.radius,
           startedAt: simTimeRef.current,
-          endsAt: simTimeRef.current + def.duration,
+          endsAt: simTimeRef.current + spellDur,
           lastPulseAt: -1,
         });
         pushFloat(cx, cy - 0.4, def.name, def.color);
@@ -1011,6 +1027,10 @@ export function RaidView({
       const nextTimeLeft = Math.max(0, BATTLE_DURATION_SEC - t);
       setTimeLeft(nextTimeLeft);
 
+      const healPct = getSpellScaledStats('heal', spellLevels.heal || 1).powerValue;
+      const rageScaled = getSpellScaledStats('rage', spellLevels.rage || 1);
+      const poisonDps = getSpellScaledStats('poison', spellLevels.poison || 1).powerValue;
+
       // Process active spells (Heal / Rage)
       for (const sp of activeSpells) {
         if (sp.type === 'heal' && t - sp.lastPulseAt >= 0.5) {
@@ -1018,7 +1038,7 @@ export function RaidView({
           for (const u of units) {
             if (!u.alive || u.isEnemy) continue;
             if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
-              const healAmt = Math.round(u.maxHp * 0.14);
+              const healAmt = Math.round(u.maxHp * healPct);
               u.hp = Math.min(u.maxHp, u.hp + healAmt);
             }
           }
@@ -1053,8 +1073,7 @@ export function RaidView({
             const bc = getBuildingCenter(b);
             if (Math.hypot(bc.x - sp.x, bc.y - sp.y) <= sp.radius + 0.35) {
               b.poisonedUntil = Math.max(b.poisonedUntil ?? 0, t + 0.7);
-              const dmg = 26;
-              b.hp -= dmg;
+              b.hp -= poisonDps;
               b.lastHitAt = now;
               if (b.hp <= 0) {
                 b.hp = 0;
@@ -1071,7 +1090,7 @@ export function RaidView({
             if (!u.alive || !u.isEnemy) continue;
             if (Math.hypot(u.x - sp.x, u.y - sp.y) <= sp.radius) {
               u.poisonedUntil = Math.max(u.poisonedUntil ?? 0, t + 0.7);
-              u.hp -= 32;
+              u.hp -= Math.round(poisonDps * 1.2);
               u.lastHitAt = now;
               if (u.hp <= 0) {
                 u.hp = 0;
@@ -1088,8 +1107,16 @@ export function RaidView({
         if (!u.alive) continue;
         const hasAbility = (u.abilityUntil ?? 0) > t;
         const isRaged = (u.ragedUntil ?? 0) > t || hasAbility;
-        const spdMult = hasAbility ? Math.max(1.5, u.abilitySpdMult ?? 1.5) : isRaged ? 1.5 : 1;
-        const dmgMult = hasAbility ? Math.max(1.7, u.abilityDmgMult ?? 1.7) : isRaged ? 1.7 : 1;
+        const spdMult = hasAbility
+          ? Math.max(1.5, u.abilitySpdMult ?? 1.5)
+          : isRaged
+          ? rageScaled.speedMult ?? 1.5
+          : 1;
+        const dmgMult = hasAbility
+          ? Math.max(1.7, u.abilityDmgMult ?? 1.7)
+          : isRaged
+          ? rageScaled.powerValue
+          : 1;
         const spd = u.speed * spdMult;
         const dmgBase = Math.round(u.damage * dmgMult);
 
@@ -1193,6 +1220,8 @@ export function RaidView({
                 b.type === 'air_defense' ||
                 b.type === 'wizard_tower' ||
                 b.type === 'air_sweeper' ||
+                b.type === 'inferno_tower' ||
+                b.type === 'x_bow' ||
                 (b.type === 'hidden_tesla' && Boolean(b.triggered))
             );
             pool = defs.length > 0 ? defs : intact.filter((b) => b.type !== 'wall');
@@ -1325,6 +1354,23 @@ export function RaidView({
                 speed: 3.4,
                 color: '#67e8f9',
               });
+            } else if (u.type === 'balloon') {
+              sound.playMortar();
+              projectilesRef.current.push({
+                id: `pb-${Math.random().toString(36).slice(2, 8)}`,
+                kind: 'bomb_drop',
+                fromX: u.x,
+                fromY: u.y,
+                toX: tc.x,
+                toY: tc.y,
+                progress: 0,
+                speed: 3.4,
+                color: '#18181b',
+              });
+              pushExplosion(tc.x, tc.y, 76, '#f97316');
+            } else if (u.type === 'valkyrie') {
+              sound.playValkyrieSpin();
+              pushExplosion(u.x, u.y, 82, '#fb923c');
             } else if (u.type === 'pekka') {
               sound.playPekkaSwing();
               triggerShake();
@@ -1332,7 +1378,16 @@ export function RaidView({
               sound.playSword();
             }
 
-            if (u.splashRadius) {
+            if (u.type === 'valkyrie') {
+              const spinRadius = u.splashRadius ?? 1.25;
+              for (const b of buildings) {
+                if (b.destroyed) continue;
+                const bc = getBuildingCenter(b);
+                if (Math.hypot(bc.x - u.x, bc.y - u.y) <= spinRadius + Math.max(b.width, b.height) * 0.25) {
+                  applyBuildingDmg(b, dmgBase);
+                }
+              }
+            } else if (u.splashRadius) {
               for (const b of buildings) {
                 if (b.destroyed) continue;
                 const bc = getBuildingCenter(b);
@@ -1370,6 +1425,30 @@ export function RaidView({
         if (u.hp <= 0) {
           u.hp = 0;
           u.alive = false;
+          // Balloon death crash bomb damages nearby buildings
+          if (u.type === 'balloon' && !u.isEnemy) {
+            const crashDmg = Math.round(u.damage * 0.85);
+            sound.playExplosion();
+            pushExplosion(u.x, u.y, 88, '#f97316');
+            pushFloat(u.x, u.y - 0.3, 'Qəza bombası!', '#fb923c');
+            for (const b of buildings) {
+              if (b.destroyed) continue;
+              const bc = getBuildingCenter(b);
+              if (Math.hypot(bc.x - u.x, bc.y - u.y) <= 1.25) {
+                b.hp -= crashDmg;
+                b.lastHitAt = now;
+                if (b.hp <= 0) {
+                  b.hp = 0;
+                  b.destroyed = true;
+                  replayEventsRef.current.push({ t: simTimeRef.current, kind: 'destroy', buildingId: b.id, x: bc.x, y: bc.y });
+                  if (!isDefenseMode) {
+                    goldEarnedRef.current += b.goldShare;
+                    elixirEarnedRef.current += b.elixirShare;
+                  }
+                }
+              }
+            }
+          }
           return true;
         }
         return false;
@@ -1570,6 +1649,7 @@ export function RaidView({
       }
 
       // Defenses fire at troops
+      infernoBeamsRef.current = [];
       for (const b of buildings) {
         if (b.destroyed) continue;
         if (
@@ -1579,15 +1659,95 @@ export function RaidView({
           b.type !== 'air_defense' &&
           b.type !== 'wizard_tower' &&
           b.type !== 'air_sweeper' &&
+          b.type !== 'inferno_tower' &&
+          b.type !== 'x_bow' &&
           !(b.type === 'hidden_tesla' && b.triggered)
         ) {
           continue;
         }
-        if ((b.frozenUntil ?? 0) > t) continue;
+        if ((b.frozenUntil ?? 0) > t) {
+          if (b.type === 'inferno_tower') b.infernoTargetId = null;
+          continue;
+        }
 
         const bDef = BUILDING_DEFS[b.type];
         const bc = getBuildingCenter(b);
-        const range = bDef.range ?? 3.5;
+        const range =
+          b.type === 'x_bow'
+            ? (b.xbowMode ?? 'air_ground') === 'ground'
+              ? 5.2
+              : 3.8
+            : bDef.range ?? 3.5;
+        const canHitAir =
+          b.type === 'x_bow' ? (b.xbowMode ?? 'air_ground') === 'air_ground' : Boolean(bDef.canTargetAir);
+
+        if (b.type === 'inferno_tower') {
+          const infMode = b.infernoMode ?? 'single';
+          const baseDmg = getDefenseDamage(b.type, b.level);
+          const inRangeTargets = units
+            .filter((u) => {
+              if (!u.alive || (u.cloakedUntil ?? 0) > t) return false;
+              if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) return false;
+              return Math.hypot(u.x - bc.x, u.y - bc.y) <= range;
+            })
+            .sort((a, z) => Math.hypot(a.x - bc.x, a.y - bc.y) - Math.hypot(z.x - bc.x, z.y - bc.y));
+
+          if (inRangeTargets.length === 0) {
+            b.infernoTargetId = null;
+            continue;
+          }
+
+          if (infMode === 'single') {
+            let locked = inRangeTargets.find((u) => u.id === b.infernoTargetId) ?? null;
+            if (!locked) {
+              locked = inRangeTargets[0];
+              b.infernoTargetId = locked.id;
+              b.infernoLockSince = t;
+            }
+            const lockSec = Math.max(0, t - (b.infernoLockSince ?? t));
+            const heatNorm = Math.min(1, lockSec / 3.2);
+            const heatMult = Math.min(4.2, 0.75 + lockSec * 0.95);
+            b.aimAngle = (Math.atan2(locked.y - bc.y, locked.x - bc.x) * 180) / Math.PI;
+            infernoBeamsRef.current.push({
+              id: `ib-${b.id}`,
+              x1: bc.x,
+              y1: bc.y - 0.18,
+              x2: locked.x,
+              y2: locked.y,
+              heat: heatNorm,
+              isMulti: false,
+            });
+            if (t - b.lastFireAt >= (bDef.fireInterval ?? 0.45)) {
+              b.lastFireAt = t;
+              sound.playInfernoBeam();
+              damageUnit(locked, Math.round(baseDmg * heatMult));
+              pushExplosion(locked.x, locked.y, heatNorm > 0.6 ? 58 : 34, heatNorm > 0.6 ? '#fef08a' : '#f97316');
+            }
+          } else {
+            const multiTargets = inRangeTargets.slice(0, 4);
+            b.aimAngle = (Math.atan2(multiTargets[0].y - bc.y, multiTargets[0].x - bc.x) * 180) / Math.PI;
+            for (const targetU of multiTargets) {
+              infernoBeamsRef.current.push({
+                id: `ibm-${b.id}-${targetU.id}`,
+                x1: bc.x,
+                y1: bc.y - 0.18,
+                x2: targetU.x,
+                y2: targetU.y,
+                heat: 0.45,
+                isMulti: true,
+              });
+            }
+            if (t - b.lastFireAt >= (bDef.fireInterval ?? 0.45)) {
+              b.lastFireAt = t;
+              sound.playInfernoBeam();
+              for (const targetU of multiTargets) {
+                damageUnit(targetU, Math.round(baseDmg * 0.62));
+                pushExplosion(targetU.x, targetU.y, 30, '#fb923c');
+              }
+            }
+          }
+          continue;
+        }
 
         let nearest: RaidUnitState | null = null;
         let bestDist = Infinity;
@@ -1596,7 +1756,7 @@ export function RaidView({
           if ((u.cloakedUntil ?? 0) > t) continue;
           if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
           if (bDef.onlyAir && !u.isFlying) continue;
-          if (u.isFlying && !bDef.canTargetAir) continue;
+          if (u.isFlying && !canHitAir) continue;
           const d = Math.hypot(u.x - bc.x, u.y - bc.y);
           if (d <= range && d < bestDist) {
             bestDist = d;
@@ -1744,6 +1904,20 @@ export function RaidView({
                 '#a5f3fc'
               );
             }
+          } else if (b.type === 'x_bow') {
+            sound.playXBowBolt();
+            damageUnit(nearest, dmg);
+            projectilesRef.current.push({
+              id: `px-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'xbow_bolt',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 6.2,
+              color: '#e879f9',
+            });
           } else if (b.type === 'cannon') {
             sound.playCannon();
             triggerShake();
@@ -2186,8 +2360,10 @@ export function RaidView({
               u.type === 'dragon' ||
               u.type === 'pekka'
                 ? 'w-12 h-12 sm:w-14 sm:h-14'
-                : u.type === 'giant' || u.type === 'hog_rider'
+                : u.type === 'giant' || u.type === 'hog_rider' || u.type === 'balloon'
                 ? 'w-10 h-10 sm:w-12 sm:h-12'
+                : u.type === 'valkyrie'
+                ? 'w-9 h-9 sm:w-10 sm:h-10'
                 : 'w-8 h-8 sm:w-9 sm:h-9';
             return (
               <div
@@ -2234,18 +2410,60 @@ export function RaidView({
             );
           })}
 
+          {/* Inferno Tower Heat Beams SVG Layer */}
+          {infernoBeamsRef.current.length > 0 && (
+            <svg
+              viewBox={`0 0 ${GRID_COLS} ${GRID_ROWS}`}
+              preserveAspectRatio="none"
+              className="absolute inset-0 w-full h-full pointer-events-none z-25"
+            >
+              {infernoBeamsRef.current.map((beam) => (
+                <g key={beam.id}>
+                  <line
+                    x1={beam.x1}
+                    y1={beam.y1}
+                    x2={beam.x2}
+                    y2={beam.y2}
+                    stroke={beam.isMulti ? '#f97316' : beam.heat > 0.65 ? '#ef4444' : '#f97316'}
+                    strokeWidth={beam.isMulti ? 0.09 : 0.09 + beam.heat * 0.14}
+                    strokeLinecap="round"
+                    opacity={0.75}
+                  />
+                  <line
+                    x1={beam.x1}
+                    y1={beam.y1}
+                    x2={beam.x2}
+                    y2={beam.y2}
+                    stroke={beam.heat > 0.65 ? '#ffffff' : '#fef08a'}
+                    strokeWidth={beam.isMulti ? 0.035 : 0.04 + beam.heat * 0.06}
+                    strokeLinecap="round"
+                    opacity={0.95}
+                  />
+                </g>
+              ))}
+            </svg>
+          )}
+
           {/* Projectiles */}
           {projectilesRef.current.map((p) => {
             const cx = p.fromX + (p.toX - p.fromX) * p.progress;
             const arcHeight =
-              p.kind === 'mortar' ? 1.5 : p.kind === 'rocket' ? 0.65 : p.kind === 'wind' ? 0.25 : 0.45;
+              p.kind === 'mortar'
+                ? 1.5
+                : p.kind === 'rocket'
+                ? 0.65
+                : p.kind === 'wind' || p.kind === 'xbow_bolt'
+                ? 0.18
+                : p.kind === 'bomb_drop'
+                ? 0.12
+                : 0.45;
             const cy = p.fromY + (p.toY - p.fromY) * p.progress - Math.sin(p.progress * Math.PI) * arcHeight;
             const sizePx =
               p.kind === 'wind'
                 ? 24
                 : p.kind === 'mortar'
                 ? 15
-                : p.kind === 'rocket'
+                : p.kind === 'rocket' || p.kind === 'bomb_drop'
                 ? 14
                 : p.kind === 'arcane'
                 ? 13
@@ -2255,6 +2473,8 @@ export function RaidView({
                 ? 12
                 : p.kind === 'tesla'
                 ? 10
+                : p.kind === 'xbow_bolt'
+                ? 8
                 : 6;
             return (
               <div
@@ -2271,8 +2491,10 @@ export function RaidView({
                       ? '0 0 16px #22d3ee, 0 0 8px rgba(224,242,254,0.8) inset'
                       : p.kind === 'fireball' || p.kind === 'flame'
                       ? '0 0 12px #f97316, 0 0 6px #fde047 inset'
-                      : p.kind === 'arcane'
+                      : p.kind === 'arcane' || p.kind === 'xbow_bolt'
                       ? '0 0 10px #e879f9'
+                      : p.kind === 'bomb_drop'
+                      ? '0 0 8px #f97316'
                       : p.kind === 'rocket'
                       ? '0 0 8px #facc15'
                       : p.kind === 'tesla'
@@ -2283,7 +2505,7 @@ export function RaidView({
                   border:
                     p.kind === 'wind'
                       ? '2px dashed #e0f2fe'
-                      : p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket'
+                      : p.kind === 'mortar' || p.kind === 'cannonball' || p.kind === 'rocket' || p.kind === 'bomb_drop'
                       ? '2px solid #f59e0b'
                       : p.kind === 'fireball' || p.kind === 'flame'
                       ? '2px solid #fef08a'

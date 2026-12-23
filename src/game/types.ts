@@ -21,7 +21,10 @@ export type BuildingType =
   | 'hidden_tesla'
   | 'seeking_air_mine'
   | 'fireball_trap'
-  | 'air_sweeper';
+  | 'air_sweeper'
+  | 'inferno_tower'
+  | 'x_bow'
+  | 'laboratory';
 
 export type TroopType =
   | 'barbarian'
@@ -32,7 +35,9 @@ export type TroopType =
   | 'dragon'
   | 'minion'
   | 'hog_rider'
-  | 'pekka';
+  | 'pekka'
+  | 'balloon'
+  | 'valkyrie';
 
 export type BattleWeather = 'clear' | 'rain' | 'sandstorm' | 'night_storm';
 
@@ -149,6 +154,8 @@ export interface BuildingInstance {
   storedResource: number;
   buildEndsAt: number | null;
   isNewBuild?: boolean;
+  infernoMode?: 'single' | 'multi';
+  xbowMode?: 'ground' | 'air_ground';
 }
 
 export interface TrainingItem {
@@ -161,6 +168,14 @@ export interface TrainingItem {
 export type ArmyCounts = Record<TroopType, number>;
 export type TroopLevels = Record<TroopType, number>;
 export type SpellCounts = Record<SpellType, number>;
+export type SpellLevels = Record<SpellType, number>;
+
+export interface ResearchItem {
+  kind: 'troop' | 'spell';
+  type: TroopType | SpellType;
+  startedAt: number;
+  endsAt: number;
+}
 
 export interface DailyQuestProgress {
   dateKey: string;
@@ -302,6 +317,8 @@ export interface GameState {
   obstacles: ObstacleInstance[];
   army: ArmyCounts;
   troopLevels: TroopLevels;
+  spellLevels: SpellLevels;
+  activeResearch: ResearchItem | null;
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
@@ -352,6 +369,8 @@ export interface EnemyBaseTemplate {
     level: number;
     x: number;
     y: number;
+    infernoMode?: 'single' | 'multi';
+    xbowMode?: 'ground' | 'air_ground';
   }>;
 }
 
@@ -390,6 +409,10 @@ export interface RaidBuildingState {
   frozenUntil?: number;
   poisonedUntil?: number;
   triggered?: boolean;
+  infernoMode?: 'single' | 'multi';
+  xbowMode?: 'ground' | 'air_ground';
+  infernoTargetId?: string | null;
+  infernoLockSince?: number;
 }
 
 export interface RaidUnitState {
@@ -441,7 +464,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop';
   fromX: number;
   fromY: number;
   toX: number;

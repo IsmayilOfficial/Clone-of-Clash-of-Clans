@@ -284,5 +284,51 @@ export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-
           <circle cx="39.5" cy="20" r="1.7" fill="#0f172a" />
         </svg>
       );
+
+    case 'balloon':
+      return (
+        <svg viewBox="0 0 68 68" className={className} style={{ transform }} aria-hidden="true">
+          {/* Flying ground shadow */}
+          <ellipse cx="34" cy="62" rx="14" ry="4.5" fill="#0f172a" opacity="0.3" />
+          {/* Ropes to basket */}
+          <line x1="23" y1="36" x2="26" y2="49" stroke="#78350f" strokeWidth="2" />
+          <line x1="45" y1="36" x2="42" y2="49" stroke="#78350f" strokeWidth="2" />
+          {/* Wooden bomb basket */}
+          <rect x="24" y="47" width="20" height="10" rx="3" fill="#92400e" stroke="#451a03" strokeWidth="2" />
+          {/* Hung black bomb */}
+          <circle cx="34" cy="56" r="5" fill="#18181b" stroke="#f97316" strokeWidth="1.6" />
+          {/* Crimson & bone hot-air balloon */}
+          <ellipse cx="34" cy="23" rx="17" ry="18" fill={isEnemy ? '#991b1b' : '#e11d48'} stroke="#4c0519" strokeWidth="2.4" />
+          <path d="M25 8 Q34 23 25 39" fill="none" stroke="#fecdd3" strokeWidth="2" opacity="0.55" />
+          <path d="M43 8 Q34 23 43 39" fill="none" stroke="#fecdd3" strokeWidth="2" opacity="0.55" />
+          {/* Skull emblem on balloon */}
+          <circle cx="34" cy="21" r="6.5" fill="#f8fafc" stroke="#1e293b" strokeWidth="1.6" />
+          <circle cx="31.5" cy="20" r="1.5" fill="#0f172a" />
+          <circle cx="36.5" cy="20" r="1.5" fill="#0f172a" />
+          <rect x="31" y="25" width="6" height="3" rx="1" fill="#f8fafc" />
+        </svg>
+      );
+
+    case 'valkyrie':
+      return (
+        <svg viewBox="0 0 68 68" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="34" cy="56" rx="18" ry="6" fill="#0f172a" opacity="0.4" />
+          {/* Whirlwind double-bladed axe */}
+          <line x1="12" y1="36" x2="56" y2="18" stroke="#78350f" strokeWidth="4.2" strokeLinecap="round" />
+          <path d="M48 12 Q62 12 60 26 Q52 24 48 12 Z" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2" />
+          <path d="M45 25 Q54 32 42 35 Q40 28 45 25 Z" fill="#94a3b8" stroke="#0f172a" strokeWidth="1.8" />
+          {/* Fury cape & fur belt */}
+          <path d="M21 53 L25 30 L43 30 L47 53 Z" fill={isEnemy ? '#991b1b' : '#7c2d12'} stroke="#291202" strokeWidth="2.2" strokeLinejoin="round" />
+          <rect x="24" y="42" width="20" height="5" rx="2" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
+          {/* Fierce orange hair & head */}
+          <path d="M20 26 Q18 8 34 8 Q50 8 48 26 L44 33 L24 33 Z" fill="#ea580c" stroke="#7c2d12" strokeWidth="2" />
+          <circle cx="34" cy="22" r="9.5" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
+          <path d="M24 20 Q28 11 34 12 Q40 11 44 20" fill="#ea580c" stroke="#7c2d12" strokeWidth="1.8" />
+          <circle cx="30.5" cy="21" r="1.7" fill="#0f172a" />
+          <circle cx="37.5" cy="21" r="1.7" fill="#0f172a" />
+          {/* Spin slash arc accent */}
+          <path d="M12 46 Q34 58 56 44" fill="none" stroke="#fb923c" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
+        </svg>
+      );
   }
 }

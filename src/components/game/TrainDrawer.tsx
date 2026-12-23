@@ -70,7 +70,7 @@ interface TrainDrawerProps {
   onFinishQueueWithGems: () => void;
   onUseTrainingPotion: () => void;
   onCraftSpell: (type: SpellType) => void;
-  onUpgradeTroop: (type: TroopType) => void;
+  onOpenLaboratory: () => void;
   onUpgradeKing: () => void;
   onUpgradeQueen: () => void;
   onUpgradeWarden: () => void;
@@ -98,7 +98,7 @@ export function TrainDrawer({
   onFinishQueueWithGems,
   onUseTrainingPotion,
   onCraftSpell,
-  onUpgradeTroop,
+  onOpenLaboratory,
   onUpgradeKing,
   onUpgradeQueen,
   onUpgradeWarden,
@@ -177,7 +177,7 @@ export function TrainDrawer({
             }`}
           >
             <Crown className="w-3.5 h-3.5" />
-            Qəhrəman və Səviyyə
+            Qəhrəmanlar
           </button>
         </div>
 
@@ -567,60 +567,25 @@ export function TrainDrawer({
                 )}
               </div>
 
-              {/* Troop Tier Upgrades */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {TROOP_ORDER.map((type) => {
-                  const def = TROOP_DEFS[type];
-                  const lv = troopLevels[type] || 1;
-                  const curr = getTroopScaledStats(type, lv);
-                  const next = getTroopScaledStats(type, lv + 1);
-                  const maxLv = Math.min(5, Math.max(1, thLevel));
-                  const canUpgrade = lv < maxLv && elixir >= curr.upgradeCost;
-
-                  return (
-                    <div
-                      key={type}
-                      className="rounded-xl bg-neutral-800/75 border border-white/10 p-3.5 flex flex-col gap-2.5"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-11 h-11 rounded-lg bg-emerald-950/60 p-1 shrink-0">
-                          <TroopSprite type={type} />
-                        </div>
-                        <div>
-                          <div className="text-sm font-bold text-white">{def.name}</div>
-                          <div className="text-[11px] text-amber-300 font-semibold tabular-nums">
-                            Sv. {lv} / {maxLv}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="text-[11px] text-neutral-300 tabular-nums">
-                        HP: {curr.hp} → <span className="text-emerald-300 font-bold">{next.hp}</span> · Zərər: {curr.damage} → <span className="text-amber-300 font-bold">{next.damage}</span>
-                      </div>
-                      {lv >= 5 ? (
-                        <span className="text-xs font-semibold text-emerald-300 text-center py-1.5">Maksimum</span>
-                      ) : lv >= maxLv ? (
-                        <span className="text-[11px] text-neutral-400 text-center py-1.5">
-                          TH {lv + 1} lazımdır
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!canUpgrade}
-                          onClick={() => onUpgradeTroop(type)}
-                          className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold tabular-nums ${
-                            canUpgrade
-                              ? 'bg-emerald-500 hover:bg-emerald-400 text-neutral-950 cursor-pointer'
-                              : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
-                          }`}
-                        >
-                          <ArrowUpCircle className="w-3.5 h-3.5" />
-                          <Droplet className="w-3 h-3" />
-                          {formatNumber(curr.upgradeCost)}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+              {/* Laboratory Quick Launch Banner */}
+              <div className="rounded-xl bg-gradient-to-r from-sky-500/20 via-neutral-800 to-fuchsia-500/15 border border-sky-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h3 className="font-display text-base font-bold text-white">Laboratoriya Tədqiqatı</h3>
+                  <p className="text-xs text-neutral-300 mt-0.5">
+                    Əsgərləri (Hava Şarı və Valkiriya daxil) və İksirləri təkmilləşdirmək üçün Laboratoriyanı aç.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLaboratory();
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-neutral-950 text-xs font-extrabold cursor-pointer"
+                >
+                  <FlaskConical className="w-4 h-4" />
+                  Laboratoriyanı Aç
+                </button>
               </div>
             </div>
           )}

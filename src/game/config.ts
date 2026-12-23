@@ -13,6 +13,7 @@ import type {
   ObstacleInstance,
   SpellCounts,
   SpellDefinition,
+  SpellLevels,
   SpellType,
   TroopDefinition,
   TroopLevels,
@@ -490,6 +491,65 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     onlyAir: true,
     unlockTH: 4,
   },
+  inferno_tower: {
+    type: 'inferno_tower',
+    name: 'Cəhənnəm Qülləsi',
+    shortDesc: 'Tək hədəfə artan istilik şüası və ya Çox Hədəf rejimində 4 hədəfə eyni anda od püskürür.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 2650,
+    costMultiplier: 1.55,
+    baseBuildTime: 11,
+    baseHp: 560,
+    hpPerLevel: 135,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 1, 7: 2, 8: 2 },
+    damage: 42,
+    range: 4.2,
+    fireInterval: 0.45,
+    canTargetAir: true,
+    unlockTH: 5,
+  },
+  x_bow: {
+    type: 'x_bow',
+    name: 'X-Bow Qülləsi',
+    shortDesc: 'Çox sürətli sehrli ox atan ağır qüllə. Yalnız Yer (uzaq) və ya Hava+Yer rejiminə keçir.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 2350,
+    costMultiplier: 1.55,
+    baseBuildTime: 10,
+    baseHp: 540,
+    hpPerLevel: 130,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 2, 7: 2, 8: 2 },
+    damage: 14,
+    range: 4.0,
+    fireInterval: 0.28,
+    canTargetAir: true,
+    unlockTH: 5,
+  },
+  laboratory: {
+    type: 'laboratory',
+    name: 'Laboratoriya',
+    shortDesc: 'Əsgərləri və iksirləri təkmilləşdirir. Səviyyəsi tədqiqat sürətini və maksimum səviyyəni artırır.',
+    category: 'army',
+    width: 1,
+    height: 1,
+    costResource: 'elixir',
+    baseCost: 950,
+    costMultiplier: 1.55,
+    baseBuildTime: 7,
+    baseHp: 420,
+    hpPerLevel: 95,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+    unlockTH: 2,
+  },
 };
 
 export const BUILDING_LIST: BuildingDefinition[] = Object.values(BUILDING_DEFS);
@@ -649,6 +709,42 @@ export const TROOP_DEFS: Record<TroopType, TroopDefinition> = {
     unlockTH: 5,
     color: '#4f46e5',
   },
+  balloon: {
+    type: 'balloon',
+    name: 'Hava Şarı',
+    shortDesc: 'Müdafiə qüllələrini hədəf alan ağır uçan bombardmançı. Vurulduqda da yerə bomba salır.',
+    housing: 4,
+    elixirCost: 300,
+    trainTime: 4.5,
+    hp: 310,
+    damage: 115,
+    range: 0.9,
+    speed: 0.96,
+    attackInterval: 1.85,
+    prefersDefense: true,
+    splashRadius: 1.05,
+    isFlying: true,
+    unlockTH: 3,
+    color: '#e11d48',
+  },
+  valkyrie: {
+    type: 'valkyrie',
+    name: 'Valkiriya',
+    shortDesc: 'Qara Eliksir döyüşçüsü. İkiüzlü baltası ilə 360° fırlanaraq ətrafdakı bütün binaları biçir.',
+    housing: 4,
+    elixirCost: 0,
+    darkElixirCost: 34,
+    trainTime: 4.0,
+    hp: 310,
+    damage: 66,
+    range: 0.9,
+    speed: 1.98,
+    attackInterval: 1.05,
+    prefersDefense: false,
+    splashRadius: 1.25,
+    unlockTH: 4,
+    color: '#f97316',
+  },
 };
 
 export const TROOP_ORDER: TroopType[] = [
@@ -657,9 +753,11 @@ export const TROOP_ORDER: TroopType[] = [
   'giant',
   'wall_breaker',
   'wizard',
+  'balloon',
   'dragon',
   'minion',
   'hog_rider',
+  'valkyrie',
   'pekka',
 ];
 
@@ -843,11 +941,54 @@ export function getWardenAbilityStats(level: number) {
 export function getTroopScaledStats(type: TroopType, level: number) {
   const def = TROOP_DEFS[type];
   const mult = 1 + (Math.max(1, level) - 1) * 0.18;
+  const isDark = Boolean(def.darkElixirCost && def.darkElixirCost > 0);
+  const upgradeCost = isDark
+    ? Math.round((160 + (def.darkElixirCost ?? 15) * 8) * Math.pow(1.42, level - 1) / 10) * 10
+    : Math.round((850 + def.elixirCost * 3.5) * Math.pow(1.55, level - 1) / 50) * 50;
   return {
     hp: Math.round(def.hp * mult),
     damage: Math.round(def.damage * mult),
-    upgradeCost: Math.round((850 + def.elixirCost * 3.5) * Math.pow(1.55, level - 1) / 50) * 50,
+    upgradeCost,
+    isDark,
+    researchTimeSec: Math.round((9 + def.housing * 2 + (level - 1) * 4)),
   };
+}
+
+export function getSpellScaledStats(type: SpellType, level: number) {
+  const def = SPELL_DEFS[type];
+  const lv = Math.max(1, level);
+  const upgradeCost = Math.round((950 + def.elixirCost * 4) * Math.pow(1.52, lv - 1) / 50) * 50;
+  const researchTimeSec = Math.round(10 + lv * 4);
+  if (type === 'heal') {
+    const pct = 14 + (lv - 1) * 3;
+    return { powerLabel: `+${pct}% HP/impuls`, powerValue: pct / 100, duration: def.duration, upgradeCost, researchTimeSec };
+  }
+  if (type === 'rage') {
+    const dmgPct = 70 + (lv - 1) * 12;
+    const spdPct = 50 + (lv - 1) * 6;
+    return { powerLabel: `+${dmgPct}% Zərər / +${spdPct}% Sürət`, powerValue: 1 + dmgPct / 100, speedMult: 1 + spdPct / 100, duration: def.duration, upgradeCost, researchTimeSec };
+  }
+  if (type === 'lightning') {
+    const dmg = 260 + (lv - 1) * 65;
+    return { powerLabel: `${dmg} zərər`, powerValue: dmg, duration: 0, upgradeCost, researchTimeSec };
+  }
+  if (type === 'freeze') {
+    const dur = Number((def.duration + (lv - 1) * 0.7).toFixed(1));
+    return { powerLabel: `${dur}s dondurma`, powerValue: dur, duration: dur, upgradeCost, researchTimeSec };
+  }
+  const dps = 28 + (lv - 1) * 9;
+  return { powerLabel: `${dps} zəhər/impuls`, powerValue: dps, duration: def.duration, upgradeCost, researchTimeSec };
+}
+
+export function getLaboratoryLevel(buildings: BuildingInstance[]): number {
+  const lab = buildings.find((b) => b.type === 'laboratory');
+  return lab ? lab.level : 0;
+}
+
+export function getLaboratorySpeedMultiplier(buildings: BuildingInstance[]): number {
+  const lv = getLaboratoryLevel(buildings);
+  if (lv <= 0) return 1;
+  return 1 + (lv - 1) * 0.15;
 }
 
 export function getBuildingUpgradeCost(type: BuildingType, currentLevel: number): number {
@@ -1185,14 +1326,16 @@ export const ACHIEVEMENT_DEFS: QuestDefinition[] = [
 
 export function createInitialArmy(): ArmyCounts {
   return {
-    barbarian: 6,
-    archer: 5,
+    barbarian: 5,
+    archer: 4,
     giant: 2,
     wall_breaker: 2,
     wizard: 2,
+    balloon: 1,
     dragon: 1,
     minion: 2,
-    hog_rider: 2,
+    hog_rider: 1,
+    valkyrie: 1,
     pekka: 1,
   };
 }
@@ -1204,10 +1347,22 @@ export function createInitialTroopLevels(): TroopLevels {
     giant: 1,
     wall_breaker: 1,
     wizard: 1,
+    balloon: 1,
     dragon: 1,
     minion: 1,
     hog_rider: 1,
+    valkyrie: 1,
     pekka: 1,
+  };
+}
+
+export function createInitialSpellLevels(): SpellLevels {
+  return {
+    heal: 1,
+    rage: 1,
+    lightning: 1,
+    freeze: 1,
+    poison: 1,
   };
 }
 
@@ -1252,6 +1407,9 @@ export function createInitialGameState(): GameState {
     { id: 'b-ad1', type: 'air_defense', level: 1, x: 4, y: 1, storedResource: 0, buildEndsAt: null },
     { id: 'b-wt1', type: 'wizard_tower', level: 1, x: 7, y: 1, storedResource: 0, buildEndsAt: null },
     { id: 'b-as1', type: 'air_sweeper', level: 1, x: 8, y: 3, storedResource: 0, buildEndsAt: null },
+    { id: 'b-inf1', type: 'inferno_tower', level: 1, x: 8, y: 4, storedResource: 0, buildEndsAt: null, infernoMode: 'single' },
+    { id: 'b-xbow1', type: 'x_bow', level: 1, x: 3, y: 1, storedResource: 0, buildEndsAt: null, xbowMode: 'air_ground' },
+    { id: 'b-lab1', type: 'laboratory', level: 1, x: 2, y: 2, storedResource: 0, buildEndsAt: null },
     { id: 'b-cc1', type: 'clan_castle', level: 2, x: 3, y: 3, storedResource: 0, buildEndsAt: null },
     { id: 'b-ded1', type: 'dark_elixir_drill', level: 1, x: 9, y: 3, storedResource: 28, buildEndsAt: null },
     { id: 'b-des1', type: 'dark_elixir_storage', level: 1, x: 9, y: 4, storedResource: 0, buildEndsAt: null },
@@ -1290,6 +1448,8 @@ export function createInitialGameState(): GameState {
     obstacles,
     army: createInitialArmy(),
     troopLevels: createInitialTroopLevels(),
+    spellLevels: createInitialSpellLevels(),
+    activeResearch: null,
     kingLevel: 1,
     queenLevel: 1,
     wardenLevel: 1,
@@ -1407,6 +1567,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'air_defense', level: 1, x: 6, y: 1 },
       { type: 'wizard_tower', level: 1, x: 8, y: 5 },
       { type: 'air_sweeper', level: 1, x: 6, y: 5 },
+      { type: 'x_bow', level: 1, x: 8, y: 4, xbowMode: 'air_ground' },
       { type: 'hidden_tesla', level: 1, x: 5, y: 2 },
       { type: 'seeking_air_mine', level: 1, x: 8, y: 1 },
       { type: 'gold_storage', level: 3, x: 3, y: 5 },
@@ -1442,6 +1603,8 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'air_defense', level: 2, x: 5, y: 1 },
       { type: 'wizard_tower', level: 2, x: 6, y: 5 },
       { type: 'air_sweeper', level: 2, x: 8, y: 3 },
+      { type: 'inferno_tower', level: 1, x: 3, y: 4, infernoMode: 'single' },
+      { type: 'x_bow', level: 1, x: 3, y: 3, xbowMode: 'air_ground' },
       { type: 'hidden_tesla', level: 2, x: 4, y: 5 },
       { type: 'seeking_air_mine', level: 2, x: 7, y: 1 },
       { type: 'fireball_trap', level: 2, x: 7, y: 5 },

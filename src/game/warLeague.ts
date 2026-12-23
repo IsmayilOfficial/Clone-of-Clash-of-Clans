@@ -372,6 +372,8 @@ export interface WarBaseIntel {
   airDefenseCount: number;
   wizardTowerCount: number;
   airSweeperCount: number;
+  infernoCount: number;
+  xbowCount: number;
   wallCount: number;
   resourceCount: number;
   otherCount: number;
@@ -387,6 +389,9 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   let airDefenseCount = 0;
   let wizardTowerCount = 0;
   let airSweeperCount = 0;
+  let infernoCount = 0;
+  let xbowCount = 0;
+  let xbowAirCount = 0;
   let wallCount = 0;
   let resourceCount = 0;
   let otherCount = 0;
@@ -409,7 +414,11 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     else if (b.type === 'air_defense') airDefenseCount += 1;
     else if (b.type === 'wizard_tower') wizardTowerCount += 1;
     else if (b.type === 'air_sweeper') airSweeperCount += 1;
-    else if (b.type === 'wall') wallCount += 1;
+    else if (b.type === 'inferno_tower') infernoCount += 1;
+    else if (b.type === 'x_bow') {
+      xbowCount += 1;
+      if ((b.xbowMode ?? 'air_ground') === 'air_ground') xbowAirCount += 1;
+    } else if (b.type === 'wall') wallCount += 1;
     else if (
       b.type === 'gold_mine' ||
       b.type === 'elixir_collector' ||
@@ -425,9 +434,20 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   }
 
   const defenseCount =
-    cannonCount + archerTowerCount + mortarCount + airDefenseCount + wizardTowerCount + airSweeperCount;
+    cannonCount +
+    archerTowerCount +
+    mortarCount +
+    airDefenseCount +
+    wizardTowerCount +
+    airSweeperCount +
+    infernoCount +
+    xbowCount;
   let tacticalTip = 'Nəhəngləri önə ver, arxadan Sehrbaz və Oxçularla dəstəklə.';
-  if (airDefenseCount > 0 && airSweeperCount > 0) {
+  if (infernoCount > 0) {
+    tacticalTip = 'Cəhənnəm Qülləsi var — Dondurucu İksir və Hava Şarı / Donuz Süvarisi ilə şüanı kəs.';
+  } else if (xbowCount > 0) {
+    tacticalTip = 'X-Bow sürətli atəş açır — Qəzəb İksiri və Valkiriya/P.E.K.K.A ilə tez məhv et.';
+  } else if (airDefenseCount > 0 && airSweeperCount > 0) {
     tacticalTip = 'Hava Müdafiəsi və Hava Təmizləyicisi var — P.E.K.K.A və Donuz Süvariləri ilə yerüstü hücum daha təhlükəsizdir.';
   } else if (airDefenseCount > 0) {
     tacticalTip = 'Hava Müdafiəsi var — P.E.K.K.A və Donuz Süvariləri ilə yerüstü hücum daha təhlükəsizdir.';
@@ -436,7 +456,7 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   } else if (wizardTowerCount > 0) {
     tacticalTip = 'Sehrbaz Qülləsi sahəvi zərər vurur — kiçik qoşunları səpələ və Şəfa İksiri saxla.';
   } else if (archerTowerCount <= 1) {
-    tacticalTip = 'Hava müdafiəsi zəifdir — Əjdaha və Minyon hücumu çox effektivdir.';
+    tacticalTip = 'Hava müdafiəsi zəifdir — Əjdaha, Hava Şarı və Minyon hücumu çox effektivdir.';
   } else if (mortarCount >= 2) {
     tacticalTip = 'Güclü Minomyot xətti var — əsgərləri səpələ və Şəfa / Dondurucu iksiri saxla.';
   } else if (wallCount >= 6) {
@@ -454,10 +474,13 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     airDefenseCount,
     wizardTowerCount,
     airSweeperCount,
+    infernoCount,
+    xbowCount,
     wallCount,
     resourceCount,
     otherCount,
-    hasAirCoverage: archerTowerCount + airDefenseCount + wizardTowerCount + airSweeperCount > 0,
+    hasAirCoverage:
+      archerTowerCount + airDefenseCount + wizardTowerCount + airSweeperCount + infernoCount + xbowAirCount > 0,
     tacticalTip: `${tacticalTip} (${BUILDING_DEFS.town_hall.name} Lv.${base.thLevel})`,
   };
 }

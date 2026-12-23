@@ -4,8 +4,10 @@ import {
   BookOpen,
   Clock,
   Coins,
+  Crosshair,
   Droplet,
   Flame,
+  FlaskConical,
   Gem,
   Hammer,
   Layers,
@@ -43,12 +45,15 @@ import {
   getCollectorRatePerMinute,
   getDefenseDamage,
   getGemCostForSeconds,
+  getLaboratorySpeedMultiplier,
   getResourceCapacities,
   getTotalArmyCount,
   getTownHallLevel,
   GRID_COLS,
   GRID_ROWS,
   MAGIC_ITEM_ORDER,
+  SPELL_DEFS,
+  TROOP_DEFS,
 } from '../../game/config';
 import type {
   BuildingInstance,
@@ -92,9 +97,12 @@ interface VillageViewProps {
   onFinishBuildWithGems: (id: string) => void;
   onUseBookOnBuilding: (id: string) => void;
   onDemolishBuilding: (id: string) => void;
+  onToggleInfernoMode: (id: string) => void;
+  onToggleXbowMode: (id: string) => void;
   onClearObstacle: (id: string) => void;
   onOpenBuildShop: () => void;
   onOpenTrainDrawer: () => void;
+  onOpenLaboratory: () => void;
   onOpenMagicItems: () => void;
   onOpenQuests: () => void;
   questAlertCount: number;
@@ -132,9 +140,12 @@ export function VillageView({
   onFinishBuildWithGems,
   onUseBookOnBuilding,
   onDemolishBuilding,
+  onToggleInfernoMode,
+  onToggleXbowMode,
   onClearObstacle,
   onOpenBuildShop,
   onOpenTrainDrawer,
+  onOpenLaboratory,
   onOpenMagicItems,
   onOpenQuests,
   questAlertCount,
@@ -343,6 +354,31 @@ export function VillageView({
       const pushDist = ((def.pushbackForce ?? 1.6) + (b.level - 1) * 0.22).toFixed(1);
       return `Külək itələməsi: ${pushDist} xanə · məsafə ${def.range} xanə · yalnız hava`;
     }
+    if (b.type === 'inferno_tower') {
+      const modeLabel = (b.infernoMode ?? 'single') === 'multi' ? 'Çox Hədəf (4 şüa)' : 'Tək Hədəf (4.2× qızan şüa)';
+      return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə · ${modeLabel} · hava+yer`;
+    }
+    if (b.type === 'x_bow') {
+      const isGroundOnly = (b.xbowMode ?? 'air_ground') === 'ground';
+      const rangeVal = isGroundOnly ? 5.2 : 3.8;
+      return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${rangeVal} xanə · ${isGroundOnly ? 'yalnız yer' : 'hava+yer'}`;
+    }
+    if (b.type === 'laboratory') {
+      if (state.activeResearch) {
+        const resName =
+          state.activeResearch.kind === 'troop'
+            ? TROOP_DEFS[state.activeResearch.type as keyof typeof TROOP_DEFS]?.name
+            : SPELL_DEFS[state.activeResearch.type as keyof typeof SPELL_DEFS]?.name;
+        const targetLv =
+          state.activeResearch.kind === 'troop'
+            ? Math.min(5, (state.troopLevels[state.activeResearch.type as keyof typeof state.troopLevels] || 1) + 1)
+            : Math.min(5, (state.spellLevels?.[state.activeResearch.type as keyof typeof state.spellLevels] || 1) + 1);
+        const rem = Math.max(0, (state.activeResearch.endsAt - nowMs) / 1000);
+        return `Tədqiqat: ${resName} Sv.${targetLv} (${formatDuration(rem)})`;
+      }
+      const mult = getLaboratorySpeedMultiplier(state.buildings).toFixed(2);
+      return `Tədqiqat sürəti ×${mult} · Əsgər və iksirləri gücləndir`;
+    }
     if (
       b.type === 'cannon' ||
       b.type === 'archer_tower' ||
@@ -376,6 +412,14 @@ export function VillageView({
     selectedBuilding && BUILDING_DEFS[selectedBuilding.type].range
       ? BUILDING_DEFS[selectedBuilding.type]
       : null;
+  const selectedRangeRadius =
+    selectedBuilding && selectedRangeDef
+      ? selectedBuilding.type === 'x_bow'
+        ? (selectedBuilding.xbowMode ?? 'air_ground') === 'ground'
+          ? 5.2
+          : 3.8
+        : selectedRangeDef.range ?? 0
+      : 0;
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-emerald-950 flex flex-col">
@@ -588,14 +632,14 @@ export function VillageView({
           </div>
 
           {/* Selected Defense Range Ring */}
-          {selectedBuilding && selectedRangeDef && selectedRangeDef.range && !dragState && (
+          {selectedBuilding && selectedRangeDef && selectedRangeRadius > 0 && !dragState && (
             <div
               className="absolute pointer-events-none z-15 rounded-full border-2 border-amber-300/75 bg-amber-300/12 -translate-x-1/2 -translate-y-1/2 animate-pop-in"
               style={{
                 left: `${((selectedBuilding.x + selectedRangeDef.width / 2) / GRID_COLS) * 100}%`,
                 top: `${((selectedBuilding.y + selectedRangeDef.height / 2) / GRID_ROWS) * 100}%`,
-                width: `${((selectedRangeDef.range * 2) / GRID_COLS) * 100}%`,
-                height: `${((selectedRangeDef.range * 2) / GRID_ROWS) * 100}%`,
+                width: `${((selectedRangeRadius * 2) / GRID_COLS) * 100}%`,
+                height: `${((selectedRangeRadius * 2) / GRID_ROWS) * 100}%`,
               }}
             />
           )}
@@ -737,6 +781,16 @@ export function VillageView({
                       </div>
                       <div className="w-full h-1 rounded-full bg-neutral-950/80 overflow-hidden">
                         <div className="h-full bg-amber-400 transition-all" style={{ width: `${buildPct}%` }} />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Active Laboratory Research Overlay */}
+                  {b.type === 'laboratory' && !isBuilding && state.activeResearch && (
+                    <div className="absolute inset-x-1 top-1 flex flex-col items-center gap-0.5 pointer-events-none">
+                      <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-950/90 border border-sky-400/60 text-[10px] font-bold text-sky-200 tabular-nums">
+                        <FlaskConical className="w-2.5 h-2.5 text-sky-300 animate-pulse" />
+                        {formatDuration(Math.max(0, (state.activeResearch.endsAt - nowMs) / 1000))}
                       </div>
                     </div>
                   )}
@@ -947,6 +1001,39 @@ export function VillageView({
                 </button>
               )}
 
+              {selectedBuilding.type === 'laboratory' && (
+                <button
+                  type="button"
+                  onClick={onOpenLaboratory}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-neutral-950 text-xs font-extrabold cursor-pointer"
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  Tədqiqat
+                </button>
+              )}
+
+              {selectedBuilding.type === 'inferno_tower' && !selectedBuilding.buildEndsAt && (
+                <button
+                  type="button"
+                  onClick={() => onToggleInfernoMode(selectedBuilding.id)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-500/20 hover:bg-orange-500/30 border border-orange-400/45 text-orange-200 text-xs font-bold cursor-pointer"
+                >
+                  <Flame className="w-3.5 h-3.5 text-orange-300" />
+                  Rejim: {(selectedBuilding.infernoMode ?? 'single') === 'multi' ? 'Çox Hədəf' : 'Tək Hədəf'}
+                </button>
+              )}
+
+              {selectedBuilding.type === 'x_bow' && !selectedBuilding.buildEndsAt && (
+                <button
+                  type="button"
+                  onClick={() => onToggleXbowMode(selectedBuilding.id)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 border border-purple-400/45 text-purple-200 text-xs font-bold cursor-pointer"
+                >
+                  <Crosshair className="w-3.5 h-3.5 text-purple-300" />
+                  Hədəf: {(selectedBuilding.xbowMode ?? 'air_ground') === 'ground' ? 'Yalnız Yer' : 'Hava+Yer'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => onStartMove(selectedBuilding.id)}
@@ -1015,6 +1102,18 @@ export function VillageView({
         >
           <Users className="w-4 h-4 text-fuchsia-300" />
           Ordu ({armyUsed}/{armyCap})
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenLaboratory}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <FlaskConical className={`w-4 h-4 ${state.activeResearch ? 'text-sky-300 animate-pulse' : 'text-sky-300'}`} />
+          Lab
+          {state.activeResearch && (
+            <span className="ml-0.5 w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+          )}
         </button>
 
         <button
