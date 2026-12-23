@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, Coins, Droplet, Gem, Gift, ShieldAlert, Star, X } from 'lucide-react';
-import { ACHIEVEMENT_DEFS, DAILY_QUEST_DEFS, formatNumber } from '../../game/config';
+import { Award, CheckCircle2, Coins, Droplet, Gem, Gift, ShieldAlert, Sparkles, Star, X } from 'lucide-react';
+import { ACHIEVEMENT_DEFS, DAILY_QUEST_DEFS, formatNumber, MAGIC_ITEM_DEFS } from '../../game/config';
 import type { GameState } from '../../game/types';
 
 interface QuestsDrawerProps {
@@ -83,7 +83,7 @@ export function QuestsDrawer({
                 : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
             }`}
           >
-            {starReady ? 'Sandığı aç (+2500 / +25 daş)' : '5 ulduz topla'}
+            {starReady ? 'Sandığı aç (+25 daş + Sehrli əşya)' : '5 ulduz topla'}
           </button>
         </div>
 
@@ -158,10 +158,15 @@ export function QuestsDrawer({
                   </div>
                   <div className="flex items-center justify-between text-[11px] tabular-nums text-neutral-300">
                     <span>{Math.min(q.target, current)} / {q.target}</span>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap justify-end">
                       <span className="flex items-center gap-0.5 text-amber-300"><Coins className="w-3 h-3" />{formatNumber(q.rewardGold)}</span>
                       <span className="flex items-center gap-0.5 text-fuchsia-300"><Droplet className="w-3 h-3" />{formatNumber(q.rewardElixir)}</span>
                       <span className="flex items-center gap-0.5 text-emerald-300"><Gem className="w-3 h-3" />{q.rewardGems}</span>
+                      {q.rewardMagicItem && (
+                        <span className="flex items-center gap-0.5 font-semibold" style={{ color: MAGIC_ITEM_DEFS[q.rewardMagicItem].accent }}>
+                          <Sparkles className="w-3 h-3" />+1 {MAGIC_ITEM_DEFS[q.rewardMagicItem].name}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="h-1.5 rounded-full bg-neutral-900 overflow-hidden">
@@ -212,10 +217,15 @@ export function QuestsDrawer({
                   </div>
                   <div className="flex items-center justify-between text-[11px] tabular-nums text-neutral-300">
                     <span>{Math.min(a.target, current)} / {a.target}</span>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 flex-wrap justify-end">
                       <span className="flex items-center gap-0.5 text-amber-300"><Coins className="w-3 h-3" />{formatNumber(a.rewardGold)}</span>
                       <span className="flex items-center gap-0.5 text-fuchsia-300"><Droplet className="w-3 h-3" />{formatNumber(a.rewardElixir)}</span>
                       <span className="flex items-center gap-0.5 text-emerald-300"><Gem className="w-3 h-3" />{a.rewardGems}</span>
+                      {a.rewardMagicItem && (
+                        <span className="flex items-center gap-0.5 font-semibold" style={{ color: MAGIC_ITEM_DEFS[a.rewardMagicItem].accent }}>
+                          <Sparkles className="w-3 h-3" />+1 {MAGIC_ITEM_DEFS[a.rewardMagicItem].name}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="h-1.5 rounded-full bg-neutral-900 overflow-hidden">

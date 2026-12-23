@@ -23,6 +23,25 @@ export type TroopType =
 
 export type SpellType = 'heal' | 'rage' | 'lightning';
 
+export type MagicItemType = 'book_of_building' | 'training_potion' | 'resource_potion';
+
+export interface MagicItemDefinition {
+  type: MagicItemType;
+  name: string;
+  shortDesc: string;
+  effectLabel: string;
+  accent: string;
+  durationSec: number; // 0 for instant
+  maxStack: number;
+}
+
+export type MagicItemCounts = Record<MagicItemType, number>;
+
+export interface MagicBoostState {
+  trainingBoostEndsAt: number | null;
+  resourceBoostEndsAt: number | null;
+}
+
 export type ObstacleType = 'tree' | 'rock' | 'bush';
 
 export type ResourceType = 'gold' | 'elixir';
@@ -158,6 +177,8 @@ export interface GameState {
   dailyQuests: DailyQuestProgress;
   stats: LifetimeStats;
   warLeague: WarLeagueState;
+  magicItems: MagicItemCounts;
+  magicBoosts: MagicBoostState;
   clanCastleReinforcements: { troops: Record<string, number>; count: number; maxCount: number };
   clanCastleLoot: { gold: number; elixir: number };
   wins: number;
@@ -347,6 +368,7 @@ export interface WarLeagueState {
   pendingMedals: number;
   pendingBonusGold: number;
   pendingBonusElixir: number;
+  pendingMagicItem?: MagicItemType | null;
   lastOutcome: 'win' | 'draw' | 'loss' | null;
   history: WarHistoryEntry[];
 }

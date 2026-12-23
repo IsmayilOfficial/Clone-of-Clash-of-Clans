@@ -21,8 +21,15 @@ import {
   getTroopScaledStats,
   GRID_COLS,
   GRID_ROWS,
+  MAGIC_ITEM_DEFS,
+  MAGIC_ITEM_ORDER,
+  MAX_MAGIC_ITEM_STACK,
   MAX_SPELLS_CAPACITY,
+  RESOURCE_POTION_DURATION_SEC,
+  RESOURCE_POTION_MULTIPLIER,
   SPELL_DEFS,
+  TRAINING_POTION_DURATION_SEC,
+  TRAINING_POTION_MULTIPLIER,
   TROOP_DEFS,
 } from '../../game/config';
 import { sound } from '../../game/sound';
@@ -31,6 +38,7 @@ import type {
   BuildingType,
   FloatingText,
   GameState,
+  MagicItemType,
   RaidSummary,
   SpellCounts,
   SpellType,
@@ -45,6 +53,7 @@ import {
 } from '../../game/warLeague';
 import { BuildDrawer } from './BuildDrawer';
 import { ClanWarModal } from './ClanWarModal';
+import { MagicItemsDrawer } from './MagicItemsDrawer';
 import { QuestsDrawer } from './QuestsDrawer';
 import { RaidView } from './RaidView';
 import { TrainDrawer } from './TrainDrawer';
@@ -82,6 +91,7 @@ export function ClashGame({
   const [movingBuildingId, setMovingBuildingId] = useState<string | null>(null);
   const [buildShopOpen, setBuildShopOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
+  const [magicOpen, setMagicOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
   const [activeWarTarget, setActiveWarTarget] = useState<WarTargetSlot | null>(null);
@@ -105,6 +115,7 @@ export function ClashGame({
     if (backSignal === 0) return;
     if (buildShopOpen) setBuildShopOpen(false);
     else if (trainOpen) setTrainOpen(false);
+    else if (magicOpen) setMagicOpen(false);
     else if (questsOpen) setQuestsOpen(false);
     else if (warOpen) setWarOpen(false);
     else if (placingType || movingBuildingId) {
@@ -162,7 +173,11 @@ export function ClashGame({
           }
 
           if ((nextB.type === 'gold_mine' || nextB.type === 'elixir_collector') && !nextB.buildEndsAt) {
-            const ratePerSec = getCollectorRatePerMinute(nextB.type, nextB.level) / 60;
+            const boostMult =
+              prev.magicBoosts.resourceBoostEndsAt && prev.magicBoosts.resourceBoostEndsAt > current
+                ? RESOURCE_POTION_MULTIPLIER
+                : 1;
+            const ratePerSec = (getCollectorRatePerMinute(nextB.type, nextB.level) * boostMult) / 60;
             const cap = getCollectorCapacity(nextB.type, nextB.level);
             if (nextB.storedResource < cap) {
               changed = true;
@@ -532,9 +547,14 @@ export function ClashGame({
   const handleTrainTroop = (type: TroopType, count = 1) => {
     const prev = stateRef.current;
     const cap = getArmyCapacity(prev.buildings);
-    const speedMult = getTrainingSpeedMultiplier(prev.buildings);
+    const now = Date.now();
+    const boostActive = Boolean(
+      prev.magicBoosts.trainingBoostEndsAt && prev.magicBoosts.trainingBoostEndsAt > now
+    );
+    const speedMult =
+      getTrainingSpeedMultiplier(prev.buildings) * (boostActive ? TRAINING_POTION_MULTIPLIER : 1);
     const def = TROOP_DEFS[type];
-    const effectiveTimeMs = Math.max(1000, (def.trainTime / speedMult) * 1000);
+    const effectiveTimeMs = Math.max(500, (def.trainTime / speedMult) * 1000);
 
     let used = getArmyUsed(prev.army, prev.trainingQueue);
     let elixir = prev.elixir;
@@ -633,14 +653,19 @@ export function ClashGame({
       if (!target) return prev;
       const { maxElixir } = getResourceCapacities(prev.buildings);
       const refund = TROOP_DEFS[target.type].elixirCost;
-      const speedMult = getTrainingSpeedMultiplier(prev.buildings);
+      const now = Date.now();
+      const boostActive = Boolean(
+        prev.magicBoosts.trainingBoostEndsAt && prev.magicBoosts.trainingBoostEndsAt > now
+      );
+      const speedMult =
+        getTrainingSpeedMultiplier(prev.buildings) * (boostActive ? TRAINING_POTION_MULTIPLIER : 1);
 
       const filtered = prev.trainingQueue.filter((i) => i.id !== itemId);
-      let cursor = Date.now();
+      let cursor = now;
       const repacked = filtered.map((item) => {
-        const durMs = Math.max(1000, (TROOP_DEFS[item.type].trainTime / speedMult) * 1000);
-        const remStart = Math.max(cursor, item.startedAt <= Date.now() ? Date.now() : cursor);
-        const remDur = item.startedAt <= Date.now() ? Math.max(200, item.endsAt - Date.now()) : durMs;
+        const durMs = Math.max(500, (TROOP_DEFS[item.type].trainTime / speedMult) * 1000);
+        const remStart = Math.max(cursor, item.startedAt <= now ? now : cursor);
+        const remDur = item.startedAt <= now ? Math.max(200, item.endsAt - now) : durMs;
         cursor = remStart + remDur;
         return { ...item, startedAt: remStart, endsAt: cursor };
       });
@@ -683,24 +708,142 @@ export function ClashGame({
     onNotify('Bütün əsgərlər hazırdır!');
   };
 
+  const handleUseMagicItem = (type: MagicItemType, targetBuildingId?: string) => {
+    const prev = stateRef.current;
+    const owned = prev.magicItems[type] || 0;
+    if (owned <= 0) {
+      sound.playError();
+      onNotify(`${MAGIC_ITEM_DEFS[type].name} çantanda yoxdur.`);
+      return;
+    }
+
+    const now = Date.now();
+
+    if (type === 'book_of_building') {
+      const activeBuilds = prev.buildings.filter((b) => b.buildEndsAt !== null);
+      if (activeBuilds.length === 0) {
+        sound.playError();
+        onNotify('Hazırda aktiv bina tikintisi yoxdur.');
+        return;
+      }
+      const target =
+        (targetBuildingId ? activeBuilds.find((b) => b.id === targetBuildingId) : undefined) ??
+        [...activeBuilds].sort((a, b) => (b.buildEndsAt ?? 0) - (a.buildEndsAt ?? 0))[0];
+      const def = BUILDING_DEFS[target.type];
+
+      sound.playUpgradeComplete();
+      spawnFloatAt(target.x, target.y, def.width, def.height, 'Kitabla bitdi!', '#fde047');
+      setState((curr) => {
+        if ((curr.magicItems.book_of_building || 0) <= 0) return curr;
+        return {
+          ...curr,
+          magicItems: {
+            ...curr.magicItems,
+            book_of_building: Math.max(0, curr.magicItems.book_of_building - 1),
+          },
+          buildings: curr.buildings.map((b) =>
+            b.id === target.id
+              ? { ...b, buildEndsAt: null, level: b.isNewBuild ? b.level : b.level + 1, isNewBuild: false }
+              : b
+          ),
+        };
+      });
+      onNotify(`İnşaat Kitabı işlədildi! ${def.name} hazırdır!`);
+      return;
+    }
+
+    if (type === 'training_potion') {
+      sound.playElixir();
+      setState((curr) => {
+        if ((curr.magicItems.training_potion || 0) <= 0) return curr;
+        const currNow = Date.now();
+        const wasActive = Boolean(
+          curr.magicBoosts.trainingBoostEndsAt && curr.magicBoosts.trainingBoostEndsAt > currNow
+        );
+        const baseEnd = wasActive ? curr.magicBoosts.trainingBoostEndsAt! : currNow;
+        const nextEnd = baseEnd + TRAINING_POTION_DURATION_SEC * 1000;
+
+        let nextQueue = curr.trainingQueue;
+        if (!wasActive && curr.trainingQueue.length > 0) {
+          let cursor = currNow;
+          nextQueue = curr.trainingQueue.map((item) => {
+            const remMs = Math.max(200, (item.endsAt - Math.max(currNow, item.startedAt)) / TRAINING_POTION_MULTIPLIER);
+            const startedAt = cursor;
+            cursor = startedAt + remMs;
+            return { ...item, startedAt, endsAt: cursor };
+          });
+        }
+
+        return {
+          ...curr,
+          magicItems: {
+            ...curr.magicItems,
+            training_potion: Math.max(0, curr.magicItems.training_potion - 1),
+          },
+          magicBoosts: {
+            ...curr.magicBoosts,
+            trainingBoostEndsAt: nextEnd,
+          },
+          trainingQueue: nextQueue,
+        };
+      });
+      onNotify('Məşq İksiri aktivləşdirildi! Ordu 4× sürətlə hazırlanır.');
+      return;
+    }
+
+    if (type === 'resource_potion') {
+      sound.playCoin();
+      setState((curr) => {
+        if ((curr.magicItems.resource_potion || 0) <= 0) return curr;
+        const baseEnd =
+          curr.magicBoosts.resourceBoostEndsAt && curr.magicBoosts.resourceBoostEndsAt > now
+            ? curr.magicBoosts.resourceBoostEndsAt
+            : now;
+        return {
+          ...curr,
+          magicItems: {
+            ...curr.magicItems,
+            resource_potion: Math.max(0, curr.magicItems.resource_potion - 1),
+          },
+          magicBoosts: {
+            ...curr.magicBoosts,
+            resourceBoostEndsAt: baseEnd + RESOURCE_POTION_DURATION_SEC * 1000,
+          },
+        };
+      });
+      onNotify('Resurs İksiri aktivləşdirildi! Mədənlər 2× hasilat verir.');
+    }
+  };
+
   const handleClaimDaily = (questId: string) => {
     const q = DAILY_QUEST_DEFS.find((item) => item.id === questId);
     if (!q || state.dailyQuests.claimedIds.includes(questId) || q.getValue(state) < q.target) return;
     sound.playGem();
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+      const nextMagic = q.rewardMagicItem
+        ? {
+            ...prev.magicItems,
+            [q.rewardMagicItem]: Math.min(
+              MAX_MAGIC_ITEM_STACK,
+              (prev.magicItems[q.rewardMagicItem] || 0) + 1
+            ),
+          }
+        : prev.magicItems;
       return {
         ...prev,
         gold: Math.min(maxGold, prev.gold + q.rewardGold),
         elixir: Math.min(maxElixir, prev.elixir + q.rewardElixir),
         gems: prev.gems + q.rewardGems,
+        magicItems: nextMagic,
         dailyQuests: {
           ...prev.dailyQuests,
           claimedIds: [...prev.dailyQuests.claimedIds, questId],
         },
       };
     });
-    onNotify(`Mükafat alındı! +${q.rewardGems} daş`);
+    const itemNote = q.rewardMagicItem ? ` · +1 ${MAGIC_ITEM_DEFS[q.rewardMagicItem].name}` : '';
+    onNotify(`Mükafat alındı! +${q.rewardGems} daş${itemNote}`);
   };
 
   const handleClaimAchievement = (achId: string) => {
@@ -709,22 +852,34 @@ export function ClashGame({
     sound.playGem();
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+      const nextMagic = a.rewardMagicItem
+        ? {
+            ...prev.magicItems,
+            [a.rewardMagicItem]: Math.min(
+              MAX_MAGIC_ITEM_STACK,
+              (prev.magicItems[a.rewardMagicItem] || 0) + 1
+            ),
+          }
+        : prev.magicItems;
       return {
         ...prev,
         gold: Math.min(maxGold, prev.gold + a.rewardGold),
         elixir: Math.min(maxElixir, prev.elixir + a.rewardElixir),
         gems: prev.gems + a.rewardGems,
+        magicItems: nextMagic,
         stats: {
           ...prev.stats,
           claimedAchievements: [...prev.stats.claimedAchievements, achId],
         },
       };
     });
-    onNotify(`Nailiyyət mükafatı: +${a.rewardGems} daş!`);
+    const itemNote = a.rewardMagicItem ? ` · +1 ${MAGIC_ITEM_DEFS[a.rewardMagicItem].name}` : '';
+    onNotify(`Nailiyyət mükafatı: +${a.rewardGems} daş${itemNote}!`);
   };
 
   const handleClaimStarBonus = () => {
     if (state.starBonusStars < 5) return;
+    const bonusItem: MagicItemType = MAGIC_ITEM_ORDER[state.starBonusChestsClaimed % MAGIC_ITEM_ORDER.length];
     sound.playVictory();
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
@@ -733,11 +888,19 @@ export function ClashGame({
         gold: Math.min(maxGold, prev.gold + 2500),
         elixir: Math.min(maxElixir, prev.elixir + 2200),
         gems: prev.gems + 25,
+        magicItems: {
+          ...prev.magicItems,
+          [bonusItem]: Math.min(MAX_MAGIC_ITEM_STACK, (prev.magicItems[bonusItem] || 0) + 1),
+        },
         starBonusStars: 0,
         starBonusChestsClaimed: prev.starBonusChestsClaimed + 1,
       };
     });
-    onPushNotification('Ulduz Sandığı açıldı!', '+2 500 qızıl, +2 200 eliksir və +25 daş!', 'quests');
+    onPushNotification(
+      'Ulduz Sandığı açıldı!',
+      `+2 500 qızıl, +2 200 eliksir, +25 daş və +1 ${MAGIC_ITEM_DEFS[bonusItem].name}!`,
+      'quests'
+    );
   };
 
   const handleCompleteRaid = (
@@ -799,6 +962,7 @@ export function ClashGame({
           pendingMedals: rewards.medals,
           pendingBonusGold: rewards.bonusGold,
           pendingBonusElixir: rewards.bonusElixir,
+          pendingMagicItem: rewards.magicItem,
           lastOutcome: rewards.outcome,
           history: [historyEntry, ...prev.warLeague.history].slice(0, 8),
         };
@@ -929,25 +1093,44 @@ export function ClashGame({
     sound.playVictory();
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+      const rewardItem = prev.warLeague.pendingMagicItem;
+      const nextMagic = rewardItem
+        ? {
+            ...prev.magicItems,
+            [rewardItem]: Math.min(MAX_MAGIC_ITEM_STACK, (prev.magicItems[rewardItem] || 0) + 1),
+          }
+        : prev.magicItems;
       return {
         ...prev,
         gold: Math.min(maxGold, prev.gold + prev.warLeague.pendingBonusGold),
         elixir: Math.min(maxElixir, prev.elixir + prev.warLeague.pendingBonusElixir),
         warMedals: prev.warMedals + prev.warLeague.pendingMedals,
+        magicItems: nextMagic,
         warLeague: {
           ...prev.warLeague,
           rewardsClaimed: true,
+          pendingMagicItem: null,
           seasonNumber: prev.warLeague.seasonNumber + 1,
         },
       };
     });
-    onNotify(`+${war.pendingMedals} müharibə medalı və bonus qənimət alındı!`);
+    const itemNote = war.pendingMagicItem ? ` və +1 ${MAGIC_ITEM_DEFS[war.pendingMagicItem].name}` : '';
+    onNotify(`+${war.pendingMedals} müharibə medalı, bonus qənimət${itemNote} alındı!`);
   };
 
   const handleBuyMedalItem = (item: MedalShopItem) => {
     if (state.warMedals < item.cost) {
       sound.playError();
       onNotify('Kifayət qədər müharibə medalı yoxdur.');
+      return;
+    }
+    const isMagic =
+      item.id === 'book_of_building' ||
+      item.id === 'training_potion' ||
+      item.id === 'resource_potion';
+    if (isMagic && (state.magicItems[item.id as MagicItemType] || 0) >= MAX_MAGIC_ITEM_STACK) {
+      sound.playError();
+      onNotify('Bu sehrli əşya üçün çanta doludur (maks. 5).');
       return;
     }
     sound.playGem();
@@ -959,6 +1142,7 @@ export function ClashGame({
       let nextSpells = prev.spells;
       let nextKing = prev.kingLevel;
       let nextBuildings = prev.buildings;
+      let nextMagic = prev.magicItems;
 
       if (item.id === 'gold_bag') nextGold = Math.min(maxGold, prev.gold + 3500);
       if (item.id === 'elixir_jar') nextElixir = Math.min(maxElixir, prev.elixir + 3200);
@@ -978,6 +1162,16 @@ export function ClashGame({
             : b
         );
       }
+      if (
+        item.id === 'book_of_building' ||
+        item.id === 'training_potion' ||
+        item.id === 'resource_potion'
+      ) {
+        nextMagic = {
+          ...prev.magicItems,
+          [item.id]: Math.min(MAX_MAGIC_ITEM_STACK, (prev.magicItems[item.id] || 0) + 1),
+        };
+      }
 
       return {
         ...prev,
@@ -988,6 +1182,7 @@ export function ClashGame({
         spells: nextSpells,
         kingLevel: nextKing,
         buildings: nextBuildings,
+        magicItems: nextMagic,
       };
     });
     onNotify(`${item.name} alındı!`);
@@ -1052,6 +1247,7 @@ export function ClashGame({
         onCollectAll={handleCollectAll}
         onUpgradeBuilding={handleUpgradeBuilding}
         onFinishBuildWithGems={handleFinishBuildWithGems}
+        onUseBookOnBuilding={(id) => handleUseMagicItem('book_of_building', id)}
         onDemolishBuilding={handleDemolishBuilding}
         onClearObstacle={handleClearObstacle}
         onOpenBuildShop={() => {
@@ -1061,6 +1257,10 @@ export function ClashGame({
         onOpenTrainDrawer={() => {
           sound.playTap();
           setTrainOpen(true);
+        }}
+        onOpenMagicItems={() => {
+          sound.playTap();
+          setMagicOpen(true);
         }}
         onOpenQuests={() => {
           sound.playTap();
@@ -1114,14 +1314,26 @@ export function ClashGame({
           gold={state.gold}
           elixir={state.elixir}
           gems={state.gems}
+          trainingBoostEndsAt={state.magicBoosts.trainingBoostEndsAt}
+          trainingPotionCount={state.magicItems.training_potion || 0}
           nowMs={nowMs}
           onTrainTroop={handleTrainTroop}
           onCancelQueued={handleCancelQueued}
           onFinishQueueWithGems={handleFinishQueueWithGems}
+          onUseTrainingPotion={() => handleUseMagicItem('training_potion')}
           onCraftSpell={handleCraftSpell}
           onUpgradeTroop={handleUpgradeTroop}
           onUpgradeKing={handleUpgradeKing}
           onClose={() => setTrainOpen(false)}
+        />
+      )}
+
+      {magicOpen && (
+        <MagicItemsDrawer
+          state={state}
+          nowMs={nowMs}
+          onUseMagicItem={(type) => handleUseMagicItem(type)}
+          onClose={() => setMagicOpen(false)}
         />
       )}
 

@@ -1,6 +1,7 @@
 import { ENEMY_BASE_TEMPLATES } from './config';
 import type {
   EnemyBaseTemplate,
+  MagicItemType,
   RivalClanInfo,
   WarLeagueState,
   WarTargetSlot,
@@ -142,7 +143,16 @@ export const RIVAL_CLANS: Array<{
 ];
 
 export interface MedalShopItem {
-  id: 'gold_bag' | 'elixir_jar' | 'gem_chest' | 'spell_pack' | 'builder_hammer' | 'king_hammer';
+  id:
+    | 'gold_bag'
+    | 'elixir_jar'
+    | 'gem_chest'
+    | 'spell_pack'
+    | 'builder_hammer'
+    | 'king_hammer'
+    | 'book_of_building'
+    | 'training_potion'
+    | 'resource_potion';
   name: string;
   desc: string;
   cost: number;
@@ -170,6 +180,27 @@ export const WAR_MEDAL_SHOP: MedalShopItem[] = [
     desc: '+1 Şəfa, +1 Qəzəb və +1 İldırım iksiri verir.',
     cost: 30,
     accent: '#38bdf8',
+  },
+  {
+    id: 'training_potion',
+    name: 'Məşq İksiri',
+    desc: 'Çantana +1 Məşq İksiri (10 dəq 4× ordu sürəti) əlavə edir.',
+    cost: 15,
+    accent: '#c026d3',
+  },
+  {
+    id: 'resource_potion',
+    name: 'Resurs İksiri',
+    desc: 'Çantana +1 Resurs İksiri (10 dəq 2× mədən hasilatı) əlavə edir.',
+    cost: 18,
+    accent: '#10b981',
+  },
+  {
+    id: 'book_of_building',
+    name: 'İnşaat Kitabı',
+    desc: 'Çantana +1 İnşaat Kitabı (1 binanı dərhal bitir) əlavə edir.',
+    cost: 28,
+    accent: '#f59e0b',
   },
   {
     id: 'gem_chest',
@@ -216,6 +247,7 @@ export function createInitialWarLeagueState(): WarLeagueState {
     pendingMedals: 0,
     pendingBonusGold: 0,
     pendingBonusElixir: 0,
+    pendingMagicItem: null,
     lastOutcome: null,
     history: [],
   };
@@ -301,6 +333,7 @@ export function computeWarRewards(
   medals: number;
   bonusGold: number;
   bonusElixir: number;
+  magicItem: MagicItemType | null;
 } {
   const outcome: 'win' | 'draw' | 'loss' =
     playerStars > rivalStars ? 'win' : playerStars === rivalStars ? 'draw' : 'loss';
@@ -319,5 +352,6 @@ export function computeWarRewards(
     medals: baseMedals + starBonusMedals,
     bonusGold: Math.round(league.bonusGoldWin * mult + playerStars * 180),
     bonusElixir: Math.round(league.bonusElixirWin * mult + playerStars * 150),
+    magicItem: (outcome === 'win' ? 'book_of_building' : outcome === 'draw' ? 'training_potion' : null) as MagicItemType | null,
   };
 }

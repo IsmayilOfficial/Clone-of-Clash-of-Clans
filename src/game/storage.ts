@@ -115,6 +115,18 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         warLeague: parsed.warLeague
           ? { ...base.warLeague, ...parsed.warLeague }
           : base.warLeague,
+        magicItems: parsed.magicItems
+          ? { ...base.magicItems, ...parsed.magicItems }
+          : base.magicItems,
+        magicBoosts: parsed.magicBoosts
+          ? { ...base.magicBoosts, ...parsed.magicBoosts }
+          : base.magicBoosts,
+        clanCastleReinforcements: parsed.clanCastleReinforcements
+          ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
+          : base.clanCastleReinforcements,
+        clanCastleLoot: parsed.clanCastleLoot
+          ? { ...base.clanCastleLoot, ...parsed.clanCastleLoot }
+          : base.clanCastleLoot,
         trainingQueue,
         lastSavedAt: now,
       },

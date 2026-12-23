@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   ArrowUpCircle,
+  BookOpen,
   Clock,
   Coins,
   Droplet,
@@ -13,9 +14,11 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  TrendingUp,
   Trophy,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   BUILDING_DEFS,
@@ -37,6 +40,7 @@ import {
   getTownHallLevel,
   GRID_COLS,
   GRID_ROWS,
+  MAGIC_ITEM_ORDER,
 } from '../../game/config';
 import type {
   BuildingInstance,
@@ -74,10 +78,12 @@ interface VillageViewProps {
   onCollectAll: () => void;
   onUpgradeBuilding: (id: string) => void;
   onFinishBuildWithGems: (id: string) => void;
+  onUseBookOnBuilding: (id: string) => void;
   onDemolishBuilding: (id: string) => void;
   onClearObstacle: (id: string) => void;
   onOpenBuildShop: () => void;
   onOpenTrainDrawer: () => void;
+  onOpenMagicItems: () => void;
   onOpenQuests: () => void;
   questAlertCount: number;
   onOpenWarLeague: () => void;
@@ -104,10 +110,12 @@ export function VillageView({
   onCollectAll,
   onUpgradeBuilding,
   onFinishBuildWithGems,
+  onUseBookOnBuilding,
   onDemolishBuilding,
   onClearObstacle,
   onOpenBuildShop,
   onOpenTrainDrawer,
+  onOpenMagicItems,
   onOpenQuests,
   questAlertCount,
   onOpenWarLeague,
@@ -344,7 +352,29 @@ export function VillageView({
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs tabular-nums">
+        <div className="flex items-center gap-2.5 text-xs tabular-nums flex-wrap">
+          {state.magicBoosts.trainingBoostEndsAt && state.magicBoosts.trainingBoostEndsAt > nowMs && (
+            <button
+              type="button"
+              onClick={onOpenMagicItems}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 text-[11px] font-bold cursor-pointer"
+              title="Məşq İksiri aktivdir"
+            >
+              <Zap className="w-3 h-3 text-fuchsia-300" />
+              4× {formatDuration((state.magicBoosts.trainingBoostEndsAt - nowMs) / 1000)}
+            </button>
+          )}
+          {state.magicBoosts.resourceBoostEndsAt && state.magicBoosts.resourceBoostEndsAt > nowMs && (
+            <button
+              type="button"
+              onClick={onOpenMagicItems}
+              className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold cursor-pointer"
+              title="Resurs İksiri aktivdir"
+            >
+              <TrendingUp className="w-3 h-3 text-emerald-300" />
+              2× {formatDuration((state.magicBoosts.resourceBoostEndsAt - nowMs) / 1000)}
+            </button>
+          )}
           <span className="hidden sm:inline text-neutral-300 font-medium">
             TH {thLevel} · İnşaatçı {buildersTotal - buildersBusy}/{buildersTotal}
           </span>
@@ -683,14 +713,26 @@ export function VillageView({
 
             <div className="flex items-center gap-2 flex-wrap">
               {selectedBuilding.buildEndsAt ? (
-                <button
-                  type="button"
-                  onClick={() => onFinishBuildWithGems(selectedBuilding.id)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-bold tabular-nums cursor-pointer"
-                >
-                  <Gem className="w-3.5 h-3.5" />
-                  Bitir ({getGemCostForSeconds(Math.max(0, (selectedBuilding.buildEndsAt - nowMs) / 1000))})
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {(state.magicItems.book_of_building || 0) > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onUseBookOnBuilding(selectedBuilding.id)}
+                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold tabular-nums cursor-pointer"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      Kitabla bitir (×{state.magicItems.book_of_building})
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onFinishBuildWithGems(selectedBuilding.id)}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-bold tabular-nums cursor-pointer"
+                  >
+                    <Gem className="w-3.5 h-3.5" />
+                    Bitir ({getGemCostForSeconds(Math.max(0, (selectedBuilding.buildEndsAt - nowMs) / 1000))})
+                  </button>
+                </div>
               ) : (() => {
                 const def = BUILDING_DEFS[selectedBuilding.type];
                 const maxed = selectedBuilding.level >= def.maxLevel;
@@ -805,6 +847,21 @@ export function VillageView({
               {questAlertCount}
             </span>
           )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenMagicItems}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 border border-white/15 text-white text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0 tabular-nums"
+        >
+          <Sparkles className="w-4 h-4 text-amber-300" />
+          Sehr
+          {(() => {
+            const count = MAGIC_ITEM_ORDER.reduce((sum, t) => sum + (state.magicItems[t] || 0), 0);
+            return count > 0 ? (
+              <span className="text-[11px] font-bold text-amber-300">({count})</span>
+            ) : null;
+          })()}
         </button>
 
         <button

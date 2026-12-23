@@ -29,6 +29,7 @@ import {
   MAX_SPELLS_CAPACITY,
   SPELL_DEFS,
   SPELL_ORDER,
+  TRAINING_POTION_MULTIPLIER,
   TROOP_DEFS,
   TROOP_ORDER,
 } from '../../game/config';
@@ -53,10 +54,13 @@ interface TrainDrawerProps {
   gold: number;
   elixir: number;
   gems: number;
+  trainingBoostEndsAt: number | null;
+  trainingPotionCount: number;
   nowMs: number;
   onTrainTroop: (type: TroopType, count?: number) => void;
   onCancelQueued: (itemId: string) => void;
   onFinishQueueWithGems: () => void;
+  onUseTrainingPotion: () => void;
   onCraftSpell: (type: SpellType) => void;
   onUpgradeTroop: (type: TroopType) => void;
   onUpgradeKing: () => void;
@@ -73,10 +77,13 @@ export function TrainDrawer({
   gold,
   elixir,
   gems,
+  trainingBoostEndsAt,
+  trainingPotionCount,
   nowMs,
   onTrainTroop,
   onCancelQueued,
   onFinishQueueWithGems,
+  onUseTrainingPotion,
   onCraftSpell,
   onUpgradeTroop,
   onUpgradeKing,
@@ -87,7 +94,9 @@ export function TrainDrawer({
   const capacity = getArmyCapacity(buildings);
   const used = getArmyUsed(army, trainingQueue);
   const readyCount = TROOP_ORDER.reduce((sum, t) => sum + (army[t] || 0), 0);
-  const speedMult = getTrainingSpeedMultiplier(buildings);
+  const trainingBoostRemSec = trainingBoostEndsAt ? Math.max(0, (trainingBoostEndsAt - nowMs) / 1000) : 0;
+  const speedMult =
+    getTrainingSpeedMultiplier(buildings) * (trainingBoostRemSec > 0 ? TRAINING_POTION_MULTIPLIER : 1);
   const totalSpells = SPELL_ORDER.reduce((sum, s) => sum + (spells[s] || 0), 0);
   const queueEndMs = trainingQueue.length > 0 ? trainingQueue[trainingQueue.length - 1].endsAt : nowMs;
   const remainingSec = Math.max(0, (queueEndMs - nowMs) / 1000);
@@ -180,20 +189,37 @@ export function TrainDrawer({
                       <span className="font-bold">Hazırlanır: {trainingQueue.length} əsgər</span>
                       <span className="text-neutral-500 mx-2">·</span>
                       <span className="text-amber-300">{formatDuration(remainingSec)} qaldı</span>
+                      {trainingBoostRemSec > 0 && (
+                        <span className="ml-2 text-fuchsia-300 font-bold">
+                          4× ({formatDuration(trainingBoostRemSec)})
+                        </span>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      disabled={gems < gemFinishCost}
-                      onClick={onFinishQueueWithGems}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums ${
-                        gems >= gemFinishCost
-                          ? 'bg-emerald-500 hover:bg-emerald-400 text-neutral-950 cursor-pointer'
-                          : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
-                      }`}
-                    >
-                      <Gem className="w-3.5 h-3.5" />
-                      Bitir ({gemFinishCost})
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {trainingPotionCount > 0 && trainingBoostRemSec <= 0 && (
+                        <button
+                          type="button"
+                          onClick={onUseTrainingPotion}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-fuchsia-500 hover:bg-fuchsia-400 text-white text-xs font-bold tabular-nums cursor-pointer"
+                        >
+                          <Zap className="w-3.5 h-3.5" />
+                          4× Sürət (×{trainingPotionCount})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={gems < gemFinishCost}
+                        onClick={onFinishQueueWithGems}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums ${
+                          gems >= gemFinishCost
+                            ? 'bg-emerald-500 hover:bg-emerald-400 text-neutral-950 cursor-pointer'
+                            : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                        }`}
+                      >
+                        <Gem className="w-3.5 h-3.5" />
+                        Bitir ({gemFinishCost})
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-2 overflow-x-auto pb-1">

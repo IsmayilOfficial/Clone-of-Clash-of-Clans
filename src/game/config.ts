@@ -6,6 +6,10 @@ import type {
   DailyQuestProgress,
   EnemyBaseTemplate,
   GameState,
+  MagicBoostState,
+  MagicItemCounts,
+  MagicItemDefinition,
+  MagicItemType,
   ObstacleInstance,
   SpellCounts,
   SpellDefinition,
@@ -421,6 +425,63 @@ export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
 
 export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning'];
 
+export const MAX_MAGIC_ITEM_STACK = 5;
+export const TRAINING_POTION_DURATION_SEC = 600; // 10 minutes
+export const RESOURCE_POTION_DURATION_SEC = 600; // 10 minutes
+export const TRAINING_POTION_MULTIPLIER = 4;
+export const RESOURCE_POTION_MULTIPLIER = 2;
+
+export const MAGIC_ITEM_DEFS: Record<MagicItemType, MagicItemDefinition> = {
+  book_of_building: {
+    type: 'book_of_building',
+    name: 'İnşaat Kitabı',
+    shortDesc: 'Aktiv olan bir bina tikintisini və ya təkmilləşdirməsini dərhal tamamlayır.',
+    effectLabel: 'Ani tamamlama',
+    accent: '#f59e0b',
+    durationSec: 0,
+    maxStack: MAX_MAGIC_ITEM_STACK,
+  },
+  training_potion: {
+    type: 'training_potion',
+    name: 'Məşq İksiri',
+    shortDesc: '10 dəqiqə ərzində Barakda əsgər hazırlama sürətini 4× artırır.',
+    effectLabel: '4× sürət · 10 dəq',
+    accent: '#c026d3',
+    durationSec: TRAINING_POTION_DURATION_SEC,
+    maxStack: MAX_MAGIC_ITEM_STACK,
+  },
+  resource_potion: {
+    type: 'resource_potion',
+    name: 'Resurs İksiri',
+    shortDesc: '10 dəqiqə ərzində bütün Qızıl Mədəni və Eliksir Toplayıcılarını 2× sürətləndirir.',
+    effectLabel: '2× hasilat · 10 dəq',
+    accent: '#10b981',
+    durationSec: RESOURCE_POTION_DURATION_SEC,
+    maxStack: MAX_MAGIC_ITEM_STACK,
+  },
+};
+
+export const MAGIC_ITEM_ORDER: MagicItemType[] = [
+  'book_of_building',
+  'training_potion',
+  'resource_potion',
+];
+
+export function createInitialMagicItems(): MagicItemCounts {
+  return {
+    book_of_building: 1,
+    training_potion: 1,
+    resource_potion: 1,
+  };
+}
+
+export function createInitialMagicBoosts(): MagicBoostState {
+  return {
+    trainingBoostEndsAt: null,
+    resourceBoostEndsAt: null,
+  };
+}
+
 export function getKingStats(level: number) {
   return {
     hp: 620 + (level - 1) * 140,
@@ -603,6 +664,7 @@ export interface QuestDefinition {
   rewardGold: number;
   rewardElixir: number;
   rewardGems: number;
+  rewardMagicItem?: MagicItemType;
   getValue: (state: GameState) => number;
 }
 
@@ -615,6 +677,7 @@ export const DAILY_QUEST_DEFS: QuestDefinition[] = [
     rewardGold: 1200,
     rewardElixir: 900,
     rewardGems: 15,
+    rewardMagicItem: 'training_potion',
     getValue: (s) => s.dailyQuests.raidsWon,
   },
   {
@@ -625,6 +688,7 @@ export const DAILY_QUEST_DEFS: QuestDefinition[] = [
     rewardGold: 800,
     rewardElixir: 800,
     rewardGems: 10,
+    rewardMagicItem: 'resource_potion',
     getValue: (s) => s.dailyQuests.resourcesCollected,
   },
   {
@@ -658,6 +722,7 @@ export const ACHIEVEMENT_DEFS: QuestDefinition[] = [
     rewardGold: 1500,
     rewardElixir: 1200,
     rewardGems: 25,
+    rewardMagicItem: 'book_of_building',
     getValue: (s) => s.stats.totalUpgrades,
   },
   {
@@ -668,6 +733,7 @@ export const ACHIEVEMENT_DEFS: QuestDefinition[] = [
     rewardGold: 2200,
     rewardElixir: 1800,
     rewardGems: 35,
+    rewardMagicItem: 'training_potion',
     getValue: (s) => s.stats.totalStarsEarned,
   },
   {
@@ -688,6 +754,7 @@ export const ACHIEVEMENT_DEFS: QuestDefinition[] = [
     rewardGold: 1800,
     rewardElixir: 1400,
     rewardGems: 30,
+    rewardMagicItem: 'resource_potion',
     getValue: (s) => s.stats.defensesWon,
   },
   {
@@ -792,6 +859,8 @@ export function createInitialGameState(): GameState {
       claimedAchievements: [],
     },
     warLeague: createInitialWarLeagueState(),
+    magicItems: createInitialMagicItems(),
+    magicBoosts: createInitialMagicBoosts(),
     clanCastleReinforcements: { troops: { archer: 6, giant: 1, wizard: 2 }, count: 9, maxCount: 15 },
     clanCastleLoot: { gold: 3500, elixir: 2800 },
     wins: 0,

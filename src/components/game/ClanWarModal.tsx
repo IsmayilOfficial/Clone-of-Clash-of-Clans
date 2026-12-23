@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  BookOpen,
   CheckCircle2,
   Coins,
   Crown,
@@ -13,13 +14,16 @@ import {
   Search,
   Shield,
   ShoppingBag,
+  Sparkles,
   Star,
   Swords,
+  TrendingUp,
   Trophy,
   Users,
   X,
+  Zap,
 } from 'lucide-react';
-import { formatNumber, getTownHallLevel } from '../../game/config';
+import { formatNumber, getTownHallLevel, MAGIC_ITEM_DEFS, MAX_MAGIC_ITEM_STACK } from '../../game/config';
 import {
   getLeagueForTrophies,
   RIVAL_CLANS,
@@ -91,6 +95,12 @@ export function ClanWarModal({
         return <Hammer className="w-6 h-6" style={{ color: item.accent }} />;
       case 'king_hammer':
         return <Crown className="w-6 h-6" style={{ color: item.accent }} />;
+      case 'book_of_building':
+        return <BookOpen className="w-6 h-6" style={{ color: item.accent }} />;
+      case 'training_potion':
+        return <Zap className="w-6 h-6" style={{ color: item.accent }} />;
+      case 'resource_potion':
+        return <TrendingUp className="w-6 h-6" style={{ color: item.accent }} />;
     }
   };
 
@@ -325,6 +335,14 @@ export function ClanWarModal({
                           <span className="inline-flex items-center gap-1 font-bold text-fuchsia-300">
                             <Droplet className="w-3.5 h-3.5" />+{formatNumber(war.pendingBonusElixir)} eliksir
                           </span>
+                          {war.pendingMagicItem && (
+                            <span
+                              className="inline-flex items-center gap-1 font-bold"
+                              style={{ color: MAGIC_ITEM_DEFS[war.pendingMagicItem].accent }}
+                            >
+                              <Sparkles className="w-3.5 h-3.5" />+1 {MAGIC_ITEM_DEFS[war.pendingMagicItem].name}
+                            </span>
+                          )}
                         </div>
                       </div>
 
@@ -430,19 +448,34 @@ export function ClanWarModal({
               {WAR_MEDAL_SHOP.map((item) => {
                 const kingMax = item.id === 'king_hammer' && state.kingLevel >= 8;
                 const noBuilds = item.id === 'builder_hammer' && !hasBuildersBusy;
+                const magicItemId =
+                  item.id === 'book_of_building' ||
+                  item.id === 'training_potion' ||
+                  item.id === 'resource_potion'
+                    ? item.id
+                    : null;
+                const stackFull =
+                  magicItemId !== null && (state.magicItems[magicItemId] || 0) >= MAX_MAGIC_ITEM_STACK;
                 const canAfford = state.warMedals >= item.cost;
-                const disabled = !canAfford || kingMax || noBuilds;
+                const disabled = !canAfford || kingMax || noBuilds || stackFull;
 
                 return (
                   <div
                     key={item.id}
                     className="rounded-xl bg-neutral-800/75 border border-white/10 p-4 flex flex-col gap-3"
                   >
-                    <div
-                      className="w-12 h-12 rounded-xl flex items-center justify-center border border-white/15"
-                      style={{ backgroundColor: `${item.accent}22` }}
-                    >
-                      {renderShopIcon(item)}
+                    <div className="flex items-start justify-between gap-2">
+                      <div
+                        className="w-12 h-12 rounded-xl flex items-center justify-center border border-white/15"
+                        style={{ backgroundColor: `${item.accent}22` }}
+                      >
+                        {renderShopIcon(item)}
+                      </div>
+                      {magicItemId !== null && (
+                        <span className="text-xs font-bold text-neutral-300 tabular-nums">
+                          ×{state.magicItems[magicItemId] || 0}/{MAX_MAGIC_ITEM_STACK}
+                        </span>
+                      )}
                     </div>
                     <div className="flex-1">
                       <h3 className="font-display text-sm font-bold text-white">{item.name}</h3>
@@ -459,7 +492,13 @@ export function ClanWarModal({
                       }`}
                     >
                       <Medal className="w-3.5 h-3.5" />
-                      {kingMax ? 'Maks. səviyyə' : noBuilds ? 'Aktiv tikinti yoxdur' : `${item.cost} medal`}
+                      {kingMax
+                        ? 'Maks. səviyyə'
+                        : noBuilds
+                        ? 'Aktiv tikinti yoxdur'
+                        : stackFull
+                        ? 'Çanta doludur'
+                        : `${item.cost} medal`}
                     </button>
                   </div>
                 );
