@@ -11,13 +11,73 @@ import {
   SAVE_KEY,
   SAVE_VERSION,
 } from './config';
-import type { AndroidAccentTheme, AndroidWallpaper, GameState, LightingMode } from './types';
+import type {
+  AndroidAccentTheme,
+  AndroidWallpaper,
+  GameState,
+  HomeWidgetConfig,
+  HomeWidgetId,
+  HomeWidgetSettings,
+  HomeWidgetStyle,
+  LightingMode,
+} from './types';
 
 const PREFS_KEY = 'fm_android_prefs_v2';
 const LEGACY_SAVE_KEY = 'fm_coc_save_v1';
 
 const VALID_WALLPAPERS: AndroidWallpaper[] = ['emerald', 'baku_sunset', 'midnight', 'obsidian', 'amber_gold'];
 const VALID_ACCENTS: AndroidAccentTheme[] = ['amber', 'emerald', 'sky', 'rose', 'violet'];
+const VALID_WIDGET_IDS: HomeWidgetId[] = ['resources', 'builders', 'army_lab', 'village_overview'];
+const VALID_WIDGET_STYLES: HomeWidgetStyle[] = ['glass', 'obsidian', 'tinted'];
+
+export const DEFAULT_HOME_WIDGET_SETTINGS: HomeWidgetSettings = {
+  style: 'glass',
+  compactClock: false,
+  widgets: [
+    { id: 'resources', enabled: true, size: 'compact', showQuickActions: true },
+    { id: 'builders', enabled: true, size: 'compact', showQuickActions: true },
+    { id: 'army_lab', enabled: false, size: 'wide', showQuickActions: true },
+    { id: 'village_overview', enabled: false, size: 'compact', showQuickActions: true },
+  ],
+};
+
+function sanitizeWidgetSettings(raw?: Partial<HomeWidgetSettings>): HomeWidgetSettings {
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...DEFAULT_HOME_WIDGET_SETTINGS,
+      widgets: DEFAULT_HOME_WIDGET_SETTINGS.widgets.map((w) => ({ ...w })),
+    };
+  }
+  const style: HomeWidgetStyle =
+    raw.style && VALID_WIDGET_STYLES.includes(raw.style) ? raw.style : 'glass';
+  const seen = new Set<HomeWidgetId>();
+  const merged: HomeWidgetConfig[] = [];
+
+  if (Array.isArray(raw.widgets)) {
+    for (const item of raw.widgets) {
+      if (!item || !VALID_WIDGET_IDS.includes(item.id) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      merged.push({
+        id: item.id,
+        enabled: typeof item.enabled === 'boolean' ? item.enabled : true,
+        size: item.size === 'wide' ? 'wide' : 'compact',
+        showQuickActions: typeof item.showQuickActions === 'boolean' ? item.showQuickActions : true,
+      });
+    }
+  }
+
+  for (const def of DEFAULT_HOME_WIDGET_SETTINGS.widgets) {
+    if (!seen.has(def.id)) {
+      merged.push({ ...def });
+    }
+  }
+
+  return {
+    style,
+    compactClock: Boolean(raw.compactClock),
+    widgets: merged,
+  };
+}
 
 export interface AndroidPrefs {
   muted: boolean;
@@ -27,6 +87,7 @@ export interface AndroidPrefs {
   lightingMode: LightingMode;
   wallpaper: AndroidWallpaper;
   accentTheme: AndroidAccentTheme;
+  widgetSettings: HomeWidgetSettings;
 }
 
 export function loadAndroidPrefs(): AndroidPrefs {
@@ -38,6 +99,7 @@ export function loadAndroidPrefs(): AndroidPrefs {
     lightingMode: 'auto',
     wallpaper: 'emerald',
     accentTheme: 'amber',
+    widgetSettings: sanitizeWidgetSettings(),
   };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
@@ -53,6 +115,7 @@ export function loadAndroidPrefs(): AndroidPrefs {
         parsed.wallpaper && VALID_WALLPAPERS.includes(parsed.wallpaper) ? parsed.wallpaper : 'emerald',
       accentTheme:
         parsed.accentTheme && VALID_ACCENTS.includes(parsed.accentTheme) ? parsed.accentTheme : 'amber',
+      widgetSettings: sanitizeWidgetSettings(parsed.widgetSettings),
     };
   } catch {
     return defaults;

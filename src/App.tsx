@@ -6,21 +6,31 @@ import { ReplayModal } from './components/game/ReplayModal';
 import { generateClanReply } from './game/campaign';
 import {
   BUILDING_DEFS,
+  formatNumber,
   generateAllianceDonation,
+  getActiveSuperTroopTypes,
   getArmyCapacity,
   getArmyUsed,
   getBuilderCapacity,
+  getBuildingBuildTime,
   getClanCastleCapacity,
   getClanCastleHousingUsed,
   getClanCastleLevel,
+  getCollectorCapacity,
+  getCollectorRatePerMinute,
+  getGemCostForSeconds,
+  getResourceCapacities,
   getTotalArmyCount,
   getTownHallLevel,
+  RESOURCE_POTION_MULTIPLIER,
   SPELL_DEFS,
+  SUPER_TROOP_DEFS,
   TROOP_DEFS,
 } from './game/config';
 import { sound } from './game/sound';
 import {
   clearGameState,
+  DEFAULT_HOME_WIDGET_SETTINGS,
   exportSaveJson,
   importSaveJson,
   loadAndroidPrefs,
@@ -35,6 +45,8 @@ import type {
   BattleReplay,
   ClanChatMessage,
   GameState,
+  SpellType,
+  TroopType,
 } from './game/types';
 
 export default function App() {
@@ -139,6 +151,140 @@ export default function App() {
     window.addEventListener('beforeunload', handleUnload);
     return () => window.removeEventListener('beforeunload', handleUnload);
   }, [gameState]);
+
+  // Keep collectors, active builders, training queue, and research ticking live while on Android Home
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+
+  useEffect(() => {
+    if (gameRunning) return;
+    let lastTick = Date.now();
+    const id = window.setInterval(() => {
+      const current = Date.now();
+      const dtSec = Math.max(0.1, Math.min(5, (current - lastTick) / 1000));
+      lastTick = current;
+
+      const snap = gameStateRef.current;
+      const finishedBuild = snap.buildings.find((b) => b.buildEndsAt !== null && b.buildEndsAt <= current);
+      const finishedResearch =
+        snap.activeResearch && snap.activeResearch.endsAt <= current ? snap.activeResearch : null;
+
+      setGameState((prev) => {
+        let changed = false;
+        let completedBuilds = 0;
+
+        const nextBuildings = prev.buildings.map((b) => {
+          let nextB = b;
+          if (b.buildEndsAt !== null && b.buildEndsAt <= current) {
+            changed = true;
+            completedBuilds += 1;
+            nextB = {
+              ...nextB,
+              buildEndsAt: null,
+              level: b.isNewBuild ? b.level : b.level + 1,
+              isNewBuild: false,
+            };
+          }
+          if (
+            (nextB.type === 'gold_mine' ||
+              nextB.type === 'elixir_collector' ||
+              nextB.type === 'dark_elixir_drill') &&
+            !nextB.buildEndsAt
+          ) {
+            const boostMult =
+              prev.magicBoosts?.resourceBoostEndsAt && prev.magicBoosts.resourceBoostEndsAt > current
+                ? RESOURCE_POTION_MULTIPLIER
+                : 1;
+            const ratePerSec = (getCollectorRatePerMinute(nextB.type, nextB.level) * boostMult) / 60;
+            const cap = getCollectorCapacity(nextB.type, nextB.level);
+            if (nextB.storedResource < cap) {
+              changed = true;
+              nextB = {
+                ...nextB,
+                storedResource: Math.min(cap, nextB.storedResource + ratePerSec * dtSec),
+              };
+            }
+          }
+          return nextB;
+        });
+
+        let nextDaily = prev.dailyQuests;
+        let nextArmy = prev.army;
+        let nextQueue = prev.trainingQueue;
+
+        if (prev.trainingQueue.length > 0) {
+          const doneItems = prev.trainingQueue.filter((item) => item.endsAt <= current);
+          if (doneItems.length > 0) {
+            changed = true;
+            nextArmy = { ...prev.army };
+            for (const item of doneItems) {
+              nextArmy[item.type] = (nextArmy[item.type] || 0) + 1;
+            }
+            nextQueue = prev.trainingQueue.filter((item) => item.endsAt > current);
+            nextDaily = {
+              ...nextDaily,
+              troopsTrained: nextDaily.troopsTrained + doneItems.length,
+            };
+          }
+        }
+
+        let nextTroopLevels = prev.troopLevels;
+        let nextSpellLevels = prev.spellLevels;
+        let nextActiveResearch = prev.activeResearch;
+        if (prev.activeResearch && prev.activeResearch.endsAt <= current) {
+          changed = true;
+          const done = prev.activeResearch;
+          if (done.kind === 'troop') {
+            const tKey = done.type as TroopType;
+            nextTroopLevels = {
+              ...prev.troopLevels,
+              [tKey]: Math.min(5, (prev.troopLevels[tKey] || 1) + 1),
+            };
+          } else {
+            const sKey = done.type as SpellType;
+            nextSpellLevels = {
+              ...prev.spellLevels,
+              [sKey]: Math.min(5, (prev.spellLevels?.[sKey] || 1) + 1),
+            };
+          }
+          nextActiveResearch = null;
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          buildings: nextBuildings,
+          army: nextArmy,
+          trainingQueue: nextQueue,
+          troopLevels: nextTroopLevels,
+          spellLevels: nextSpellLevels,
+          activeResearch: nextActiveResearch,
+          dailyQuests: nextDaily,
+          stats:
+            completedBuilds > 0
+              ? { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + completedBuilds }
+              : prev.stats,
+        };
+      });
+
+      if (finishedBuild) {
+        pushNotification(
+          'Tikinti tamamlandı!',
+          `${BUILDING_DEFS[finishedBuild.type].name} hazır oldu.`,
+          'village'
+        );
+      }
+      if (finishedResearch) {
+        const resName =
+          finishedResearch.kind === 'troop'
+            ? TROOP_DEFS[finishedResearch.type as TroopType]?.name ?? 'Əsgər'
+            : SPELL_DEFS[finishedResearch.type as SpellType]?.name ?? 'İksir';
+        pushNotification('Tədqiqat bitdi!', `${resName} yeni səviyyəyə yüksəldi.`, 'village');
+      }
+    }, 1000);
+
+    return () => window.clearInterval(id);
+  }, [gameRunning, pushNotification]);
 
   const handleLaunchGame = () => {
     sound.playOpenApp();
@@ -285,21 +431,166 @@ export default function App() {
     }
   };
 
-  const pendingLoot = gameState.buildings
-    .filter(
-      (b) =>
-        b.type === 'gold_mine' || b.type === 'elixir_collector' || b.type === 'dark_elixir_drill'
-    )
-    .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
+  const handleHomeHarvestResource = useCallback(
+    (target: 'all' | 'gold' | 'elixir' | 'dark_elixir' = 'all') => {
+      const prev = gameStateRef.current;
+      const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
+      let nextGold = prev.gold;
+      let nextElixir = prev.elixir;
+      let nextDark = prev.darkElixir;
+      let goldGained = 0;
+      let elixirGained = 0;
+      let darkGained = 0;
+
+      const nextBuildings = prev.buildings.map((b) => {
+        if (b.buildEndsAt || b.storedResource < 1) return b;
+        if ((target === 'all' || target === 'gold') && b.type === 'gold_mine') {
+          const take = Math.min(Math.max(0, maxGold - nextGold), Math.floor(b.storedResource));
+          if (take > 0) {
+            nextGold += take;
+            goldGained += take;
+            return { ...b, storedResource: b.storedResource - take };
+          }
+        }
+        if ((target === 'all' || target === 'elixir') && b.type === 'elixir_collector') {
+          const take = Math.min(Math.max(0, maxElixir - nextElixir), Math.floor(b.storedResource));
+          if (take > 0) {
+            nextElixir += take;
+            elixirGained += take;
+            return { ...b, storedResource: b.storedResource - take };
+          }
+        }
+        if ((target === 'all' || target === 'dark_elixir') && b.type === 'dark_elixir_drill') {
+          const take = Math.min(Math.max(0, maxDarkElixir - nextDark), Math.floor(b.storedResource));
+          if (take > 0) {
+            nextDark += take;
+            darkGained += take;
+            return { ...b, storedResource: b.storedResource - take };
+          }
+        }
+        return b;
+      });
+
+      if (goldGained === 0 && elixirGained === 0 && darkGained === 0) {
+        sound.playError();
+        notify('Anbarlar doludur və ya yığılacaq resurs yoxdur.');
+        return;
+      }
+
+      if (goldGained > 0) sound.playCoin();
+      else sound.playElixir();
+
+      const totalQuestLoot = goldGained + elixirGained;
+      setGameState((curr) => ({
+        ...curr,
+        gold: curr.gold + goldGained,
+        elixir: curr.elixir + elixirGained,
+        darkElixir: curr.darkElixir + darkGained,
+        buildings: nextBuildings,
+        dailyQuests: {
+          ...curr.dailyQuests,
+          resourcesCollected: curr.dailyQuests.resourcesCollected + totalQuestLoot,
+        },
+      }));
+
+      const parts: string[] = [];
+      if (goldGained > 0) parts.push(`+${formatNumber(goldGained)} Qızıl`);
+      if (elixirGained > 0) parts.push(`+${formatNumber(elixirGained)} Eliksir`);
+      if (darkGained > 0) parts.push(`+${formatNumber(darkGained)} Qara Eliksir`);
+      const summaryText = parts.join(' · ');
+      logActivity('loot', 'Vidcetdən resurs yığıldı', summaryText);
+      notify(`Yığıldı: ${summaryText}`);
+    },
+    [logActivity, notify]
+  );
+
+  const handleHomeFinishBuilder = useCallback(
+    (buildingId: string) => {
+      const prev = gameStateRef.current;
+      const b = prev.buildings.find((item) => item.id === buildingId);
+      if (!b || !b.buildEndsAt) return;
+      const remSec = Math.max(0, (b.buildEndsAt - Date.now()) / 1000);
+      const gemCost = getGemCostForSeconds(remSec);
+      if (prev.gems < gemCost) {
+        sound.playError();
+        notify('Bu tikintini bitirmək üçün Daşın çatmır.');
+        return;
+      }
+      const def = BUILDING_DEFS[b.type];
+      sound.playUpgradeComplete();
+      setGameState((curr) => ({
+        ...curr,
+        gems: curr.gems - gemCost,
+        buildings: curr.buildings.map((item) =>
+          item.id === buildingId
+            ? {
+                ...item,
+                buildEndsAt: null,
+                level: item.isNewBuild ? item.level : item.level + 1,
+                isNewBuild: false,
+              }
+            : item
+        ),
+        stats: {
+          ...curr.stats,
+          totalUpgrades: curr.stats.totalUpgrades + 1,
+        },
+      }));
+      logActivity('build', `${def.name} sürətləndirildi`, `Vidcetdən ${gemCost} daşla tamamlandı.`);
+      notify(`${def.name} hazır oldu!`);
+    },
+    [logActivity, notify]
+  );
+
+  const nowSnapshot = Date.now();
+  const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(gameState.buildings);
+  const boostActive =
+    Boolean(gameState.magicBoosts?.resourceBoostEndsAt && gameState.magicBoosts.resourceBoostEndsAt > nowSnapshot);
+  const boostMult = boostActive ? RESOURCE_POTION_MULTIPLIER : 1;
+
+  let pendingGold = 0;
+  let pendingElixir = 0;
+  let pendingDarkElixir = 0;
+  let collectorCapGold = 0;
+  let collectorCapElixir = 0;
+  let collectorCapDark = 0;
+  let goldRatePerMin = 0;
+  let elixirRatePerMin = 0;
+  let darkRatePerMin = 0;
+
+  for (const b of gameState.buildings) {
+    if (b.type === 'gold_mine') {
+      pendingGold += Math.floor(b.storedResource);
+      collectorCapGold += getCollectorCapacity('gold_mine', b.level);
+      if (!b.buildEndsAt) goldRatePerMin += Math.round(getCollectorRatePerMinute('gold_mine', b.level) * boostMult);
+    } else if (b.type === 'elixir_collector') {
+      pendingElixir += Math.floor(b.storedResource);
+      collectorCapElixir += getCollectorCapacity('elixir_collector', b.level);
+      if (!b.buildEndsAt) {
+        elixirRatePerMin += Math.round(getCollectorRatePerMinute('elixir_collector', b.level) * boostMult);
+      }
+    } else if (b.type === 'dark_elixir_drill') {
+      pendingDarkElixir += Math.floor(b.storedResource);
+      collectorCapDark += getCollectorCapacity('dark_elixir_drill', b.level);
+      if (!b.buildEndsAt) {
+        darkRatePerMin += Math.round(getCollectorRatePerMinute('dark_elixir_drill', b.level) * boostMult);
+      }
+    }
+  }
+  const pendingLoot = pendingGold + pendingElixir + pendingDarkElixir;
 
   const activeBuilders = gameState.buildings
     .filter((b): b is typeof b & { buildEndsAt: number } => b.buildEndsAt !== null)
-    .map((b) => ({
-      id: b.id,
-      name: BUILDING_DEFS[b.type].name,
-      targetLevel: b.isNewBuild ? b.level : b.level + 1,
-      endsAt: b.buildEndsAt,
-    }))
+    .map((b) => {
+      const targetLevel = b.isNewBuild ? b.level : b.level + 1;
+      return {
+        id: b.id,
+        name: BUILDING_DEFS[b.type].name,
+        targetLevel,
+        endsAt: b.buildEndsAt,
+        totalSec: Math.max(1, getBuildingBuildTime(b.type, targetLevel)),
+      };
+    })
     .sort((a, b) => a.endsAt - b.endsAt);
 
   const activeResearch = gameState.activeResearch
@@ -323,21 +614,40 @@ export default function App() {
       }
     : null;
 
+  const activeSuperTroops = getActiveSuperTroopTypes(gameState.superTroopBoosts, nowSnapshot).map((type) => ({
+    type,
+    name: SUPER_TROOP_DEFS[type].superName,
+    endsAt: gameState.superTroopBoosts?.[type] ?? nowSnapshot,
+  }));
+
   const snapshot = {
     thLevel: getTownHallLevel(gameState.buildings),
     gold: gameState.gold,
     elixir: gameState.elixir,
     darkElixir: gameState.darkElixir,
+    maxGold,
+    maxElixir,
+    maxDarkElixir,
     gems: gameState.gems,
     trophies: gameState.trophies,
     armyReady: getTotalArmyCount(gameState.army),
     armyUsed: getArmyUsed(gameState.army, gameState.trainingQueue),
     armyCap: getArmyCapacity(gameState.buildings),
     pendingLoot,
+    pendingGold,
+    pendingElixir,
+    pendingDarkElixir,
+    collectorCapGold,
+    collectorCapElixir,
+    collectorCapDark,
+    goldRatePerMin,
+    elixirRatePerMin,
+    darkRatePerMin,
     buildersBusy: activeBuilders.length,
     buildersTotal: getBuilderCapacity(gameState.buildings),
     activeBuilders,
     activeResearch,
+    activeSuperTroops,
     trainingCount: gameState.trainingQueue.length,
     trainingEndsAt:
       gameState.trainingQueue.length > 0
@@ -420,6 +730,23 @@ export default function App() {
       onDismissNotification={() => setNotification(null)}
       onNotificationClick={handleNotificationClick}
       snapshot={snapshot}
+      widgetSettings={prefs.widgetSettings}
+      onUpdateWidgetSettings={(widgetSettings) => {
+        setPrefs((p) => ({ ...p, widgetSettings }));
+      }}
+      onResetWidgetSettings={() => {
+        sound.playTap();
+        setPrefs((p) => ({
+          ...p,
+          widgetSettings: {
+            ...DEFAULT_HOME_WIDGET_SETTINGS,
+            widgets: DEFAULT_HOME_WIDGET_SETTINGS.widgets.map((w) => ({ ...w })),
+          },
+        }));
+        notify('Vidcet düzülüşü standart vəziyyətə qaytarıldı.');
+      }}
+      onHarvestResource={handleHomeHarvestResource}
+      onFinishBuilderWithGems={handleHomeFinishBuilder}
       clanContent={
         <ClanSocialApp
           state={gameState}

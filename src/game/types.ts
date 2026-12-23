@@ -422,6 +422,25 @@ export type AndroidWallpaper = 'emerald' | 'baku_sunset' | 'midnight' | 'obsidia
 
 export type AndroidAccentTheme = 'amber' | 'emerald' | 'sky' | 'rose' | 'violet';
 
+export type HomeWidgetId = 'resources' | 'builders' | 'army_lab' | 'village_overview';
+
+export type HomeWidgetSize = 'compact' | 'wide';
+
+export type HomeWidgetStyle = 'glass' | 'obsidian' | 'tinted';
+
+export interface HomeWidgetConfig {
+  id: HomeWidgetId;
+  enabled: boolean;
+  size: HomeWidgetSize;
+  showQuickActions: boolean;
+}
+
+export interface HomeWidgetSettings {
+  style: HomeWidgetStyle;
+  compactClock: boolean;
+  widgets: HomeWidgetConfig[];
+}
+
 export interface AndroidNotification {
   id: string;
   title: string;

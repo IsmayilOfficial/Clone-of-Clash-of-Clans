@@ -7,17 +7,12 @@ import {
   ChevronDown,
   ChevronLeft,
   Circle,
-  Clock,
   Coins,
   Download,
-  Droplet,
-  Flame,
-  Gem,
   Grid3x3,
   Hammer,
   Layers,
   MessageSquare,
-  Microscope,
   Moon,
   Music,
   RotateCcw,
@@ -27,8 +22,6 @@ import {
   Sun,
   Swords,
   Trash2,
-  TrendingUp,
-  Trophy,
   Upload,
   Volume2,
   VolumeX,
@@ -41,9 +34,11 @@ import type {
   AndroidNotification,
   AndroidScreen,
   AndroidWallpaper,
+  HomeWidgetSettings,
   LightingMode,
 } from '../../game/types';
-import { formatDuration, formatNumber } from '../../game/config';
+import { formatNumber } from '../../game/config';
+import { HomeWidgetsGrid, WidgetCustomizerModal, type HomeSnapshot } from './HomeWidgets';
 
 const WALLPAPER_URL = '/src/assets/images/android_wallpaper_1797633740216.jpg';
 const APP_ICON_URL = '/src/assets/images/clash_app_icon_1797633741836.jpg';
@@ -97,6 +92,7 @@ const ACCENT_OPTIONS: Array<{
   badgeClass: string;
   ringClass: string;
   sliderClass: string;
+  tintSurfaceClass: string;
 }> = [
   {
     id: 'amber',
@@ -106,6 +102,7 @@ const ACCENT_OPTIONS: Array<{
     badgeClass: 'bg-amber-400 text-neutral-950',
     ringClass: 'ring-amber-300/60',
     sliderClass: 'accent-amber-400',
+    tintSurfaceClass: 'bg-amber-950/62 border-amber-400/28',
   },
   {
     id: 'emerald',
@@ -115,6 +112,7 @@ const ACCENT_OPTIONS: Array<{
     badgeClass: 'bg-emerald-400 text-neutral-950',
     ringClass: 'ring-emerald-300/60',
     sliderClass: 'accent-emerald-400',
+    tintSurfaceClass: 'bg-emerald-950/62 border-emerald-400/28',
   },
   {
     id: 'sky',
@@ -124,6 +122,7 @@ const ACCENT_OPTIONS: Array<{
     badgeClass: 'bg-sky-400 text-neutral-950',
     ringClass: 'ring-sky-300/60',
     sliderClass: 'accent-sky-400',
+    tintSurfaceClass: 'bg-sky-950/62 border-sky-400/28',
   },
   {
     id: 'rose',
@@ -133,6 +132,7 @@ const ACCENT_OPTIONS: Array<{
     badgeClass: 'bg-rose-400 text-neutral-950',
     ringClass: 'ring-rose-300/60',
     sliderClass: 'accent-rose-400',
+    tintSurfaceClass: 'bg-rose-950/62 border-rose-400/28',
   },
   {
     id: 'violet',
@@ -142,6 +142,7 @@ const ACCENT_OPTIONS: Array<{
     badgeClass: 'bg-violet-400 text-neutral-950',
     ringClass: 'ring-violet-300/60',
     sliderClass: 'accent-violet-400',
+    tintSurfaceClass: 'bg-violet-950/62 border-violet-400/28',
   },
 ];
 
@@ -179,25 +180,12 @@ interface AndroidShellProps {
   notification: AndroidNotification | null;
   onDismissNotification: () => void;
   onNotificationClick: (notif: AndroidNotification) => void;
-  snapshot: {
-    thLevel: number;
-    gold: number;
-    elixir: number;
-    darkElixir: number;
-    gems: number;
-    trophies: number;
-    armyReady: number;
-    armyUsed: number;
-    armyCap: number;
-    pendingLoot: number;
-    buildersBusy: number;
-    buildersTotal: number;
-    activeBuilders: Array<{ id: string; name: string; targetLevel: number; endsAt: number }>;
-    activeResearch: { name: string; targetLevel: number; startedAt: number; endsAt: number } | null;
-    trainingCount: number;
-    trainingEndsAt: number | null;
-    resourceBoostEndsAt: number | null;
-  };
+  snapshot: HomeSnapshot;
+  widgetSettings: HomeWidgetSettings;
+  onUpdateWidgetSettings: (next: HomeWidgetSettings) => void;
+  onResetWidgetSettings: () => void;
+  onHarvestResource: (target: 'all' | 'gold' | 'elixir' | 'dark_elixir') => void;
+  onFinishBuilderWithGems: (buildingId: string) => void;
   clanContent: ReactNode;
   children: ReactNode;
 }
@@ -237,12 +225,18 @@ export function AndroidShell({
   onDismissNotification,
   onNotificationClick,
   snapshot,
+  widgetSettings,
+  onUpdateWidgetSettings,
+  onResetWidgetSettings,
+  onHarvestResource,
+  onFinishBuilderWithGems,
   clanContent,
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
   const [shadeOpen, setShadeOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
+  const [widgetEditorOpen, setWidgetEditorOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [wallpaperFailed, setWallpaperFailed] = useState(false);
   const [iconFailed, setIconFailed] = useState(false);
@@ -266,6 +260,10 @@ export function AndroidShell({
   const activeAccent = ACCENT_OPTIONS.find((a) => a.id === accentTheme) ?? ACCENT_OPTIONS[0];
 
   const handleBack = () => {
+    if (widgetEditorOpen) {
+      setWidgetEditorOpen(false);
+      return;
+    }
     if (feedOpen) {
       setFeedOpen(false);
       return;
@@ -743,199 +741,28 @@ export function AndroidShell({
             )}
             <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/55" />
 
-            <div className="relative z-10 flex flex-col items-center text-center mt-2 sm:mt-4 w-full max-w-2xl">
-              <div className="font-display text-5xl sm:text-7xl font-bold tracking-tight text-white tabular-nums drop-shadow-lg">
+            <div className="relative z-10 flex flex-col items-center text-center mt-1 sm:mt-3 w-full max-w-2xl">
+              <div
+                className={`font-display font-bold tracking-tight text-white tabular-nums drop-shadow-lg ${
+                  widgetSettings.compactClock ? 'text-3xl sm:text-5xl' : 'text-5xl sm:text-7xl'
+                }`}
+              >
                 {hours}:{minutes}
               </div>
               <div className="mt-0.5 text-xs sm:text-sm font-medium text-white/90 drop-shadow">
                 {dateLabel}
               </div>
 
-              {/* Live Android Home Widgets Grid */}
-              <div className="mt-4 w-full grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
-                {/* Widget 1: Resources & Army Status */}
-                <div className="rounded-2xl bg-neutral-950/60 backdrop-blur-md border border-white/15 p-3.5 shadow-xl flex flex-col justify-between gap-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => (onLaunchAction ? onLaunchAction('village') : onLaunchGame())}
-                      className="flex items-center gap-2 text-xs font-bold text-white hover:text-amber-300 transition-colors cursor-pointer"
-                    >
-                      <Shield className={`w-4 h-4 ${activeAccent.textClass}`} />
-                      <span>Kənd Vidceti · TH {snapshot.thLevel}</span>
-                    </button>
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 tabular-nums">
-                      <Trophy className="w-3 h-3" />
-                      {snapshot.trophies}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-1.5 text-[11px] tabular-nums">
-                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
-                      <div className="flex items-center gap-1 text-amber-300 font-bold">
-                        <Coins className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{formatNumber(snapshot.gold)}</span>
-                      </div>
-                      <div className="text-[10px] text-white/55">Qızıl</div>
-                    </div>
-                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
-                      <div className="flex items-center gap-1 text-fuchsia-300 font-bold">
-                        <Droplet className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{formatNumber(snapshot.elixir)}</span>
-                      </div>
-                      <div className="text-[10px] text-white/55">Eliksir</div>
-                    </div>
-                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
-                      <div className="flex items-center gap-1 text-purple-300 font-bold">
-                        <Flame className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{formatNumber(snapshot.darkElixir)}</span>
-                      </div>
-                      <div className="text-[10px] text-white/55">Qara</div>
-                    </div>
-                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
-                      <div className="flex items-center gap-1 text-emerald-300 font-bold">
-                        <Gem className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{formatNumber(snapshot.gems)}</span>
-                      </div>
-                      <div className="text-[10px] text-white/55">Daş</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10 text-[11px] tabular-nums">
-                    <button
-                      type="button"
-                      onClick={() => (onLaunchAction ? onLaunchAction('army') : onLaunchGame())}
-                      className="inline-flex items-center gap-1.5 text-white/85 hover:text-amber-300 font-semibold cursor-pointer"
-                    >
-                      <Swords className="w-3.5 h-3.5 text-emerald-300" />
-                      Ordu: {snapshot.armyUsed}/{snapshot.armyCap}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => (onLaunchAction ? onLaunchAction('raid') : onLaunchGame())}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-transform active:scale-95 ${activeAccent.badgeClass}`}
-                    >
-                      Hücum et
-                    </button>
-                  </div>
-                </div>
-
-                {/* Widget 2: Live Builders, Lab & Training Timers */}
-                {(() => {
-                  const nowMs = now.getTime();
-                  const buildersFree = Math.max(0, snapshot.buildersTotal - snapshot.buildersBusy);
-                  const primaryBuilder = snapshot.activeBuilders.find((b) => b.endsAt > nowMs) ?? null;
-                  const builderRemSec = primaryBuilder ? Math.max(0, (primaryBuilder.endsAt - nowMs) / 1000) : 0;
-                  const researchActive = snapshot.activeResearch && snapshot.activeResearch.endsAt > nowMs ? snapshot.activeResearch : null;
-                  const researchRemSec = researchActive ? Math.max(0, (researchActive.endsAt - nowMs) / 1000) : 0;
-                  const researchTotalSec = researchActive ? Math.max(1, (researchActive.endsAt - researchActive.startedAt) / 1000) : 1;
-                  const researchPct = researchActive
-                    ? Math.min(100, Math.max(0, ((researchTotalSec - researchRemSec) / researchTotalSec) * 100))
-                    : 0;
-                  const trainingRemSec =
-                    snapshot.trainingEndsAt && snapshot.trainingEndsAt > nowMs
-                      ? Math.max(0, (snapshot.trainingEndsAt - nowMs) / 1000)
-                      : 0;
-                  const boostRemSec =
-                    snapshot.resourceBoostEndsAt && snapshot.resourceBoostEndsAt > nowMs
-                      ? Math.max(0, (snapshot.resourceBoostEndsAt - nowMs) / 1000)
-                      : 0;
-
-                  return (
-                    <div className="rounded-2xl bg-neutral-950/60 backdrop-blur-md border border-white/15 p-3.5 shadow-xl flex flex-col justify-between gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 text-xs font-bold text-white">
-                          <Clock className={`w-4 h-4 ${activeAccent.textClass}`} />
-                          Canlı Taymerlər
-                        </span>
-                        <span className="text-[11px] font-semibold text-white/75 tabular-nums">
-                          İnşaatçı: {buildersFree}/{snapshot.buildersTotal} boş
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5 text-[11px] tabular-nums">
-                        <button
-                          type="button"
-                          onClick={() => (onLaunchAction ? onLaunchAction('village') : onLaunchGame())}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/8 transition-colors cursor-pointer"
-                        >
-                          <span className="flex items-center gap-1.5 text-white/85 truncate">
-                            <Hammer className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                            <span className="truncate">
-                              {primaryBuilder
-                                ? `${primaryBuilder.name} Sv.${primaryBuilder.targetLevel}${
-                                    snapshot.activeBuilders.length > 1 ? ` (+${snapshot.activeBuilders.length - 1})` : ''
-                                  }`
-                                : 'Bütün inşaatçılar boşdur'}
-                            </span>
-                          </span>
-                          <span className={`font-bold shrink-0 ${primaryBuilder ? 'text-amber-300' : 'text-emerald-300'}`}>
-                            {primaryBuilder ? formatDuration(builderRemSec) : 'Hazır'}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => (onLaunchAction ? onLaunchAction('lab') : onLaunchGame())}
-                          className="w-full px-2.5 py-1.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/8 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="flex items-center gap-1.5 text-white/85 truncate">
-                              <Microscope className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-                              <span className="truncate">
-                                {researchActive
-                                  ? `${researchActive.name} → Sv.${researchActive.targetLevel}`
-                                  : 'Laboratoriya boşdur'}
-                              </span>
-                            </span>
-                            <span className={`font-bold shrink-0 ${researchActive ? 'text-sky-300' : 'text-white/55'}`}>
-                              {researchActive ? formatDuration(researchRemSec) : 'Tədqiq et'}
-                            </span>
-                          </div>
-                          {researchActive && (
-                            <div className="h-1 rounded-full bg-white/10 overflow-hidden mt-1">
-                              <div
-                                className="h-full bg-gradient-to-r from-sky-400 to-fuchsia-400 transition-all duration-300"
-                                style={{ width: `${researchPct}%` }}
-                              />
-                            </div>
-                          )}
-                        </button>
-
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => (onLaunchAction ? onLaunchAction('army') : onLaunchGame())}
-                            className="flex-1 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/8 transition-colors cursor-pointer min-w-0"
-                          >
-                            <span className="flex items-center gap-1 text-white/85 truncate">
-                              <Swords className="w-3 h-3 text-fuchsia-300 shrink-0" />
-                              <span className="truncate">
-                                {trainingRemSec > 0 ? `Təlim (${snapshot.trainingCount})` : 'Təlim növbəsi'}
-                              </span>
-                            </span>
-                            <span className={`font-bold shrink-0 ${trainingRemSec > 0 ? 'text-fuchsia-300' : 'text-white/55'}`}>
-                              {trainingRemSec > 0 ? formatDuration(trainingRemSec) : 'Boş'}
-                            </span>
-                          </button>
-
-                          {boostRemSec > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => (onLaunchAction ? onLaunchAction('village') : onLaunchGame())}
-                              className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 font-bold shrink-0 cursor-pointer"
-                              title="Resurs 2× sürətləndirmə"
-                            >
-                              <TrendingUp className="w-3 h-3" />
-                              {formatDuration(boostRemSec)}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
+              <HomeWidgetsGrid
+                snapshot={snapshot}
+                nowMs={now.getTime()}
+                settings={widgetSettings}
+                accent={activeAccent}
+                onHarvestResource={onHarvestResource}
+                onFinishBuilderWithGems={onFinishBuilderWithGems}
+                onLaunchAction={(action) => (onLaunchAction ? onLaunchAction(action) : onLaunchGame())}
+                onOpenCustomizer={() => setWidgetEditorOpen(true)}
+              />
             </div>
 
             <div className="relative z-10 flex flex-col items-center my-auto pt-3">
@@ -996,6 +823,16 @@ export function AndroidShell({
             <div className="relative z-10 text-xs text-white/70">
               Yüngül Android Emulator · Clash of Clans və Klan
             </div>
+
+            {widgetEditorOpen && (
+              <WidgetCustomizerModal
+                settings={widgetSettings}
+                accent={activeAccent}
+                onChange={onUpdateWidgetSettings}
+                onReset={onResetWidgetSettings}
+                onClose={() => setWidgetEditorOpen(false)}
+              />
+            )}
           </div>
         )}
 
