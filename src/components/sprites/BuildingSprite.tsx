@@ -657,5 +657,47 @@ export function BuildingSprite({
           <circle cx="72" cy="60" r="5" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.8" />
         </svg>
       );
+
+    case 'eagle_artillery':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="84" rx="40" ry="12" fill="#102112" opacity="0.52" />
+          {/* Heavy stone & marble pedestal */}
+          <polygon
+            points="14,74 22,52 78,52 86,74 74,82 26,82"
+            fill={stoneWall}
+            stroke="#1e293b"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          <rect x="24" y="46" width="52" height="12" rx="4" fill="#d97706" stroke="#451a03" strokeWidth="2.2" />
+          {/* Spread Golden Eagle Wings */}
+          <path
+            d="M10 42 Q26 30 42 46 L34 62 Q18 58 10 42 Z"
+            fill={level >= 3 ? '#facc15' : '#f59e0b'}
+            stroke="#451a03"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M90 42 Q74 30 58 46 L66 62 Q82 58 90 42 Z"
+            fill={level >= 3 ? '#facc15' : '#f59e0b'}
+            stroke="#451a03"
+            strokeWidth="2.2"
+          />
+          {/* Glowing Arcane Core */}
+          <circle cx="50" cy="54" r="10" fill="#0ea5e9" opacity="0.32" />
+          <circle cx="50" cy="54" r="6" fill="#38bdf8" stroke="#0f172a" strokeWidth="2" />
+          {/* Rotating Heavy Artillery Barrel & Eagle Head Crest */}
+          <g transform={`rotate(${aimAngle * 0.25} 50 40)`}>
+            <rect x="43" y="14" width="14" height="30" rx="4" fill="#1e293b" stroke="#0f172a" strokeWidth="2.2" />
+            <ellipse cx="50" cy="14" rx="7" ry="4" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.8" />
+          </g>
+          {/* Eagle Crest Beak & Eyes */}
+          <polygon points="39,34 50,24 61,34 50,45" fill="#fef3c7" stroke="#451a03" strokeWidth="2" />
+          <polygon points="46,35 54,35 50,44" fill="#f59e0b" stroke="#451a03" strokeWidth="1.5" />
+          <circle cx="45" cy="33" r="1.8" fill="#0284c7" />
+          <circle cx="55" cy="33" r="1.8" fill="#0284c7" />
+        </svg>
+      );
   }
 }

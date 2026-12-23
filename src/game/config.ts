@@ -6,11 +6,14 @@ import type {
   DailyQuestProgress,
   EnemyBaseTemplate,
   GameState,
+  HeroSkinDefinition,
+  KingSkinId,
   MagicBoostState,
   MagicItemCounts,
   MagicItemDefinition,
   MagicItemType,
   ObstacleInstance,
+  QueenSkinId,
   SpellCounts,
   SpellDefinition,
   SpellLevels,
@@ -550,6 +553,28 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
     unlockTH: 2,
   },
+  eagle_artillery: {
+    type: 'eagle_artillery',
+    name: 'Qartal Artilleriyası',
+    shortDesc: 'Xəritə boyu vuran nəhəng artilleriya. Kifayət qədər qoşun endikdə oyanıb 3 ağır mərmi atır.',
+    category: 'defense',
+    width: 2,
+    height: 2,
+    costResource: 'gold',
+    baseCost: 3400,
+    costMultiplier: 1.55,
+    baseBuildTime: 12,
+    baseHp: 820,
+    hpPerLevel: 180,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 1, 7: 2, 8: 2 },
+    damage: 78,
+    range: 14,
+    fireInterval: 4.5,
+    splashRadius: 1.4,
+    canTargetAir: true,
+    unlockTH: 5,
+  },
 };
 
 export const BUILDING_LIST: BuildingDefinition[] = Object.values(BUILDING_DEFS);
@@ -812,9 +837,29 @@ export const SPELL_DEFS: Record<SpellType, SpellDefinition> = {
     color: '#84cc16',
     unlockTH: 3,
   },
+  jump: {
+    type: 'jump',
+    name: 'Tullanma İksiri',
+    shortDesc: 'Dairədəki bütün yerüstü əsgərlərə divarların üstündən sərbəst tullanmaq gücü verir.',
+    elixirCost: 220,
+    radius: 2.15,
+    duration: 7.5,
+    color: '#10b981',
+    unlockTH: 3,
+  },
+  haste: {
+    type: 'haste',
+    name: 'Sürət İksiri',
+    shortDesc: 'Dairədəki qoşunlara böyük hərəkət sürəti və sürətli zərbə tempi qazandırır.',
+    elixirCost: 150,
+    radius: 2.05,
+    duration: 6.5,
+    color: '#f43f5e',
+    unlockTH: 3,
+  },
 };
 
-export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning', 'freeze', 'poison'];
+export const SPELL_ORDER: SpellType[] = ['heal', 'rage', 'lightning', 'freeze', 'poison', 'jump', 'haste'];
 
 export const MAX_MAGIC_ITEM_STACK = 5;
 export const TRAINING_POTION_DURATION_SEC = 600; // 10 minutes
@@ -917,6 +962,94 @@ export function getQueenAbilityStats(level: number) {
   };
 }
 
+export const KING_SKINS: HeroSkinDefinition<KingSkinId>[] = [
+  {
+    id: 'classic',
+    hero: 'king',
+    name: 'Klassik Kral',
+    shortDesc: 'Qızıl taclı və dəmir qılınclı klassik Barbar Kralı.',
+    costGems: 0,
+    accentColor: '#fbbf24',
+    trailColor: '#fbbf24',
+  },
+  {
+    id: 'gladiator_king',
+    hero: 'king',
+    name: 'Qladiator Kralı',
+    shortDesc: 'Bürünc arena dəbilqəsi, alovlu nizə və döyüş plaşı.',
+    costGems: 55,
+    accentColor: '#f97316',
+    trailColor: '#fb923c',
+  },
+  {
+    id: 'pekka_king',
+    hero: 'king',
+    name: 'P.E.K.K.A Kralı',
+    shortDesc: 'Buynuzlu bənövşəyi zireh və parlayan enerji qılıncı.',
+    costGems: 95,
+    accentColor: '#e879f9',
+    trailColor: '#38bdf8',
+  },
+  {
+    id: 'shadow_king',
+    hero: 'king',
+    name: 'Kölgə Kralı',
+    shortDesc: 'Qara obsidian zireh və zümrüd runlu qaranlıq qılınc.',
+    costGems: 140,
+    accentColor: '#34d399',
+    trailColor: '#10b981',
+  },
+];
+
+export const QUEEN_SKINS: HeroSkinDefinition<QueenSkinId>[] = [
+  {
+    id: 'classic',
+    hero: 'queen',
+    name: 'Klassik Kraliça',
+    shortDesc: 'Bənövşəyi kral plaşlı və gümüş taclı Oxçu Kraliçası.',
+    costGems: 0,
+    accentColor: '#c084fc',
+    trailColor: '#e879f9',
+  },
+  {
+    id: 'valkyrie_queen',
+    hero: 'queen',
+    name: 'Valkiriya Kraliçası',
+    shortDesc: 'Qızıl arbaletli, alov saçlı şimal döyüşçü görünüşü.',
+    costGems: 55,
+    accentColor: '#f59e0b',
+    trailColor: '#fbbf24',
+  },
+  {
+    id: 'ice_queen',
+    hero: 'queen',
+    name: 'Buz Kraliçası',
+    shortDesc: 'Şaxtalı kristal tacı və buzlu mavi ox atan yay.',
+    costGems: 95,
+    accentColor: '#38bdf8',
+    trailColor: '#7dd3fc',
+  },
+  {
+    id: 'shadow_queen',
+    hero: 'queen',
+    name: 'Kölgə Kraliçası',
+    shortDesc: 'Gecə başlıqlı və neon yaqut oxlu gizli ovçu.',
+    costGems: 140,
+    accentColor: '#fb7185',
+    trailColor: '#f43f5e',
+  },
+];
+
+export function getHeroVisualTier(level: number): {
+  tier: 1 | 2 | 3 | 4;
+  label: string;
+} {
+  if (level >= 8) return { tier: 4, label: 'Maksimum Parıltı' };
+  if (level >= 6) return { tier: 3, label: 'Əfsanəvi Aura' };
+  if (level >= 4) return { tier: 2, label: 'Parlaq Zireh' };
+  return { tier: 1, label: 'Əsas Görünüş' };
+}
+
 export function getWardenStats(level: number) {
   return {
     hp: 340 + (level - 1) * 70,
@@ -975,6 +1108,15 @@ export function getSpellScaledStats(type: SpellType, level: number) {
   if (type === 'freeze') {
     const dur = Number((def.duration + (lv - 1) * 0.7).toFixed(1));
     return { powerLabel: `${dur}s dondurma`, powerValue: dur, duration: dur, upgradeCost, researchTimeSec };
+  }
+  if (type === 'jump') {
+    const dur = Number((def.duration + (lv - 1) * 1.1).toFixed(1));
+    return { powerLabel: `${dur}s tullanma`, powerValue: dur, duration: dur, upgradeCost, researchTimeSec };
+  }
+  if (type === 'haste') {
+    const spdPct = 85 + (lv - 1) * 12;
+    const dur = Number((def.duration + (lv - 1) * 0.6).toFixed(1));
+    return { powerLabel: `+${spdPct}% Sürət`, powerValue: 1 + spdPct / 100, speedMult: 1 + spdPct / 100, duration: dur, upgradeCost, researchTimeSec };
   }
   const dps = 28 + (lv - 1) * 9;
   return { powerLabel: `${dps} zəhər/impuls`, powerValue: dps, duration: def.duration, upgradeCost, researchTimeSec };
@@ -1363,6 +1505,8 @@ export function createInitialSpellLevels(): SpellLevels {
     lightning: 1,
     freeze: 1,
     poison: 1,
+    jump: 1,
+    haste: 1,
   };
 }
 
@@ -1373,6 +1517,8 @@ export function createInitialSpells(): SpellCounts {
     lightning: 1,
     freeze: 1,
     poison: 1,
+    jump: 1,
+    haste: 1,
   };
 }
 
@@ -1453,6 +1599,10 @@ export function createInitialGameState(): GameState {
     kingLevel: 1,
     queenLevel: 1,
     wardenLevel: 1,
+    kingSkin: 'classic',
+    queenSkin: 'classic',
+    unlockedKingSkins: ['classic'],
+    unlockedQueenSkins: ['classic'],
     autoCollectEnabled: false,
     spells: createInitialSpells(),
     trainingQueue: [],
@@ -1568,6 +1718,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'wizard_tower', level: 1, x: 8, y: 5 },
       { type: 'air_sweeper', level: 1, x: 6, y: 5 },
       { type: 'x_bow', level: 1, x: 8, y: 4, xbowMode: 'air_ground' },
+      { type: 'clan_castle', level: 2, x: 2, y: 3 },
       { type: 'hidden_tesla', level: 1, x: 5, y: 2 },
       { type: 'seeking_air_mine', level: 1, x: 8, y: 1 },
       { type: 'gold_storage', level: 3, x: 3, y: 5 },
@@ -1594,6 +1745,8 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
     rewardTrophies: 42,
     buildings: [
       { type: 'town_hall', level: 5, x: 5, y: 3 },
+      { type: 'eagle_artillery', level: 1, x: 1, y: 4 },
+      { type: 'clan_castle', level: 3, x: 8, y: 4 },
       { type: 'cannon', level: 4, x: 3, y: 2 },
       { type: 'cannon', level: 4, x: 8, y: 2 },
       { type: 'mortar', level: 2, x: 5, y: 5 },

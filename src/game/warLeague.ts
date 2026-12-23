@@ -374,6 +374,8 @@ export interface WarBaseIntel {
   airSweeperCount: number;
   infernoCount: number;
   xbowCount: number;
+  eagleCount: number;
+  clanCastleCount: number;
   wallCount: number;
   resourceCount: number;
   otherCount: number;
@@ -392,6 +394,8 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   let infernoCount = 0;
   let xbowCount = 0;
   let xbowAirCount = 0;
+  let eagleCount = 0;
+  let clanCastleCount = 0;
   let wallCount = 0;
   let resourceCount = 0;
   let otherCount = 0;
@@ -415,6 +419,8 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     else if (b.type === 'wizard_tower') wizardTowerCount += 1;
     else if (b.type === 'air_sweeper') airSweeperCount += 1;
     else if (b.type === 'inferno_tower') infernoCount += 1;
+    else if (b.type === 'eagle_artillery') eagleCount += 1;
+    else if (b.type === 'clan_castle') clanCastleCount += 1;
     else if (b.type === 'x_bow') {
       xbowCount += 1;
       if ((b.xbowMode ?? 'air_ground') === 'air_ground') xbowAirCount += 1;
@@ -441,10 +447,15 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     wizardTowerCount +
     airSweeperCount +
     infernoCount +
-    xbowCount;
+    xbowCount +
+    eagleCount;
   let tacticalTip = 'Nəhəngləri önə ver, arxadan Sehrbaz və Oxçularla dəstəklə.';
-  if (infernoCount > 0) {
+  if (eagleCount > 0) {
+    tacticalTip = 'Qartal Artilleriyası var — qoşunu səpələ, Tullanma/Sürət İksiri ilə mərkəzə tez çat!';
+  } else if (infernoCount > 0) {
     tacticalTip = 'Cəhənnəm Qülləsi var — Dondurucu İksir və Hava Şarı / Donuz Süvarisi ilə şüanı kəs.';
+  } else if (clanCastleCount > 0) {
+    tacticalTip = 'Düşmən Klan Qəsri müdafiəçiləri çıxa bilər — Zəhər İksirini ehtiyatda saxla!';
   } else if (xbowCount > 0) {
     tacticalTip = 'X-Bow sürətli atəş açır — Qəzəb İksiri və Valkiriya/P.E.K.K.A ilə tez məhv et.';
   } else if (airDefenseCount > 0 && airSweeperCount > 0) {
@@ -460,7 +471,7 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
   } else if (mortarCount >= 2) {
     tacticalTip = 'Güclü Minomyot xətti var — əsgərləri səpələ və Şəfa / Dondurucu iksiri saxla.';
   } else if (wallCount >= 6) {
-    tacticalTip = 'Qalın divar müdafiəsi — Donuz Süvarisi və ya Divar Sındıranlarla keç.';
+    tacticalTip = 'Qalın divar müdafiəsi — Tullanma İksiri, Donuz Süvarisi və ya Divar Sındıranlarla keç.';
   } else if (cannonCount >= 2) {
     tacticalTip = 'Çoxsaylı Top var — Zəhər və ya Dondurucu ilə müdafiəni zəiflət.';
   }
@@ -476,11 +487,13 @@ export function analyzeWarBase(base: EnemyBaseTemplate): WarBaseIntel {
     airSweeperCount,
     infernoCount,
     xbowCount,
+    eagleCount,
+    clanCastleCount,
     wallCount,
     resourceCount,
     otherCount,
     hasAirCoverage:
-      archerTowerCount + airDefenseCount + wizardTowerCount + airSweeperCount + infernoCount + xbowAirCount > 0,
+      archerTowerCount + airDefenseCount + wizardTowerCount + airSweeperCount + infernoCount + xbowAirCount + eagleCount > 0,
     tacticalTip: `${tacticalTip} (${BUILDING_DEFS.town_hall.name} Lv.${base.thLevel})`,
   };
 }

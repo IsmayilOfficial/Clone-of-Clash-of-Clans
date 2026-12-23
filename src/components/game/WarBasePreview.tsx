@@ -85,7 +85,8 @@ export function WarBaseMiniMap({
           b.type === 'wizard_tower' ||
           b.type === 'air_sweeper' ||
           b.type === 'inferno_tower' ||
-          b.type === 'x_bow';
+          b.type === 'x_bow' ||
+          b.type === 'eagle_artillery';
         const isTh = b.type === 'town_hall';
         return (
           <div
@@ -278,6 +279,8 @@ export function WarBaseInspector({
                   className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full pointer-events-none border ${
                     isSelected
                       ? 'border-amber-300/90 bg-amber-400/15 z-10'
+                      : b.type === 'eagle_artillery'
+                      ? 'border-amber-300/65 border-dashed bg-sky-500/8'
                       : b.type === 'inferno_tower'
                       ? 'border-orange-500/60 bg-orange-500/10'
                       : b.type === 'x_bow'
@@ -377,6 +380,11 @@ export function WarBaseInspector({
                       {selectedBuilding.type === 'x_bow' && (
                         <span className="inline-flex items-center gap-1 text-purple-300 font-semibold">
                           {(selectedBuilding.xbowMode ?? 'air_ground') === 'ground' ? 'Yalnız Yer' : 'Hava+Yer'}
+                        </span>
+                      )}
+                      {selectedBuilding.type === 'eagle_artillery' && (
+                        <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
+                          Xəritə boyu (3× sahəvi)
                         </span>
                       )}
                       {selectedDef.pushbackForce && (

@@ -139,6 +139,16 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
         queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
         wardenLevel: typeof parsed.wardenLevel === 'number' ? Math.max(1, parsed.wardenLevel) : 1,
+        kingSkin: parsed.kingSkin ?? 'classic',
+        queenSkin: parsed.queenSkin ?? 'classic',
+        unlockedKingSkins:
+          Array.isArray(parsed.unlockedKingSkins) && parsed.unlockedKingSkins.length > 0
+            ? Array.from(new Set(['classic', ...parsed.unlockedKingSkins]))
+            : ['classic'],
+        unlockedQueenSkins:
+          Array.isArray(parsed.unlockedQueenSkins) && parsed.unlockedQueenSkins.length > 0
+            ? Array.from(new Set(['classic', ...parsed.unlockedQueenSkins]))
+            : ['classic'],
         autoCollectEnabled: Boolean(parsed.autoCollectEnabled),
         dailyQuests,
         stats: { ...base.stats, ...(parsed.stats ?? {}) },
@@ -252,6 +262,16 @@ export function importSaveJson(raw: string): GameState | null {
       kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
       queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
       wardenLevel: typeof parsed.wardenLevel === 'number' ? Math.max(1, parsed.wardenLevel) : 1,
+      kingSkin: parsed.kingSkin ?? 'classic',
+      queenSkin: parsed.queenSkin ?? 'classic',
+      unlockedKingSkins:
+        Array.isArray(parsed.unlockedKingSkins) && parsed.unlockedKingSkins.length > 0
+          ? Array.from(new Set(['classic', ...parsed.unlockedKingSkins]))
+          : ['classic'],
+      unlockedQueenSkins:
+        Array.isArray(parsed.unlockedQueenSkins) && parsed.unlockedQueenSkins.length > 0
+          ? Array.from(new Set(['classic', ...parsed.unlockedQueenSkins]))
+          : ['classic'],
       autoCollectEnabled: Boolean(parsed.autoCollectEnabled),
       dailyQuests:
         parsed.dailyQuests && parsed.dailyQuests.dateKey

@@ -5,12 +5,18 @@ import { ClashGame } from './components/game/ClashGame';
 import { ReplayModal } from './components/game/ReplayModal';
 import { generateClanReply } from './game/campaign';
 import {
+  BUILDING_DEFS,
   generateAllianceDonation,
+  getArmyCapacity,
+  getArmyUsed,
+  getBuilderCapacity,
   getClanCastleCapacity,
   getClanCastleHousingUsed,
   getClanCastleLevel,
   getTotalArmyCount,
   getTownHallLevel,
+  SPELL_DEFS,
+  TROOP_DEFS,
 } from './game/config';
 import { sound } from './game/sound';
 import {
@@ -45,7 +51,7 @@ export default function App() {
   const [gameRunning, setGameRunning] = useState(false);
   const [gameMode, setGameMode] = useState<'village' | 'raid' | 'defense'>('village');
   const [backSignal, setBackSignal] = useState(0);
-  const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | null>(null);
+  const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | 'lab' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [notification, setNotification] = useState<AndroidNotification | null>(null);
   const [clanReplay, setClanReplay] = useState<BattleReplay | null>(null);
@@ -138,6 +144,19 @@ export default function App() {
     sound.playOpenApp();
     setGameRunning(true);
     setScreen('game');
+  };
+
+  const handleLaunchAction = (action: 'village' | 'army' | 'lab' | 'raid') => {
+    sound.playOpenApp();
+    setGameRunning(true);
+    setScreen('game');
+    if (action === 'raid') {
+      setGameMode('raid');
+      setOpenDrawerSignal(null);
+    } else {
+      setGameMode('village');
+      setOpenDrawerSignal(action === 'army' || action === 'lab' ? action : null);
+    }
   };
 
   const handleLaunchClan = () => {
@@ -273,14 +292,58 @@ export default function App() {
     )
     .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
 
+  const activeBuilders = gameState.buildings
+    .filter((b): b is typeof b & { buildEndsAt: number } => b.buildEndsAt !== null)
+    .map((b) => ({
+      id: b.id,
+      name: BUILDING_DEFS[b.type].name,
+      targetLevel: b.isNewBuild ? b.level : b.level + 1,
+      endsAt: b.buildEndsAt,
+    }))
+    .sort((a, b) => a.endsAt - b.endsAt);
+
+  const activeResearch = gameState.activeResearch
+    ? {
+        name:
+          gameState.activeResearch.kind === 'troop'
+            ? TROOP_DEFS[gameState.activeResearch.type as keyof typeof TROOP_DEFS]?.name ?? 'Əsgər'
+            : SPELL_DEFS[gameState.activeResearch.type as keyof typeof SPELL_DEFS]?.name ?? 'İksir',
+        targetLevel:
+          gameState.activeResearch.kind === 'troop'
+            ? Math.min(
+                5,
+                (gameState.troopLevels[gameState.activeResearch.type as keyof typeof gameState.troopLevels] || 1) + 1
+              )
+            : Math.min(
+                5,
+                (gameState.spellLevels?.[gameState.activeResearch.type as keyof typeof gameState.spellLevels] || 1) + 1
+              ),
+        startedAt: gameState.activeResearch.startedAt,
+        endsAt: gameState.activeResearch.endsAt,
+      }
+    : null;
+
   const snapshot = {
     thLevel: getTownHallLevel(gameState.buildings),
     gold: gameState.gold,
     elixir: gameState.elixir,
     darkElixir: gameState.darkElixir,
+    gems: gameState.gems,
     trophies: gameState.trophies,
     armyReady: getTotalArmyCount(gameState.army),
+    armyUsed: getArmyUsed(gameState.army, gameState.trainingQueue),
+    armyCap: getArmyCapacity(gameState.buildings),
     pendingLoot,
+    buildersBusy: activeBuilders.length,
+    buildersTotal: getBuilderCapacity(gameState.buildings),
+    activeBuilders,
+    activeResearch,
+    trainingCount: gameState.trainingQueue.length,
+    trainingEndsAt:
+      gameState.trainingQueue.length > 0
+        ? gameState.trainingQueue[gameState.trainingQueue.length - 1].endsAt
+        : null,
+    resourceBoostEndsAt: gameState.magicBoosts?.resourceBoostEndsAt ?? null,
   };
 
   return (
@@ -292,6 +355,7 @@ export default function App() {
       }}
       gameRunning={gameRunning}
       onLaunchGame={handleLaunchGame}
+      onLaunchAction={handleLaunchAction}
       onLaunchClan={handleLaunchClan}
       onCloseGame={handleCloseGame}
       onBackPress={() => {

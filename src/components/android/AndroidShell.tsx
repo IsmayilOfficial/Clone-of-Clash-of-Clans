@@ -7,12 +7,17 @@ import {
   ChevronDown,
   ChevronLeft,
   Circle,
+  Clock,
   Coins,
   Download,
+  Droplet,
+  Flame,
+  Gem,
   Grid3x3,
   Hammer,
   Layers,
   MessageSquare,
+  Microscope,
   Moon,
   Music,
   RotateCcw,
@@ -22,6 +27,8 @@ import {
   Sun,
   Swords,
   Trash2,
+  TrendingUp,
+  Trophy,
   Upload,
   Volume2,
   VolumeX,
@@ -36,7 +43,7 @@ import type {
   AndroidWallpaper,
   LightingMode,
 } from '../../game/types';
-import { formatNumber } from '../../game/config';
+import { formatDuration, formatNumber } from '../../game/config';
 
 const WALLPAPER_URL = '/src/assets/images/android_wallpaper_1797633740216.jpg';
 const APP_ICON_URL = '/src/assets/images/clash_app_icon_1797633741836.jpg';
@@ -143,6 +150,7 @@ interface AndroidShellProps {
   onScreenChange: (screen: AndroidScreen) => void;
   gameRunning: boolean;
   onLaunchGame: () => void;
+  onLaunchAction?: (action: 'village' | 'army' | 'lab' | 'raid') => void;
   onLaunchClan: () => void;
   onCloseGame: () => void;
   onBackPress: () => void;
@@ -176,9 +184,19 @@ interface AndroidShellProps {
     gold: number;
     elixir: number;
     darkElixir: number;
+    gems: number;
     trophies: number;
     armyReady: number;
+    armyUsed: number;
+    armyCap: number;
     pendingLoot: number;
+    buildersBusy: number;
+    buildersTotal: number;
+    activeBuilders: Array<{ id: string; name: string; targetLevel: number; endsAt: number }>;
+    activeResearch: { name: string; targetLevel: number; startedAt: number; endsAt: number } | null;
+    trainingCount: number;
+    trainingEndsAt: number | null;
+    resourceBoostEndsAt: number | null;
   };
   clanContent: ReactNode;
   children: ReactNode;
@@ -189,6 +207,7 @@ export function AndroidShell({
   onScreenChange,
   gameRunning,
   onLaunchGame,
+  onLaunchAction,
   onLaunchClan,
   onCloseGame,
   onBackPress,
@@ -704,7 +723,7 @@ export function AndroidShell({
       {/* Main Content Area */}
       <main className="relative flex-1 min-h-0 overflow-hidden">
         {screen === 'home' && (
-          <div className="relative flex flex-col items-center justify-between h-full w-full p-6 sm:p-10 overflow-hidden">
+          <div className="relative flex flex-col items-center justify-between h-full w-full p-4 sm:p-8 overflow-y-auto thin-scroll">
             {wallpaper === 'emerald' && !wallpaperFailed ? (
               <img
                 src={WALLPAPER_URL}
@@ -724,35 +743,209 @@ export function AndroidShell({
             )}
             <div className="absolute inset-0 bg-gradient-to-b from-black/35 via-black/15 to-black/55" />
 
-            <div className="relative z-10 flex flex-col items-center text-center mt-4 sm:mt-8">
-              <div className="font-display text-6xl sm:text-8xl font-bold tracking-tight text-white tabular-nums drop-shadow-lg">
+            <div className="relative z-10 flex flex-col items-center text-center mt-2 sm:mt-4 w-full max-w-2xl">
+              <div className="font-display text-5xl sm:text-7xl font-bold tracking-tight text-white tabular-nums drop-shadow-lg">
                 {hours}:{minutes}
               </div>
-              <div className="mt-1 text-sm sm:text-base font-medium text-white/90 drop-shadow">
+              <div className="mt-0.5 text-xs sm:text-sm font-medium text-white/90 drop-shadow">
                 {dateLabel}
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 rounded-2xl bg-black/35 backdrop-blur-md border border-white/15 text-xs sm:text-sm text-white/90 tabular-nums">
-                <span>Town Hall {snapshot.thLevel}</span>
-                <span className="text-white/40" aria-hidden="true">·</span>
-                <span>{formatNumber(snapshot.gold)} qızıl</span>
-                <span className="text-white/40" aria-hidden="true">·</span>
-                <span>{formatNumber(snapshot.elixir)} eliksir</span>
-                <span className="text-white/40" aria-hidden="true">·</span>
-                <span className="text-purple-200">{formatNumber(snapshot.darkElixir)} qara</span>
-                <span className="text-white/40" aria-hidden="true">·</span>
-                <span>{snapshot.armyReady} əsgər hazır</span>
+              {/* Live Android Home Widgets Grid */}
+              <div className="mt-4 w-full grid grid-cols-1 md:grid-cols-2 gap-3 text-left">
+                {/* Widget 1: Resources & Army Status */}
+                <div className="rounded-2xl bg-neutral-950/60 backdrop-blur-md border border-white/15 p-3.5 shadow-xl flex flex-col justify-between gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => (onLaunchAction ? onLaunchAction('village') : onLaunchGame())}
+                      className="flex items-center gap-2 text-xs font-bold text-white hover:text-amber-300 transition-colors cursor-pointer"
+                    >
+                      <Shield className={`w-4 h-4 ${activeAccent.textClass}`} />
+                      <span>Kənd Vidceti · TH {snapshot.thLevel}</span>
+                    </button>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 tabular-nums">
+                      <Trophy className="w-3 h-3" />
+                      {snapshot.trophies}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px] tabular-nums">
+                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
+                      <div className="flex items-center gap-1 text-amber-300 font-bold">
+                        <Coins className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{formatNumber(snapshot.gold)}</span>
+                      </div>
+                      <div className="text-[10px] text-white/55">Qızıl</div>
+                    </div>
+                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
+                      <div className="flex items-center gap-1 text-fuchsia-300 font-bold">
+                        <Droplet className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{formatNumber(snapshot.elixir)}</span>
+                      </div>
+                      <div className="text-[10px] text-white/55">Eliksir</div>
+                    </div>
+                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
+                      <div className="flex items-center gap-1 text-purple-300 font-bold">
+                        <Flame className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{formatNumber(snapshot.darkElixir)}</span>
+                      </div>
+                      <div className="text-[10px] text-white/55">Qara</div>
+                    </div>
+                    <div className="rounded-xl bg-white/6 border border-white/8 px-2 py-1.5">
+                      <div className="flex items-center gap-1 text-emerald-300 font-bold">
+                        <Gem className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{formatNumber(snapshot.gems)}</span>
+                      </div>
+                      <div className="text-[10px] text-white/55">Daş</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-white/10 text-[11px] tabular-nums">
+                    <button
+                      type="button"
+                      onClick={() => (onLaunchAction ? onLaunchAction('army') : onLaunchGame())}
+                      className="inline-flex items-center gap-1.5 text-white/85 hover:text-amber-300 font-semibold cursor-pointer"
+                    >
+                      <Swords className="w-3.5 h-3.5 text-emerald-300" />
+                      Ordu: {snapshot.armyUsed}/{snapshot.armyCap}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => (onLaunchAction ? onLaunchAction('raid') : onLaunchGame())}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-transform active:scale-95 ${activeAccent.badgeClass}`}
+                    >
+                      Hücum et
+                    </button>
+                  </div>
+                </div>
+
+                {/* Widget 2: Live Builders, Lab & Training Timers */}
+                {(() => {
+                  const nowMs = now.getTime();
+                  const buildersFree = Math.max(0, snapshot.buildersTotal - snapshot.buildersBusy);
+                  const primaryBuilder = snapshot.activeBuilders.find((b) => b.endsAt > nowMs) ?? null;
+                  const builderRemSec = primaryBuilder ? Math.max(0, (primaryBuilder.endsAt - nowMs) / 1000) : 0;
+                  const researchActive = snapshot.activeResearch && snapshot.activeResearch.endsAt > nowMs ? snapshot.activeResearch : null;
+                  const researchRemSec = researchActive ? Math.max(0, (researchActive.endsAt - nowMs) / 1000) : 0;
+                  const researchTotalSec = researchActive ? Math.max(1, (researchActive.endsAt - researchActive.startedAt) / 1000) : 1;
+                  const researchPct = researchActive
+                    ? Math.min(100, Math.max(0, ((researchTotalSec - researchRemSec) / researchTotalSec) * 100))
+                    : 0;
+                  const trainingRemSec =
+                    snapshot.trainingEndsAt && snapshot.trainingEndsAt > nowMs
+                      ? Math.max(0, (snapshot.trainingEndsAt - nowMs) / 1000)
+                      : 0;
+                  const boostRemSec =
+                    snapshot.resourceBoostEndsAt && snapshot.resourceBoostEndsAt > nowMs
+                      ? Math.max(0, (snapshot.resourceBoostEndsAt - nowMs) / 1000)
+                      : 0;
+
+                  return (
+                    <div className="rounded-2xl bg-neutral-950/60 backdrop-blur-md border border-white/15 p-3.5 shadow-xl flex flex-col justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-white">
+                          <Clock className={`w-4 h-4 ${activeAccent.textClass}`} />
+                          Canlı Taymerlər
+                        </span>
+                        <span className="text-[11px] font-semibold text-white/75 tabular-nums">
+                          İnşaatçı: {buildersFree}/{snapshot.buildersTotal} boş
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5 text-[11px] tabular-nums">
+                        <button
+                          type="button"
+                          onClick={() => (onLaunchAction ? onLaunchAction('village') : onLaunchGame())}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/8 transition-colors cursor-pointer"
+                        >
+                          <span className="flex items-center gap-1.5 text-white/85 truncate">
+                            <Hammer className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                            <span className="truncate">
+                              {primaryBuilder
+                                ? `${primaryBuilder.name} Sv.${primaryBuilder.targetLevel}${
+                                    snapshot.activeBuilders.length > 1 ? ` (+${snapshot.activeBuilders.length - 1})` : ''
+                                  }`
+                                : 'Bütün inşaatçılar boşdur'}
+                            </span>
+                          </span>
+                          <span className={`font-bold shrink-0 ${primaryBuilder ? 'text-amber-300' : 'text-emerald-300'}`}>
+                            {primaryBuilder ? formatDuration(builderRemSec) : 'Hazır'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => (onLaunchAction ? onLaunchAction('lab') : onLaunchGame())}
+                          className="w-full px-2.5 py-1.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/8 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 text-white/85 truncate">
+                              <Microscope className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                              <span className="truncate">
+                                {researchActive
+                                  ? `${researchActive.name} → Sv.${researchActive.targetLevel}`
+                                  : 'Laboratoriya boşdur'}
+                              </span>
+                            </span>
+                            <span className={`font-bold shrink-0 ${researchActive ? 'text-sky-300' : 'text-white/55'}`}>
+                              {researchActive ? formatDuration(researchRemSec) : 'Tədqiq et'}
+                            </span>
+                          </div>
+                          {researchActive && (
+                            <div className="h-1 rounded-full bg-white/10 overflow-hidden mt-1">
+                              <div
+                                className="h-full bg-gradient-to-r from-sky-400 to-fuchsia-400 transition-all duration-300"
+                                style={{ width: `${researchPct}%` }}
+                              />
+                            </div>
+                          )}
+                        </button>
+
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => (onLaunchAction ? onLaunchAction('army') : onLaunchGame())}
+                            className="flex-1 flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/6 hover:bg-white/10 border border-white/8 transition-colors cursor-pointer min-w-0"
+                          >
+                            <span className="flex items-center gap-1 text-white/85 truncate">
+                              <Swords className="w-3 h-3 text-fuchsia-300 shrink-0" />
+                              <span className="truncate">
+                                {trainingRemSec > 0 ? `Təlim (${snapshot.trainingCount})` : 'Təlim növbəsi'}
+                              </span>
+                            </span>
+                            <span className={`font-bold shrink-0 ${trainingRemSec > 0 ? 'text-fuchsia-300' : 'text-white/55'}`}>
+                              {trainingRemSec > 0 ? formatDuration(trainingRemSec) : 'Boş'}
+                            </span>
+                          </button>
+
+                          {boostRemSec > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => (onLaunchAction ? onLaunchAction('village') : onLaunchGame())}
+                              className="flex items-center gap-1 px-2 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 font-bold shrink-0 cursor-pointer"
+                              title="Resurs 2× sürətləndirmə"
+                            >
+                              <TrendingUp className="w-3 h-3" />
+                              {formatDuration(boostRemSec)}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
-            <div className="relative z-10 flex flex-col items-center my-auto">
+            <div className="relative z-10 flex flex-col items-center my-auto pt-3">
               <div className="flex items-start justify-center gap-8 sm:gap-12">
                 <button
                   type="button"
                   onClick={onLaunchGame}
-                  className="group flex flex-col items-center gap-3 cursor-pointer"
+                  className="group flex flex-col items-center gap-2.5 cursor-pointer"
                 >
-                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
+                  <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
                     {!iconFailed ? (
                       <img
                         src={APP_ICON_URL}
@@ -762,7 +955,7 @@ export function AndroidShell({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Shield className="w-12 h-12 text-amber-300" />
+                      <Shield className="w-10 h-10 text-amber-300" />
                     )}
                     {snapshot.pendingLoot > 0 && (
                       <span
@@ -772,7 +965,7 @@ export function AndroidShell({
                       </span>
                     )}
                   </div>
-                  <span className="font-display text-base sm:text-lg font-bold text-white drop-shadow">
+                  <span className="font-display text-sm sm:text-base font-bold text-white drop-shadow">
                     Clash of Clans
                   </span>
                 </button>
@@ -780,23 +973,23 @@ export function AndroidShell({
                 <button
                   type="button"
                   onClick={onLaunchClan}
-                  className="group flex flex-col items-center gap-3 cursor-pointer"
+                  className="group flex flex-col items-center gap-2.5 cursor-pointer"
                 >
-                  <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-[28px] overflow-hidden shadow-2xl ring-2 ring-sky-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-sky-500 via-indigo-600 to-slate-900 flex items-center justify-center">
-                    <MessageSquare className="w-11 h-11 sm:w-12 sm:h-12 text-white drop-shadow-md" />
+                  <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-sky-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-sky-500 via-indigo-600 to-slate-900 flex items-center justify-center">
+                    <MessageSquare className="w-9 h-9 sm:w-11 sm:h-11 text-white drop-shadow-md" />
                     <span className="absolute bottom-2 right-2 w-6 h-6 rounded-full bg-amber-400 text-neutral-950 flex items-center justify-center shadow">
                       <Shield className="w-3.5 h-3.5" />
                     </span>
                   </div>
-                  <span className="font-display text-base sm:text-lg font-bold text-white drop-shadow">
+                  <span className="font-display text-sm sm:text-base font-bold text-white drop-shadow">
                     Klan
                   </span>
                 </button>
               </div>
-              <p className="mt-3 text-xs sm:text-sm text-white/80 drop-shadow text-center">
+              <p className="mt-2.5 text-xs text-white/80 drop-shadow text-center">
                 {snapshot.pendingLoot > 0
                   ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
-                  : 'Oyunu və ya Klan Söhbətini açmaq üçün ikona toxun'}
+                  : 'Oyunu, vidcetləri və ya Klan Söhbətini açmaq üçün toxun'}
               </p>
             </div>
 

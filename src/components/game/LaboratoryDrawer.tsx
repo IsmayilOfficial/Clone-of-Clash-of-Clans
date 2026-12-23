@@ -8,10 +8,12 @@ import {
   Gem,
   Lock,
   Microscope,
+  MoveUpRight,
   Skull,
   Snowflake,
   Sparkles,
   Swords,
+  Wind,
   X,
   Zap,
 } from 'lucide-react';
@@ -125,6 +127,16 @@ export function LaboratoryDrawer({
                 <div className="w-11 h-11 rounded-xl bg-neutral-950/70 border border-sky-400/40 p-1 flex items-center justify-center shrink-0">
                   {activeResearch.kind === 'troop' ? (
                     <TroopSprite type={activeResearch.type as TroopType} />
+                  ) : activeResearch.type === 'jump' ? (
+                    <MoveUpRight
+                      className="w-6 h-6"
+                      style={{ color: SPELL_DEFS[activeResearch.type as SpellType].color }}
+                    />
+                  ) : activeResearch.type === 'haste' ? (
+                    <Wind
+                      className="w-6 h-6"
+                      style={{ color: SPELL_DEFS[activeResearch.type as SpellType].color }}
+                    />
                   ) : (
                     <FlaskConical
                       className="w-6 h-6"
@@ -328,6 +340,10 @@ export function LaboratoryDrawer({
                           <Snowflake className="w-6 h-6" style={{ color: def.color }} />
                         ) : type === 'poison' ? (
                           <Skull className="w-6 h-6" style={{ color: def.color }} />
+                        ) : type === 'jump' ? (
+                          <MoveUpRight className="w-6 h-6" style={{ color: def.color }} />
+                        ) : type === 'haste' ? (
+                          <Wind className="w-6 h-6" style={{ color: def.color }} />
                         ) : (
                           <FlaskConical className="w-6 h-6" style={{ color: def.color }} />
                         )}

@@ -1,13 +1,24 @@
-import type { TroopType } from '../../game/types';
+import type { KingSkinId, QueenSkinId, TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
   type: TroopType | 'king' | 'queen' | 'warden';
   facing?: number;
   isEnemy?: boolean;
+  skinId?: KingSkinId | QueenSkinId;
+  heroLevel?: number;
+  abilityActive?: boolean;
   className?: string;
 }
 
-export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-full h-full' }: TroopSpriteProps) {
+export function TroopSprite({
+  type,
+  facing = 1,
+  isEnemy = false,
+  skinId,
+  heroLevel = 1,
+  abilityActive = false,
+  className = 'w-full h-full',
+}: TroopSpriteProps) {
   const transform = facing < 0 ? 'scale(-1, 1)' : undefined;
   const tunicColor = isEnemy ? '#dc2626' : '#d97706';
 
@@ -122,58 +133,340 @@ export function TroopSprite({ type, facing = 1, isEnemy = false, className = 'w-
         </svg>
       );
 
-    case 'king':
+    case 'king': {
+      const kSkin = (skinId as KingSkinId) || 'classic';
+      const tier = heroLevel >= 8 ? 4 : heroLevel >= 6 ? 3 : heroLevel >= 4 ? 2 : 1;
+      const palette =
+        kSkin === 'gladiator_king'
+          ? {
+              cape: '#9a3412',
+              capeStroke: '#431407',
+              torso: '#b45309',
+              torsoStroke: '#451a03',
+              belt: '#78350f',
+              blade: '#fb923c',
+              bladeEdge: '#fef08a',
+              aura: '#f97316',
+              crown: '#fbbf24',
+              gauntlet: '#d97706',
+              gem: '#ef4444',
+            }
+          : kSkin === 'pekka_king'
+          ? {
+              cape: '#312e81',
+              capeStroke: '#0f172a',
+              torso: '#3730a3',
+              torsoStroke: '#0f172a',
+              belt: '#1e1b4b',
+              blade: '#38bdf8',
+              bladeEdge: '#e0f2fe',
+              aura: '#e879f9',
+              crown: '#e879f9',
+              gauntlet: '#4338ca',
+              gem: '#e879f9',
+            }
+          : kSkin === 'shadow_king'
+          ? {
+              cape: '#18181b',
+              capeStroke: '#09090b',
+              torso: '#27272a',
+              torsoStroke: '#09090b',
+              belt: '#09090b',
+              blade: '#10b981',
+              bladeEdge: '#a7f3d0',
+              aura: '#34d399',
+              crown: '#34d399',
+              gauntlet: '#18181b',
+              gem: '#6ee7b7',
+            }
+          : {
+              cape: '#b91c1c',
+              capeStroke: '#450a0a',
+              torso: '#d97706',
+              torsoStroke: '#451a03',
+              belt: '#334155',
+              blade: '#cbd5e1',
+              bladeEdge: '#f8fafc',
+              aura: '#fbbf24',
+              crown: '#fbbf24',
+              gauntlet: '#475569',
+              gem: '#38bdf8',
+            };
+
       return (
         <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
           <ellipse cx="36" cy="60" rx="24" ry="8" fill="#0f172a" opacity="0.48" />
-          {/* Golden hero aura */}
-          <ellipse cx="36" cy="58" rx="26" ry="9" fill="none" stroke="#fbbf24" strokeWidth="2.5" opacity="0.7" />
+          {/* Hero aura rings (upgrade with level & ability) */}
+          <ellipse
+            cx="36"
+            cy="58"
+            rx={abilityActive ? 29 : 26}
+            ry={abilityActive ? 10 : 9}
+            fill="none"
+            stroke={palette.aura}
+            strokeWidth={tier >= 3 || abilityActive ? 3.2 : 2.4}
+            opacity={abilityActive ? 0.95 : 0.75}
+          />
+          {tier >= 3 && (
+            <ellipse
+              cx="36"
+              cy="58"
+              rx="20"
+              ry="6.5"
+              fill="none"
+              stroke={palette.bladeEdge}
+              strokeWidth="1.6"
+              strokeDasharray="4 3"
+              opacity="0.82"
+            />
+          )}
+          {/* Tier 4 max-level halo behind crown */}
+          {tier >= 4 && (
+            <circle cx="36" cy="18" r="17" fill={palette.aura} opacity="0.22" />
+          )}
+
           {/* Heavy cape */}
-          <path d="M16 56 L22 26 L50 26 L56 56 Z" fill="#b91c1c" stroke="#450a0a" strokeWidth="2.4" />
-          {/* Giant iron sword */}
-          <line x1="50" y1="42" x2="66" y2="12" stroke="#cbd5e1" strokeWidth="7" strokeLinecap="round" />
-          <line x1="46" y1="38" x2="58" y2="44" stroke="#fbbf24" strokeWidth="5" strokeLinecap="round" />
+          <path d="M16 56 L22 26 L50 26 L56 56 Z" fill={palette.cape} stroke={palette.capeStroke} strokeWidth="2.4" />
+
+          {/* Giant sword (aura edge on Lv4+) */}
+          {tier >= 2 && (
+            <line
+              x1="50"
+              y1="42"
+              x2="66"
+              y2="12"
+              stroke={palette.aura}
+              strokeWidth={tier >= 4 ? 12 : 10}
+              strokeLinecap="round"
+              opacity={abilityActive ? 0.75 : 0.45}
+            />
+          )}
+          <line x1="50" y1="42" x2="66" y2="12" stroke={palette.blade} strokeWidth="7" strokeLinecap="round" />
+          <line x1="50" y1="42" x2="66" y2="12" stroke={palette.bladeEdge} strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="46" y1="38" x2="58" y2="44" stroke={palette.crown} strokeWidth="5" strokeLinecap="round" />
+
           {/* Armored torso */}
-          <rect x="18" y="28" width="36" height="28" rx="10" fill="#d97706" stroke="#451a03" strokeWidth="2.6" />
-          <rect x="19" y="42" width="34" height="6" fill="#334155" stroke="#0f172a" strokeWidth="1.5" />
-          <circle cx="36" cy="45" r="4.5" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
-          {/* Head & Iron Gauntlet */}
-          <circle cx="14" cy="40" r="8" fill="#475569" stroke="#fbbf24" strokeWidth="2.2" />
-          <circle cx="36" cy="21" r="12" fill="#fed7aa" stroke="#451a03" strokeWidth="2.4" />
-          {/* Royal Crown */}
-          <polygon points="24,14 26,4 32,11 36,2 40,11 46,4 48,14" fill="#fbbf24" stroke="#78350f" strokeWidth="1.8" strokeLinejoin="round" />
-          <path d="M26 27 Q36 33 46 27" stroke="#eab308" strokeWidth="3.8" fill="none" strokeLinecap="round" />
-          <circle cx="32" cy="21" r="2" fill="#0f172a" />
-          <circle cx="40" cy="21" r="2" fill="#0f172a" />
+          <rect x="18" y="28" width="36" height="28" rx="10" fill={palette.torso} stroke={palette.torsoStroke} strokeWidth="2.6" />
+          {tier >= 2 && (
+            <>
+              <circle cx="19" cy="30" r="6" fill={palette.gauntlet} stroke={palette.crown} strokeWidth="2" />
+              <circle cx="53" cy="30" r="6" fill={palette.gauntlet} stroke={palette.crown} strokeWidth="2" />
+            </>
+          )}
+          <rect x="19" y="42" width="34" height="6" fill={palette.belt} stroke="#0f172a" strokeWidth="1.5" />
+          <circle cx="36" cy="45" r="4.5" fill={palette.crown} stroke="#78350f" strokeWidth="1.4" />
+          {tier >= 3 && (
+            <circle cx="36" cy="35" r="3.4" fill={palette.gem} stroke="#ffffff" strokeWidth="1.1" />
+          )}
+
+          {/* Gauntlet Fist */}
+          <circle
+            cx="14"
+            cy="40"
+            r={abilityActive ? 9.5 : 8}
+            fill={palette.gauntlet}
+            stroke={palette.crown}
+            strokeWidth={abilityActive ? 3 : 2.2}
+          />
+
+          {/* Head & Skin-Specific Helmet/Crown */}
+          {kSkin === 'pekka_king' ? (
+            <>
+              <path d="M24 27 L24 14 Q36 7 48 14 L48 27 Z" fill="#312e81" stroke="#0f172a" strokeWidth="2.4" />
+              <path d="M24 16 L14 6 L21 22 Z" fill={palette.crown} stroke="#1e1b4b" strokeWidth="1.6" />
+              <path d="M48 16 L58 6 L51 22 Z" fill={palette.crown} stroke="#1e1b4b" strokeWidth="1.6" />
+              <rect x="28" y="17" width="16" height="5" rx="2" fill="#090d16" />
+              <circle cx="32" cy="19.5" r="2" fill="#e879f9" />
+              <circle cx="40" cy="19.5" r="2" fill="#e879f9" />
+            </>
+          ) : kSkin === 'gladiator_king' ? (
+            <>
+              <circle cx="36" cy="21" r="12" fill="#fed7aa" stroke="#451a03" strokeWidth="2.4" />
+              <path d="M23 19 Q25 6 36 6 Q47 6 49 19 L45 21 L27 21 Z" fill="#d97706" stroke="#78350f" strokeWidth="2" />
+              <path d="M32 6 Q36 0 40 6 L38 11 L34 11 Z" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1.4" />
+              <path d="M26 27 Q36 33 46 27" stroke="#9a3412" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+              <circle cx="32" cy="21" r="2" fill="#0f172a" />
+              <circle cx="40" cy="21" r="2" fill="#0f172a" />
+            </>
+          ) : kSkin === 'shadow_king' ? (
+            <>
+              <circle cx="36" cy="21" r="12" fill="#d6d3d1" stroke="#09090b" strokeWidth="2.4" />
+              <polygon points="23,15 25,3 31,11 36,1 41,11 47,3 49,15" fill="#18181b" stroke="#34d399" strokeWidth="1.8" strokeLinejoin="round" />
+              <path d="M26 27 Q36 33 46 27" stroke="#27272a" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+              <circle cx="32" cy="21" r="2.2" fill="#34d399" />
+              <circle cx="40" cy="21" r="2.2" fill="#34d399" />
+            </>
+          ) : (
+            <>
+              <circle cx="36" cy="21" r="12" fill="#fed7aa" stroke="#451a03" strokeWidth="2.4" />
+              <polygon points="24,14 26,4 32,11 36,2 40,11 46,4 48,14" fill="#fbbf24" stroke="#78350f" strokeWidth="1.8" strokeLinejoin="round" />
+              <path d="M26 27 Q36 33 46 27" stroke="#eab308" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+              <circle cx="32" cy="21" r="2" fill="#0f172a" />
+              <circle cx="40" cy="21" r="2" fill="#0f172a" />
+            </>
+          )}
+
+          {/* Tier 2+ Crown gem & Tier 3+ upgrade sparks */}
+          {tier >= 2 && kSkin !== 'pekka_king' && (
+            <circle cx="36" cy="11" r="2.3" fill={palette.gem} stroke="#ffffff" strokeWidth="0.9" />
+          )}
+          {tier >= 3 && (
+            <>
+              <circle cx="14" cy="18" r="2" fill={palette.bladeEdge} opacity="0.9" />
+              <circle cx="62" cy="28" r="2.2" fill={palette.aura} opacity="0.9" />
+            </>
+          )}
         </svg>
       );
+    }
 
-    case 'queen':
+    case 'queen': {
+      const qSkin = (skinId as QueenSkinId) || 'classic';
+      const tier = heroLevel >= 8 ? 4 : heroLevel >= 6 ? 3 : heroLevel >= 4 ? 2 : 1;
+      const palette =
+        qSkin === 'valkyrie_queen'
+          ? {
+              cloak: '#7c2d12',
+              cloakStroke: '#431407',
+              tunic: '#9a3412',
+              hair: '#ea580c',
+              hairStroke: '#7c2d12',
+              bow: '#fbbf24',
+              bolt: '#fb923c',
+              crown: '#fde047',
+              crownStroke: '#78350f',
+              gem: '#f97316',
+              aura: '#f59e0b',
+            }
+          : qSkin === 'ice_queen'
+          ? {
+              cloak: '#075985',
+              cloakStroke: '#082f49',
+              tunic: '#0284c7',
+              hair: '#e0f2fe',
+              hairStroke: '#0369a1',
+              bow: '#38bdf8',
+              bolt: '#7dd3fc',
+              crown: '#e0f2fe',
+              crownStroke: '#0284c7',
+              gem: '#38bdf8',
+              aura: '#38bdf8',
+            }
+          : qSkin === 'shadow_queen'
+          ? {
+              cloak: '#18181b',
+              cloakStroke: '#09090b',
+              tunic: '#27272a',
+              hair: '#3f3f46',
+              hairStroke: '#09090b',
+              bow: '#e11d48',
+              bolt: '#fb7185',
+              crown: '#be123c',
+              crownStroke: '#09090b',
+              gem: '#fb7185',
+              aura: '#fb7185',
+            }
+          : {
+              cloak: '#4c1d95',
+              cloakStroke: '#1e1b4b',
+              tunic: '#6b21a8',
+              hair: '#9333ea',
+              hairStroke: '#3b0764',
+              bow: '#a855f7',
+              bolt: '#e879f9',
+              crown: '#e2e8f0',
+              crownStroke: '#475569',
+              gem: '#d946ef',
+              aura: '#c084fc',
+            };
+
       return (
         <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
           <ellipse cx="36" cy="60" rx="22" ry="7.5" fill="#0f172a" opacity="0.46" />
-          {/* Royal purple hero aura */}
-          <ellipse cx="36" cy="58" rx="25" ry="8.5" fill="none" stroke="#c084fc" strokeWidth="2.4" opacity="0.78" />
-          {/* Dark royal cloak */}
-          <path d="M16 56 L22 25 L50 25 L56 56 Z" fill="#4c1d95" stroke="#1e1b4b" strokeWidth="2.4" />
+          {/* Royal hero aura */}
+          <ellipse
+            cx="36"
+            cy="58"
+            rx={abilityActive ? 28 : 25}
+            ry={abilityActive ? 9.5 : 8.5}
+            fill="none"
+            stroke={palette.aura}
+            strokeWidth={tier >= 3 || abilityActive ? 3.2 : 2.4}
+            opacity={abilityActive ? 0.96 : 0.78}
+          />
+          {tier >= 3 && (
+            <ellipse
+              cx="36"
+              cy="58"
+              rx="19"
+              ry="6"
+              fill="none"
+              stroke={palette.bolt}
+              strokeWidth="1.5"
+              strokeDasharray="4 3"
+              opacity="0.85"
+            />
+          )}
+          {tier >= 4 && (
+            <circle cx="36" cy="18" r="16" fill={palette.aura} opacity="0.22" />
+          )}
+
+          {/* Royal Cloak */}
+          <path d="M16 56 L22 25 L50 25 L56 56 Z" fill={palette.cloak} stroke={palette.cloakStroke} strokeWidth="2.4" />
+          {tier >= 3 && (
+            <path d="M19 52 L53 52" stroke={palette.aura} strokeWidth="2" opacity="0.8" />
+          )}
+
           {/* Crossbow */}
+          {tier >= 2 && (
+            <path d="M56 22 Q69 34 56 46" fill="none" stroke={palette.aura} strokeWidth="6" strokeLinecap="round" opacity="0.4" />
+          )}
           <path d="M44 34 L63 34" stroke="#cbd5e1" strokeWidth="4" strokeLinecap="round" />
-          <path d="M56 22 Q67 34 56 46" fill="none" stroke="#a855f7" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M56 22 Q67 34 56 46" fill="none" stroke={palette.bow} strokeWidth="3.5" strokeLinecap="round" />
           <line x1="56" y1="22" x2="56" y2="46" stroke="#f8fafc" strokeWidth="1.5" />
-          <circle cx="62" cy="34" r="2.6" fill="#e879f9" />
+          <circle cx="62" cy="34" r={tier >= 2 ? 3.4 : 2.6} fill={palette.bolt} />
+
           {/* Tunic armor */}
-          <path d="M22 52 L26 28 L46 28 L50 52 Z" fill="#6b21a8" stroke="#1e1b4b" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M22 52 L26 28 L46 28 L50 52 Z" fill={palette.tunic} stroke={palette.cloakStroke} strokeWidth="2.2" strokeLinejoin="round" />
+          {tier >= 2 && (
+            <>
+              <circle cx="23" cy="30" r="4.5" fill={palette.crown} stroke={palette.cloakStroke} strokeWidth="1.5" />
+              <circle cx="49" cy="30" r="4.5" fill={palette.crown} stroke={palette.cloakStroke} strokeWidth="1.5" />
+            </>
+          )}
           <rect x="26" y="40" width="20" height="5" fill="#fbbf24" stroke="#78350f" strokeWidth="1.2" />
-          {/* Head & royal violet hair */}
-          <circle cx="36" cy="21" r="11" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
-          <path d="M23 24 Q24 8 36 9 Q48 8 49 24 Q42 15 36 16 Q30 15 23 24 Z" fill="#9333ea" stroke="#3b0764" strokeWidth="1.8" />
-          {/* Silver/Gold Crown */}
-          <polygon points="27,13 30,5 36,11 42,5 45,13" fill="#e2e8f0" stroke="#475569" strokeWidth="1.6" strokeLinejoin="round" />
-          <circle cx="36" cy="10" r="2" fill="#d946ef" />
-          <circle cx="32" cy="21" r="1.8" fill="#0f172a" />
-          <circle cx="40" cy="21" r="1.8" fill="#0f172a" />
+
+          {/* Head & Hair */}
+          <circle cx="36" cy="21" r="11" fill={qSkin === 'ice_queen' ? '#e0f2fe' : '#fed7aa'} stroke="#451a03" strokeWidth="2.2" />
+          <path
+            d="M23 24 Q24 8 36 9 Q48 8 49 24 Q42 15 36 16 Q30 15 23 24 Z"
+            fill={palette.hair}
+            stroke={palette.hairStroke}
+            strokeWidth="1.8"
+          />
+
+          {/* Crown / Tiara */}
+          <polygon
+            points="27,13 30,4 36,11 42,4 45,13"
+            fill={palette.crown}
+            stroke={palette.crownStroke}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <circle cx="36" cy="10" r={tier >= 2 ? 2.5 : 2} fill={palette.gem} />
+          <circle cx="32" cy="21" r="1.8" fill={qSkin === 'shadow_queen' ? '#fb7185' : qSkin === 'ice_queen' ? '#0284c7' : '#0f172a'} />
+          <circle cx="40" cy="21" r="1.8" fill={qSkin === 'shadow_queen' ? '#fb7185' : qSkin === 'ice_queen' ? '#0284c7' : '#0f172a'} />
+
+          {/* Tier 3+ sparkles */}
+          {tier >= 3 && (
+            <>
+              <circle cx="15" cy="20" r="2" fill={palette.bolt} opacity="0.9" />
+              <circle cx="64" cy="21" r="2" fill={palette.aura} opacity="0.9" />
+            </>
+          )}
         </svg>
       );
+    }
 
     case 'minion':
       return (

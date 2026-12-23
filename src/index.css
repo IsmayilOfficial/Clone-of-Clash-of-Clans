@@ -216,13 +216,33 @@
   background: rgba(255, 255, 255, 0.28);
 }
 
+@keyframes heroUpgradeBurst {
+  0% {
+    transform: scale(0.9);
+    filter: brightness(2.2) drop-shadow(0 0 18px rgba(251, 191, 36, 0.95));
+  }
+  50% {
+    transform: scale(1.16);
+    filter: brightness(1.45) drop-shadow(0 0 22px rgba(232, 121, 249, 0.95));
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1) drop-shadow(0 0 0 rgba(0, 0, 0, 0));
+  }
+}
+
+.animate-hero-upgrade-burst {
+  animation: heroUpgradeBurst 0.72s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-bubble,
   .animate-bob-unit,
   .animate-screen-shake,
   .weather-rain-layer,
   .weather-sand-layer,
-  .animate-hero-ready {
+  .animate-hero-ready,
+  .animate-hero-upgrade-burst {
     animation: none !important;
   }
 }

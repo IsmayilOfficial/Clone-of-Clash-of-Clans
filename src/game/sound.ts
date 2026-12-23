@@ -276,6 +276,27 @@ class SoundEngine {
     this.tone(360, 190, 0.11, 'sawtooth', 0.04);
   }
 
+  playEagleArtillery() {
+    this.tone(180, 48, 0.34, 'sawtooth', 0.09);
+    this.noise(0.28, 520, 0.095, 0.04);
+    this.tone(740, 260, 0.22, 'sine', 0.045, 0.02);
+  }
+
+  playJumpSpell() {
+    this.tone(330, 660, 0.2, 'sine', 0.055);
+    this.tone(440, 880, 0.18, 'triangle', 0.045, 0.05);
+  }
+
+  playHasteSpell() {
+    this.tone(520, 1040, 0.18, 'triangle', 0.05);
+    this.noise(0.14, 2800, 0.04);
+  }
+
+  playClanCastlePop() {
+    this.tone(330, 494, 0.16, 'triangle', 0.065);
+    this.tone(494, 659, 0.24, 'triangle', 0.07, 0.07);
+  }
+
   playPekkaSwing() {
     this.tone(190, 58, 0.2, 'sawtooth', 0.075);
     this.noise(0.1, 1400, 0.045, 0.01);

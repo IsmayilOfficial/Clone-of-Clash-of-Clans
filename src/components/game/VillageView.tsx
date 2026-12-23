@@ -379,6 +379,9 @@ export function VillageView({
       const mult = getLaboratorySpeedMultiplier(state.buildings).toFixed(2);
       return `Tədqiqat sürəti ×${mult} · Əsgər və iksirləri gücləndir`;
     }
+    if (b.type === 'eagle_artillery') {
+      return `${getDefenseDamage(b.type, b.level)} zərər · xəritə boyu 3-lü artilleriya · sahəvi · hava+yer`;
+    }
     if (
       b.type === 'cannon' ||
       b.type === 'archer_tower' ||
@@ -633,15 +636,21 @@ export function VillageView({
 
           {/* Selected Defense Range Ring */}
           {selectedBuilding && selectedRangeDef && selectedRangeRadius > 0 && !dragState && (
-            <div
-              className="absolute pointer-events-none z-15 rounded-full border-2 border-amber-300/75 bg-amber-300/12 -translate-x-1/2 -translate-y-1/2 animate-pop-in"
-              style={{
-                left: `${((selectedBuilding.x + selectedRangeDef.width / 2) / GRID_COLS) * 100}%`,
-                top: `${((selectedBuilding.y + selectedRangeDef.height / 2) / GRID_ROWS) * 100}%`,
-                width: `${((selectedRangeRadius * 2) / GRID_COLS) * 100}%`,
-                height: `${((selectedRangeRadius * 2) / GRID_ROWS) * 100}%`,
-              }}
-            />
+            <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none z-15">
+              <div
+                className={`absolute rounded-full border-2 -translate-x-1/2 -translate-y-1/2 animate-pop-in ${
+                  selectedBuilding.type === 'eagle_artillery'
+                    ? 'border-amber-300/60 border-dashed bg-sky-400/8'
+                    : 'border-amber-300/75 bg-amber-300/12'
+                }`}
+                style={{
+                  left: `${((selectedBuilding.x + selectedRangeDef.width / 2) / GRID_COLS) * 100}%`,
+                  top: `${((selectedBuilding.y + selectedRangeDef.height / 2) / GRID_ROWS) * 100}%`,
+                  width: `${((selectedRangeRadius * 2) / GRID_COLS) * 100}%`,
+                  height: `${((selectedRangeRadius * 2) / GRID_ROWS) * 100}%`,
+                }}
+              />
+            </div>
           )}
 
           {/* Clearable Obstacles (trees, rocks, bushes) */}

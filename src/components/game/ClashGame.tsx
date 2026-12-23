@@ -33,10 +33,12 @@ import {
   getWardenStats,
   GRID_COLS,
   GRID_ROWS,
+  KING_SKINS,
   MAGIC_ITEM_DEFS,
   MAGIC_ITEM_ORDER,
   MAX_MAGIC_ITEM_STACK,
   MAX_SPELLS_CAPACITY,
+  QUEEN_SKINS,
   RESOURCE_POTION_DURATION_SEC,
   RESOURCE_POTION_MULTIPLIER,
   snapshotBuildingPositions,
@@ -55,7 +57,9 @@ import type {
   FloatingText,
   GameState,
   GoblinStage,
+  KingSkinId,
   MagicItemType,
+  QueenSkinId,
   RaidSummary,
   SpellCounts,
   SpellType,
@@ -89,7 +93,7 @@ interface ClashGameProps {
   setMode: (mode: 'village' | 'raid' | 'defense') => void;
   isNight: boolean;
   backSignal: number;
-  openDrawerSignal?: 'quests' | 'army' | null;
+  openDrawerSignal?: 'quests' | 'army' | 'lab' | null;
   onClearDrawerSignal?: () => void;
   onPushNotification: (title: string, body: string, action?: 'village' | 'quests' | 'army') => void;
   onLogActivity: (kind: ActivityKind, title: string, detail: string) => void;
@@ -141,6 +145,7 @@ export function ClashGame({
     if (!openDrawerSignal) return;
     if (openDrawerSignal === 'quests') setQuestsOpen(true);
     if (openDrawerSignal === 'army') setTrainOpen(true);
+    if (openDrawerSignal === 'lab') setLabOpen(true);
     onClearDrawerSignal?.();
   }, [openDrawerSignal, onClearDrawerSignal]);
 
@@ -1006,6 +1011,60 @@ export function ClashGame({
     onNotify(`Oxçu Kraliçası Sv. ${prev.queenLevel + 1} oldu!`);
   };
 
+  const handleSelectKingSkin = (skinId: KingSkinId) => {
+    const prev = stateRef.current;
+    const skin = KING_SKINS.find((s) => s.id === skinId);
+    if (!skin) return;
+    const unlocked = prev.unlockedKingSkins ?? ['classic'];
+    if (unlocked.includes(skinId)) {
+      sound.playTap();
+      setState((curr) => ({ ...curr, kingSkin: skinId }));
+      onNotify(`${skin.name} seçildi!`);
+      return;
+    }
+    if (prev.gems < skin.costGems) {
+      sound.playError();
+      onNotify(`Bu görünüş üçün ${skin.costGems} daş lazımdır!`);
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => ({
+      ...curr,
+      gems: curr.gems - skin.costGems,
+      kingSkin: skinId,
+      unlockedKingSkins: Array.from(new Set([...(curr.unlockedKingSkins ?? ['classic']), skinId])),
+    }));
+    onLogActivity('army', 'Yeni Kral görünüşü', `${skin.name} açıldı və taxıldı.`);
+    onNotify(`${skin.name} açıldı!`);
+  };
+
+  const handleSelectQueenSkin = (skinId: QueenSkinId) => {
+    const prev = stateRef.current;
+    const skin = QUEEN_SKINS.find((s) => s.id === skinId);
+    if (!skin) return;
+    const unlocked = prev.unlockedQueenSkins ?? ['classic'];
+    if (unlocked.includes(skinId)) {
+      sound.playTap();
+      setState((curr) => ({ ...curr, queenSkin: skinId }));
+      onNotify(`${skin.name} seçildi!`);
+      return;
+    }
+    if (prev.gems < skin.costGems) {
+      sound.playError();
+      onNotify(`Bu görünüş üçün ${skin.costGems} daş lazımdır!`);
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => ({
+      ...curr,
+      gems: curr.gems - skin.costGems,
+      queenSkin: skinId,
+      unlockedQueenSkins: Array.from(new Set([...(curr.unlockedQueenSkins ?? ['classic']), skinId])),
+    }));
+    onLogActivity('army', 'Yeni Kraliça görünüşü', `${skin.name} açıldı və taxıldı.`);
+    onNotify(`${skin.name} açıldı!`);
+  };
+
   const handleUpgradeWarden = () => {
     const prev = stateRef.current;
     const currentLv = prev.wardenLevel || 1;
@@ -1166,7 +1225,8 @@ export function ClashGame({
             t === 'wizard_tower' ||
             t === 'air_sweeper' ||
             t === 'inferno_tower' ||
-            t === 'x_bow'
+            t === 'x_bow' ||
+            t === 'eagle_artillery'
           ) {
             return 3;
           }
@@ -1181,7 +1241,8 @@ export function ClashGame({
           t === 'wizard_tower' ||
           t === 'air_sweeper' ||
           t === 'inferno_tower' ||
-          t === 'x_bow'
+          t === 'x_bow' ||
+          t === 'eagle_artillery'
         ) {
           return 2;
         }
@@ -2018,6 +2079,8 @@ export function ClashGame({
         kingLevel={state.kingLevel}
         queenLevel={state.queenLevel}
         wardenLevel={state.wardenLevel || 1}
+        kingSkin={state.kingSkin || 'classic'}
+        queenSkin={state.queenSkin || 'classic'}
         availableSpells={state.spells}
         clanCastleTroops={state.clanCastleReinforcements.troops}
         playerBuildings={mode === 'defense' ? state.buildings : undefined}
@@ -2182,6 +2245,10 @@ export function ClashGame({
           kingLevel={state.kingLevel}
           queenLevel={state.queenLevel}
           wardenLevel={state.wardenLevel || 1}
+          kingSkin={state.kingSkin || 'classic'}
+          queenSkin={state.queenSkin || 'classic'}
+          unlockedKingSkins={state.unlockedKingSkins || ['classic']}
+          unlockedQueenSkins={state.unlockedQueenSkins || ['classic']}
           spells={state.spells}
           trainingQueue={state.trainingQueue}
           gold={state.gold}
@@ -2204,6 +2271,8 @@ export function ClashGame({
           onUpgradeKing={handleUpgradeKing}
           onUpgradeQueen={handleUpgradeQueen}
           onUpgradeWarden={handleUpgradeWarden}
+          onSelectKingSkin={handleSelectKingSkin}
+          onSelectQueenSkin={handleSelectQueenSkin}
           onClose={() => setTrainOpen(false)}
         />
       )}

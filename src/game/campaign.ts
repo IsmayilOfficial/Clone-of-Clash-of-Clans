@@ -225,6 +225,7 @@ export const GOBLIN_CAMPAIGN_STAGES: GoblinStage[] = [
       rewardTrophies: 0,
       buildings: [
         { type: 'town_hall', level: 6, x: 5, y: 3 },
+        { type: 'eagle_artillery', level: 1, x: 0, y: 3 },
         { type: 'clan_castle', level: 3, x: 3, y: 3 },
         { type: 'dark_elixir_storage', level: 3, x: 8, y: 3 },
         { type: 'cannon', level: 5, x: 2, y: 2 },

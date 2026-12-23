@@ -24,7 +24,8 @@ export type BuildingType =
   | 'air_sweeper'
   | 'inferno_tower'
   | 'x_bow'
-  | 'laboratory';
+  | 'laboratory'
+  | 'eagle_artillery';
 
 export type TroopType =
   | 'barbarian'
@@ -41,7 +42,20 @@ export type TroopType =
 
 export type BattleWeather = 'clear' | 'rain' | 'sandstorm' | 'night_storm';
 
-export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison';
+export type SpellType = 'heal' | 'rage' | 'lightning' | 'freeze' | 'poison' | 'jump' | 'haste';
+
+export type KingSkinId = 'classic' | 'gladiator_king' | 'pekka_king' | 'shadow_king';
+export type QueenSkinId = 'classic' | 'valkyrie_queen' | 'ice_queen' | 'shadow_queen';
+
+export interface HeroSkinDefinition<T extends string = string> {
+  id: T;
+  hero: 'king' | 'queen';
+  name: string;
+  shortDesc: string;
+  costGems: number;
+  accentColor: string;
+  trailColor: string;
+}
 
 export type MagicItemType = 'book_of_building' | 'training_potion' | 'resource_potion';
 
@@ -238,6 +252,7 @@ export interface BattleReplayEvent {
   t: number; // seconds from battle start
   kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
   unitType?: TroopType | 'king' | 'queen' | 'warden';
+  skinId?: KingSkinId | QueenSkinId;
   isEnemy?: boolean;
   spellType?: SpellType;
   x: number;
@@ -322,6 +337,10 @@ export interface GameState {
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
+  kingSkin?: KingSkinId;
+  queenSkin?: QueenSkinId;
+  unlockedKingSkins?: KingSkinId[];
+  unlockedQueenSkins?: QueenSkinId[];
   autoCollectEnabled?: boolean;
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
@@ -413,11 +432,15 @@ export interface RaidBuildingState {
   xbowMode?: 'ground' | 'air_ground';
   infernoTargetId?: string | null;
   infernoLockSince?: number;
+  eagleAwakened?: boolean;
+  ccPopped?: boolean;
 }
 
 export interface RaidUnitState {
   id: string;
   type: TroopType | 'king' | 'queen' | 'warden';
+  skinId?: KingSkinId | QueenSkinId;
+  heroLevel?: number;
   isEnemy?: boolean;
   x: number;
   y: number;
@@ -442,6 +465,8 @@ export interface RaidUnitState {
   alive: boolean;
   isAttacking: boolean;
   ragedUntil?: number;
+  hastedUntil?: number;
+  jumpSpellUntil?: number;
   abilityUntil?: number;
   abilityDmgMult?: number;
   abilitySpdMult?: number;
@@ -464,7 +489,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop' | 'artillery_shell';
   fromX: number;
   fromY: number;
   toX: number;

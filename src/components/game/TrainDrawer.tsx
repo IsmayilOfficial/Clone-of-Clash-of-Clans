@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpCircle,
+  Check,
   Clock,
   Coins,
   Crown,
@@ -11,11 +12,13 @@ import {
   Heart,
   Lock,
   Minus,
+  MoveUpRight,
   Plus,
   Skull,
   Snowflake,
   Sparkles,
   Swords,
+  Wind,
   X,
   Zap,
 } from 'lucide-react';
@@ -25,13 +28,16 @@ import {
   getArmyCapacity,
   getArmyUsed,
   getGemCostForSeconds,
+  getHeroVisualTier,
   getKingStats,
   getQueenStats,
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
   getWardenStats,
+  KING_SKINS,
   MAX_SPELLS_CAPACITY,
+  QUEEN_SKINS,
   SPELL_DEFS,
   SPELL_ORDER,
   TRAINING_POTION_MULTIPLIER,
@@ -41,6 +47,8 @@ import {
 import type {
   ArmyCounts,
   BuildingInstance,
+  KingSkinId,
+  QueenSkinId,
   SpellCounts,
   SpellType,
   TrainingItem,
@@ -56,6 +64,10 @@ interface TrainDrawerProps {
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
+  kingSkin: KingSkinId;
+  queenSkin: QueenSkinId;
+  unlockedKingSkins: KingSkinId[];
+  unlockedQueenSkins: QueenSkinId[];
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
   gold: number;
@@ -74,6 +86,8 @@ interface TrainDrawerProps {
   onUpgradeKing: () => void;
   onUpgradeQueen: () => void;
   onUpgradeWarden: () => void;
+  onSelectKingSkin: (skinId: KingSkinId) => void;
+  onSelectQueenSkin: (skinId: QueenSkinId) => void;
   onClose: () => void;
 }
 
@@ -84,6 +98,10 @@ export function TrainDrawer({
   kingLevel,
   queenLevel,
   wardenLevel,
+  kingSkin,
+  queenSkin,
+  unlockedKingSkins,
+  unlockedQueenSkins,
   spells,
   trainingQueue,
   gold,
@@ -102,9 +120,36 @@ export function TrainDrawer({
   onUpgradeKing,
   onUpgradeQueen,
   onUpgradeWarden,
+  onSelectKingSkin,
+  onSelectQueenSkin,
   onClose,
 }: TrainDrawerProps) {
   const [tab, setTab] = useState<'army' | 'spells' | 'lab'>('army');
+  const [kingUpgradeBurst, setKingUpgradeBurst] = useState(false);
+  const [queenUpgradeBurst, setQueenUpgradeBurst] = useState(false);
+  const prevKingLvRef = useRef(kingLevel);
+  const prevQueenLvRef = useRef(queenLevel);
+
+  useEffect(() => {
+    if (kingLevel > prevKingLvRef.current) {
+      setKingUpgradeBurst(true);
+      const id = window.setTimeout(() => setKingUpgradeBurst(false), 950);
+      prevKingLvRef.current = kingLevel;
+      return () => window.clearTimeout(id);
+    }
+    prevKingLvRef.current = kingLevel;
+  }, [kingLevel]);
+
+  useEffect(() => {
+    if (queenLevel > prevQueenLvRef.current) {
+      setQueenUpgradeBurst(true);
+      const id = window.setTimeout(() => setQueenUpgradeBurst(false), 950);
+      prevQueenLvRef.current = queenLevel;
+      return () => window.clearTimeout(id);
+    }
+    prevQueenLvRef.current = queenLevel;
+  }, [queenLevel]);
+
   const thLevel = getTownHallLevel(buildings);
   const capacity = getArmyCapacity(buildings);
   const used = getArmyUsed(army, trainingQueue);
@@ -119,6 +164,10 @@ export function TrainDrawer({
   const kingStats = getKingStats(kingLevel);
   const queenStats = getQueenStats(queenLevel);
   const wardenStats = getWardenStats(wardenLevel);
+  const kingTier = getHeroVisualTier(kingLevel);
+  const queenTier = getHeroVisualTier(queenLevel);
+  const activeKingSkinDef = KING_SKINS.find((s) => s.id === kingSkin) ?? KING_SKINS[0];
+  const activeQueenSkinDef = QUEEN_SKINS.find((s) => s.id === queenSkin) ?? QUEEN_SKINS[0];
 
   return (
     <div
@@ -403,6 +452,10 @@ export function TrainDrawer({
                         <Snowflake className="w-7 h-7" style={{ color: def.color }} />
                       ) : type === 'poison' ? (
                         <Skull className="w-7 h-7" style={{ color: def.color }} />
+                      ) : type === 'jump' ? (
+                        <MoveUpRight className="w-7 h-7" style={{ color: def.color }} />
+                      ) : type === 'haste' ? (
+                        <Wind className="w-7 h-7" style={{ color: def.color }} />
                       ) : (
                         <FlaskConical className="w-7 h-7" style={{ color: def.color }} />
                       )}
@@ -448,83 +501,227 @@ export function TrainDrawer({
           {tab === 'lab' && (
             <div className="space-y-4">
               {/* Barbarian King Hero Card */}
-              <div className="rounded-xl bg-gradient-to-r from-amber-500/20 via-neutral-800 to-rose-500/15 border border-amber-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-16 h-16 rounded-2xl bg-neutral-950/60 border border-amber-300/40 p-1 shrink-0">
-                    <TroopSprite type="king" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-display text-lg font-bold text-white">Barbar Kralı</h3>
-                      <span className="text-xs font-bold text-amber-300 tabular-nums">Sv. {kingLevel}/8</span>
+              <div className="rounded-xl bg-gradient-to-r from-amber-500/20 via-neutral-800 to-rose-500/15 border border-amber-400/35 p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      className={`relative w-18 h-18 rounded-2xl bg-neutral-950/75 border p-1 shrink-0 transition-transform ${
+                        kingUpgradeBurst ? 'animate-hero-upgrade-burst border-amber-300 ring-2 ring-amber-300/60' : 'border-amber-300/40'
+                      }`}
+                    >
+                      <TroopSprite
+                        type="king"
+                        skinId={kingSkin}
+                        heroLevel={kingLevel}
+                        abilityActive={kingUpgradeBurst}
+                      />
+                      {kingUpgradeBurst && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-amber-300 text-neutral-950 text-[10px] font-extrabold whitespace-nowrap shadow animate-rise-fade">
+                          Sv.{kingLevel}!
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
-                      HP {kingStats.hp} · Zərər {kingStats.damage} · Bacarıq: Dəmir Yumruq
-                    </p>
-                    <p className="text-[11px] text-neutral-400 mt-1">
-                      Hər hücumda iştirak edir; aktivləşdikdə sağalır, güclənir və 3 Barbar çağırır.
-                    </p>
+                    <div>
+                      <div className="flex items-center flex-wrap gap-2">
+                        <h3 className="font-display text-lg font-bold text-white">Barbar Kralı</h3>
+                        <span className="text-xs font-bold text-amber-300 tabular-nums">Sv. {kingLevel}/8</span>
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-white/15 bg-white/8 text-amber-200"
+                          style={{ borderColor: `${activeKingSkinDef.accentColor}66` }}
+                        >
+                          {kingTier.label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
+                        HP {kingStats.hp} · Zərər {kingStats.damage} · Görünüş: <span className="text-white font-semibold">{activeKingSkinDef.name}</span>
+                      </p>
+                      <p className="text-[11px] text-neutral-400 mt-1">
+                        Sv. 4 (Parlaq Zireh), Sv. 6 (Əfsanəvi Aura) və Sv. 8-də yeni vizual parıltı açılır.
+                      </p>
+                    </div>
                   </div>
+
+                  {kingLevel < 8 ? (
+                    <button
+                      type="button"
+                      disabled={gold < kingStats.upgradeGold}
+                      onClick={onUpgradeKing}
+                      className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
+                        gold >= kingStats.upgradeGold
+                          ? 'bg-amber-400 hover:bg-amber-300 text-neutral-950 cursor-pointer'
+                          : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <ArrowUpCircle className="w-4 h-4" />
+                      <Coins className="w-3.5 h-3.5" />
+                      {formatNumber(kingStats.upgradeGold)}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
+                  )}
                 </div>
 
-                {kingLevel < 8 ? (
-                  <button
-                    type="button"
-                    disabled={gold < kingStats.upgradeGold}
-                    onClick={onUpgradeKing}
-                    className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
-                      gold >= kingStats.upgradeGold
-                        ? 'bg-amber-400 hover:bg-amber-300 text-neutral-950 cursor-pointer'
-                        : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <ArrowUpCircle className="w-4 h-4" />
-                    <Coins className="w-3.5 h-3.5" />
-                    {formatNumber(kingStats.upgradeGold)}
-                  </button>
-                ) : (
-                  <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
-                )}
+                {/* King Custom Skins Picker */}
+                <div className="pt-2.5 border-t border-white/10">
+                  <div className="text-[11px] font-bold text-neutral-300 mb-2 flex items-center justify-between">
+                    <span>Görünüşlər (Skinlər)</span>
+                    <span className="text-neutral-400 font-normal">Seç və ya daşla aç</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {KING_SKINS.map((skin) => {
+                      const unlocked = unlockedKingSkins.includes(skin.id);
+                      const equipped = kingSkin === skin.id;
+                      const canUnlock = gems >= skin.costGems;
+                      return (
+                        <button
+                          key={skin.id}
+                          type="button"
+                          onClick={() => onSelectKingSkin(skin.id)}
+                          className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            equipped
+                              ? 'bg-amber-500/25 border-amber-300 ring-1 ring-amber-300/60'
+                              : unlocked
+                              ? 'bg-neutral-900/75 border-white/12 hover:border-white/30'
+                              : canUnlock
+                              ? 'bg-neutral-900/50 border-white/10 hover:border-emerald-400/50'
+                              : 'bg-neutral-900/40 border-white/5 opacity-60'
+                          }`}
+                          title={skin.shortDesc}
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-neutral-950/70 p-0.5 shrink-0">
+                            <TroopSprite type="king" skinId={skin.id} heroLevel={kingLevel} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-bold text-white truncate">{skin.name}</div>
+                            {equipped ? (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300">
+                                <Check className="w-3 h-3" /> Seçilib
+                              </div>
+                            ) : unlocked ? (
+                              <div className="text-[10px] font-semibold text-emerald-300">Geyin</div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 tabular-nums">
+                                <Gem className="w-3 h-3" /> {skin.costGems}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* Archer Queen Hero Card */}
-              <div className="rounded-xl bg-gradient-to-r from-purple-500/20 via-neutral-800 to-fuchsia-500/15 border border-purple-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-16 h-16 rounded-2xl bg-neutral-950/60 border border-purple-300/40 p-1 shrink-0">
-                    <TroopSprite type="queen" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-display text-lg font-bold text-white">Oxçu Kraliçası</h3>
-                      <span className="text-xs font-bold text-purple-300 tabular-nums">Sv. {queenLevel}/8</span>
+              <div className="rounded-xl bg-gradient-to-r from-purple-500/20 via-neutral-800 to-fuchsia-500/15 border border-purple-400/35 p-4 space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div
+                      className={`relative w-18 h-18 rounded-2xl bg-neutral-950/75 border p-1 shrink-0 transition-transform ${
+                        queenUpgradeBurst ? 'animate-hero-upgrade-burst border-fuchsia-300 ring-2 ring-fuchsia-300/60' : 'border-purple-300/40'
+                      }`}
+                    >
+                      <TroopSprite
+                        type="queen"
+                        skinId={queenSkin}
+                        heroLevel={queenLevel}
+                        abilityActive={queenUpgradeBurst}
+                      />
+                      {queenUpgradeBurst && (
+                        <span className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-fuchsia-300 text-neutral-950 text-[10px] font-extrabold whitespace-nowrap shadow animate-rise-fade">
+                          Sv.{queenLevel}!
+                        </span>
+                      )}
                     </div>
-                    <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
-                      HP {queenStats.hp} · Zərər {queenStats.damage} · Bacarıq: Kral Pərdəsi
-                    </p>
-                    <p className="text-[11px] text-neutral-400 mt-1">
-                      Uzaqdan zərbə endirir; aktivləşdikdə görünməz olur, sağalır və 2 Oxçu çağırır.
-                    </p>
+                    <div>
+                      <div className="flex items-center flex-wrap gap-2">
+                        <h3 className="font-display text-lg font-bold text-white">Oxçu Kraliçası</h3>
+                        <span className="text-xs font-bold text-purple-300 tabular-nums">Sv. {queenLevel}/8</span>
+                        <span
+                          className="text-[10px] font-bold px-2 py-0.5 rounded-md border border-white/15 bg-white/8 text-fuchsia-200"
+                          style={{ borderColor: `${activeQueenSkinDef.accentColor}66` }}
+                        >
+                          {queenTier.label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
+                        HP {queenStats.hp} · Zərər {queenStats.damage} · Görünüş: <span className="text-white font-semibold">{activeQueenSkinDef.name}</span>
+                      </p>
+                      <p className="text-[11px] text-neutral-400 mt-1">
+                        Sv. 4 (Parlaq Yay), Sv. 6 (Əfsanəvi Aura) və Sv. 8-də yeni tac və aura effekti açılır.
+                      </p>
+                    </div>
                   </div>
+
+                  {queenLevel < 8 ? (
+                    <button
+                      type="button"
+                      disabled={darkElixir < queenStats.upgradeDarkElixir}
+                      onClick={onUpgradeQueen}
+                      className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
+                        darkElixir >= queenStats.upgradeDarkElixir
+                          ? 'bg-purple-400 hover:bg-purple-300 text-neutral-950 cursor-pointer'
+                          : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <ArrowUpCircle className="w-4 h-4" />
+                      <Flame className="w-3.5 h-3.5" />
+                      {formatNumber(queenStats.upgradeDarkElixir)}
+                    </button>
+                  ) : (
+                    <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
+                  )}
                 </div>
 
-                {queenLevel < 8 ? (
-                  <button
-                    type="button"
-                    disabled={darkElixir < queenStats.upgradeDarkElixir}
-                    onClick={onUpgradeQueen}
-                    className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
-                      darkElixir >= queenStats.upgradeDarkElixir
-                        ? 'bg-purple-400 hover:bg-purple-300 text-neutral-950 cursor-pointer'
-                        : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <ArrowUpCircle className="w-4 h-4" />
-                    <Flame className="w-3.5 h-3.5" />
-                    {formatNumber(queenStats.upgradeDarkElixir)}
-                  </button>
-                ) : (
-                  <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
-                )}
+                {/* Queen Custom Skins Picker */}
+                <div className="pt-2.5 border-t border-white/10">
+                  <div className="text-[11px] font-bold text-neutral-300 mb-2 flex items-center justify-between">
+                    <span>Görünüşlər (Skinlər)</span>
+                    <span className="text-neutral-400 font-normal">Seç və ya daşla aç</span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {QUEEN_SKINS.map((skin) => {
+                      const unlocked = unlockedQueenSkins.includes(skin.id);
+                      const equipped = queenSkin === skin.id;
+                      const canUnlock = gems >= skin.costGems;
+                      return (
+                        <button
+                          key={skin.id}
+                          type="button"
+                          onClick={() => onSelectQueenSkin(skin.id)}
+                          className={`flex items-center gap-2 p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                            equipped
+                              ? 'bg-purple-500/25 border-fuchsia-300 ring-1 ring-fuchsia-300/60'
+                              : unlocked
+                              ? 'bg-neutral-900/75 border-white/12 hover:border-white/30'
+                              : canUnlock
+                              ? 'bg-neutral-900/50 border-white/10 hover:border-emerald-400/50'
+                              : 'bg-neutral-900/40 border-white/5 opacity-60'
+                          }`}
+                          title={skin.shortDesc}
+                        >
+                          <div className="w-10 h-10 rounded-lg bg-neutral-950/70 p-0.5 shrink-0">
+                            <TroopSprite type="queen" skinId={skin.id} heroLevel={queenLevel} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-bold text-white truncate">{skin.name}</div>
+                            {equipped ? (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-bold text-fuchsia-300">
+                                <Check className="w-3 h-3" /> Seçilib
+                              </div>
+                            ) : unlocked ? (
+                              <div className="text-[10px] font-semibold text-emerald-300">Geyin</div>
+                            ) : (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300 tabular-nums">
+                                <Gem className="w-3 h-3" /> {skin.costGems}
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               {/* Grand Warden Hero Card */}
