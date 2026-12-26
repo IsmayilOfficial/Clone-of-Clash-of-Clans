@@ -20,6 +20,7 @@ import {
   Shield,
   Sparkles,
   Swords,
+  Ticket,
   Trash2,
   TrendingUp,
   Trophy,
@@ -106,6 +107,8 @@ interface VillageViewProps {
   onOpenMagicItems: () => void;
   onOpenQuests: () => void;
   questAlertCount: number;
+  onOpenSeasonPass: () => void;
+  seasonAlertCount: number;
   onOpenWarLeague: () => void;
   warAlert: boolean;
   onOpenClanCastle: () => void;
@@ -149,6 +152,8 @@ export function VillageView({
   onOpenMagicItems,
   onOpenQuests,
   questAlertCount,
+  onOpenSeasonPass,
+  seasonAlertCount,
   onOpenWarLeague,
   warAlert,
   onOpenClanCastle,
@@ -1135,6 +1140,20 @@ export function VillageView({
           {questAlertCount > 0 && (
             <span className="ml-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
               {questAlertCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenSeasonPass}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 border border-amber-400/40 text-amber-100 text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Ticket className="w-4 h-4 text-amber-300" />
+          Bilet
+          {seasonAlertCount > 0 && (
+            <span className="ml-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-emerald-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+              {seasonAlertCount}
             </span>
           )}
         </button>

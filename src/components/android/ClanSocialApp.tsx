@@ -16,12 +16,39 @@ import {
   CLAN_INFO,
   TOP_CLANS_PREVIEW,
 } from '../../game/campaign';
-import type { BattleReplay, ClanChatMessage, GameState } from '../../game/types';
+import type { BattleReplay, ClanChatMessage, ClanReactionType, GameState } from '../../game/types';
 import { getTownHallLevel } from '../../game/config';
+
+const REACTION_OPTIONS: Array<{
+  type: ClanReactionType;
+  emoji: string;
+  label: string;
+  activeClass: string;
+}> = [
+  {
+    type: 'thumbs_up',
+    emoji: '👍',
+    label: 'Bəyən',
+    activeClass: 'bg-sky-500/20 border-sky-400/45 text-sky-200',
+  },
+  {
+    type: 'heart',
+    emoji: '❤️',
+    label: 'Ürək',
+    activeClass: 'bg-rose-500/20 border-rose-400/45 text-rose-200',
+  },
+  {
+    type: 'laugh',
+    emoji: '😂',
+    label: 'Gülüş',
+    activeClass: 'bg-amber-500/20 border-amber-400/45 text-amber-200',
+  },
+];
 
 interface ClanSocialAppProps {
   state: GameState;
   onSendMessage: (text: string, kind: ClanChatMessage['kind'], replay?: BattleReplay) => void;
+  onReact: (messageId: string, reaction: ClanReactionType) => void;
   onWatchReplay: (replay: BattleReplay) => void;
   onRequestReinforcements: () => void;
   onBackHome: () => void;
@@ -30,13 +57,21 @@ interface ClanSocialAppProps {
 export function ClanSocialApp({
   state,
   onSendMessage,
+  onReact,
   onWatchReplay,
   onRequestReinforcements,
   onBackHome,
 }: ClanSocialAppProps) {
   const [tab, setTab] = useState<'chat' | 'members' | 'clans'>('chat');
   const [draft, setDraft] = useState('');
+  const [reactionPopTicks, setReactionPopTicks] = useState<Record<string, number>>({});
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const handleReactionClick = (messageId: string, reaction: ClanReactionType) => {
+    const key = `${messageId}:${reaction}`;
+    setReactionPopTicks((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + 1 }));
+    onReact(messageId, reaction);
+  };
 
   const thLevel = getTownHallLevel(state.buildings);
   const leaderboard = buildClanLeaderboard(
@@ -217,6 +252,51 @@ export function ClanSocialApp({
                         )}
                       </div>
                     )}
+                  </div>
+
+                  {/* Interactive Message Reactions */}
+                  <div
+                    className={`flex items-center gap-1.5 mt-1.5 ${
+                      msg.isMe ? 'justify-end' : 'justify-start'
+                    }`}
+                  >
+                    {REACTION_OPTIONS.map((opt) => {
+                      const count = msg.reactions?.[opt.type] ?? 0;
+                      const popKey = `${msg.id}:${opt.type}`;
+                      const popTick = reactionPopTicks[popKey] ?? 0;
+                      return (
+                        <button
+                          key={opt.type}
+                          type="button"
+                          onClick={() => handleReactionClick(msg.id, opt.type)}
+                          aria-label={`${opt.label} (${count})`}
+                          title={opt.label}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-bold tabular-nums transition-colors cursor-pointer ${
+                            count > 0
+                              ? opt.activeClass
+                              : 'bg-neutral-900/80 border-white/10 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-200'
+                          }`}
+                        >
+                          <span
+                            key={`e-${popTick}`}
+                            className={`inline-block text-xs leading-none ${
+                              popTick > 0 ? 'animate-reaction-pop' : ''
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {opt.emoji}
+                          </span>
+                          <span
+                            key={`c-${popTick}`}
+                            className={`inline-block ${
+                              popTick > 0 ? 'animate-reaction-counter-pop' : ''
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               );

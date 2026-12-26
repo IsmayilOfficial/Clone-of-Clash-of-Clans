@@ -3,6 +3,7 @@ import {
   createInitialArmy,
   createInitialBuilderBaseState,
   createInitialGameState,
+  createInitialSeasonPassState,
   createInitialSpellLevels,
   createInitialSpells,
   createInitialTroopLevels,
@@ -266,6 +267,14 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         magicBoosts: parsed.magicBoosts
           ? { ...base.magicBoosts, ...parsed.magicBoosts }
           : base.magicBoosts,
+        seasonPass: parsed.seasonPass
+          ? {
+              ...createInitialSeasonPassState(),
+              ...parsed.seasonPass,
+              claimedFree: Array.isArray(parsed.seasonPass.claimedFree) ? parsed.seasonPass.claimedFree : [],
+              claimedGold: Array.isArray(parsed.seasonPass.claimedGold) ? parsed.seasonPass.claimedGold : [],
+            }
+          : createInitialSeasonPassState(),
         clanCastleReinforcements: parsed.clanCastleReinforcements
           ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
           : base.clanCastleReinforcements,
@@ -411,6 +420,14 @@ export function importSaveJson(raw: string): GameState | null {
         : base.warLeague,
       magicItems: parsed.magicItems ? { ...base.magicItems, ...parsed.magicItems } : base.magicItems,
       magicBoosts: parsed.magicBoosts ? { ...base.magicBoosts, ...parsed.magicBoosts } : base.magicBoosts,
+      seasonPass: parsed.seasonPass
+        ? {
+            ...createInitialSeasonPassState(),
+            ...parsed.seasonPass,
+            claimedFree: Array.isArray(parsed.seasonPass.claimedFree) ? parsed.seasonPass.claimedFree : [],
+            claimedGold: Array.isArray(parsed.seasonPass.claimedGold) ? parsed.seasonPass.claimedGold : [],
+          }
+        : createInitialSeasonPassState(),
       clanCastleReinforcements: parsed.clanCastleReinforcements
         ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
         : base.clanCastleReinforcements,

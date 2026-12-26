@@ -15,6 +15,8 @@ import type {
   MagicItemType,
   ObstacleInstance,
   QueenSkinId,
+  SeasonPassState,
+  SeasonPassTierDef,
   SpellCounts,
   SpellDefinition,
   SpellLevels,
@@ -1299,6 +1301,105 @@ export function createInitialMagicBoosts(): MagicBoostState {
   };
 }
 
+export const SEASON_PASS_GOLD_COST_GEMS = 120;
+export const SEASON_PASS_MAX_POINTS = 1000;
+
+export const SEASON_PASS_TIERS: SeasonPassTierDef[] = [
+  {
+    tier: 1,
+    requiredPoints: 50,
+    free: { kind: 'gold', amount: 1500, label: '1 500 Qızıl' },
+    gold: { kind: 'gems', amount: 15, label: '15 Daş' },
+  },
+  {
+    tier: 2,
+    requiredPoints: 120,
+    free: { kind: 'elixir', amount: 1500, label: '1 500 Eliksir' },
+    gold: { kind: 'magic_item', magicItem: 'training_potion', label: 'Məşq İksiri' },
+  },
+  {
+    tier: 3,
+    requiredPoints: 200,
+    free: { kind: 'gems', amount: 15, label: '15 Daş' },
+    gold: { kind: 'gold', amount: 3000, label: '3 000 Qızıl' },
+  },
+  {
+    tier: 4,
+    requiredPoints: 290,
+    free: { kind: 'magic_item', magicItem: 'resource_potion', label: 'Resurs İksiri' },
+    gold: { kind: 'dark_elixir', amount: 250, label: '250 Qara Eliksir' },
+  },
+  {
+    tier: 5,
+    requiredPoints: 390,
+    free: { kind: 'gems', amount: 25, label: '25 Daş' },
+    gold: { kind: 'king_skin', skinId: 'gladiator_king', fallbackGems: 55, label: 'Qladiator Kralı' },
+  },
+  {
+    tier: 6,
+    requiredPoints: 500,
+    free: { kind: 'gold', amount: 3000, label: '3 000 Qızıl' },
+    gold: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı' },
+  },
+  {
+    tier: 7,
+    requiredPoints: 620,
+    free: { kind: 'magic_item', magicItem: 'training_potion', label: 'Məşq İksiri' },
+    gold: { kind: 'gems', amount: 45, label: '45 Daş' },
+  },
+  {
+    tier: 8,
+    requiredPoints: 750,
+    free: { kind: 'dark_elixir', amount: 350, label: '350 Qara Eliksir' },
+    gold: { kind: 'elixir', amount: 5000, label: '5 000 Eliksir' },
+  },
+  {
+    tier: 9,
+    requiredPoints: 880,
+    free: { kind: 'gems', amount: 40, label: '40 Daş' },
+    gold: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı' },
+  },
+  {
+    tier: 10,
+    requiredPoints: 1000,
+    free: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı' },
+    gold: { kind: 'queen_skin', skinId: 'ice_queen', fallbackGems: 95, label: 'Buz Kraliçası' },
+  },
+];
+
+export function createInitialSeasonPassState(): SeasonPassState {
+  return {
+    seasonNumber: 1,
+    points: 0,
+    goldPassUnlocked: false,
+    claimedFree: [],
+    claimedGold: [],
+  };
+}
+
+export function addSeasonPassPoints(
+  current: SeasonPassState | undefined,
+  amount: number
+): SeasonPassState {
+  const base = current ?? createInitialSeasonPassState();
+  if (amount <= 0) return base;
+  return {
+    ...base,
+    points: Math.min(SEASON_PASS_MAX_POINTS, base.points + Math.round(amount)),
+  };
+}
+
+export function getUnclaimedSeasonPassCount(sp: SeasonPassState | undefined): number {
+  const pass = sp ?? createInitialSeasonPassState();
+  let count = 0;
+  for (const tier of SEASON_PASS_TIERS) {
+    if (pass.points < tier.requiredPoints) continue;
+    if (!pass.claimedFree.includes(tier.tier)) count += 1;
+    if (pass.goldPassUnlocked && !pass.claimedGold.includes(tier.tier)) count += 1;
+  }
+  return count;
+}
+
 export function getKingStats(level: number) {
   return {
     hp: 620 + (level - 1) * 140,
@@ -2056,6 +2157,7 @@ export function createInitialGameState(): GameState {
     warLeague: createInitialWarLeagueState(),
     magicItems: createInitialMagicItems(),
     magicBoosts: createInitialMagicBoosts(),
+    seasonPass: createInitialSeasonPassState(),
     clanCastleReinforcements: { troops: { archer: 5, giant: 1, wizard: 2 }, count: 15, maxCount: 15 },
     clanCastleLoot: { gold: 3500, elixir: 2800 },
     layouts: [

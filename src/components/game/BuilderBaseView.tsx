@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  addSeasonPassPoints,
   BUILDING_DEFS,
   createInitialBuilderBaseState,
   formatDuration,
@@ -335,6 +336,7 @@ export function BuilderBaseView({
       const curBB = prev.builderBase ?? createInitialBuilderBaseState();
       return {
         ...prev,
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 20 + stars * 10),
         builderBase: {
           ...curBB,
           builderGold: curBB.builderGold + gold,
@@ -664,6 +666,7 @@ export function BuilderBaseView({
       const nextLv = target.level + 1;
       return {
         ...prev,
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 15),
         builderBase: {
           ...curBB,
           builderHallLevel: target.type === 'builder_hall' ? nextLv : curBB.builderHallLevel,

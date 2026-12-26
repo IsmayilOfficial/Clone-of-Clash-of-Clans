@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { GOBLIN_CAMPAIGN_STAGES } from '../../game/campaign';
 import {
   ACHIEVEMENT_DEFS,
+  addSeasonPassPoints,
   BUILDING_DEFS,
   canPlaceBuildingAt,
+  createInitialSeasonPassState,
   DAILY_QUEST_DEFS,
   formatNumber,
   generateAllianceDonation,
@@ -31,6 +33,7 @@ import {
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
+  getUnclaimedSeasonPassCount,
   getWardenStats,
   GRID_COLS,
   GRID_ROWS,
@@ -44,6 +47,8 @@ import {
   QUEEN_SKINS,
   RESOURCE_POTION_DURATION_SEC,
   RESOURCE_POTION_MULTIPLIER,
+  SEASON_PASS_GOLD_COST_GEMS,
+  SEASON_PASS_TIERS,
   snapshotBuildingPositions,
   SPELL_DEFS,
   SUPER_TROOP_DEFS,
@@ -95,6 +100,7 @@ import { MagicItemsDrawer } from './MagicItemsDrawer';
 import { QuestsDrawer } from './QuestsDrawer';
 import { RaidView } from './RaidView';
 import { ReplayModal } from './ReplayModal';
+import { SeasonPassModal } from './SeasonPassModal';
 import { TrainDrawer } from './TrainDrawer';
 import { VillageView } from './VillageView';
 
@@ -137,6 +143,7 @@ export function ClashGame({
   const [labOpen, setLabOpen] = useState(false);
   const [magicOpen, setMagicOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
+  const [seasonPassOpen, setSeasonPassOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
   const [clanCastleOpen, setClanCastleOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
@@ -169,6 +176,7 @@ export function ClashGame({
     else if (labOpen) setLabOpen(false);
     else if (magicOpen) setMagicOpen(false);
     else if (questsOpen) setQuestsOpen(false);
+    else if (seasonPassOpen) setSeasonPassOpen(false);
     else if (warOpen) setWarOpen(false);
     else if (clanCastleOpen) setClanCastleOpen(false);
     else if (watchingReplay) setWatchingReplay(null);
@@ -628,6 +636,7 @@ export function ClashGame({
       ...prev,
       gold: def.costResource === 'gold' ? prev.gold - cost : prev.gold,
       elixir: def.costResource === 'elixir' ? prev.elixir - cost : prev.elixir,
+      seasonPass: addSeasonPassPoints(prev.seasonPass, 20),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: [
         ...prev.buildings,
@@ -692,6 +701,7 @@ export function ClashGame({
       ...prev,
       gold: def.costResource === 'gold' ? prev.gold - cost : prev.gold,
       elixir: def.costResource === 'elixir' ? prev.elixir - cost : prev.elixir,
+      seasonPass: addSeasonPassPoints(prev.seasonPass, 20),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: prev.buildings.map((item) =>
         item.id === id
@@ -1605,6 +1615,7 @@ export function ClashGame({
         elixir: Math.min(maxElixir, prev.elixir + q.rewardElixir),
         gems: prev.gems + q.rewardGems,
         magicItems: nextMagic,
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 35),
         dailyQuests: {
           ...prev.dailyQuests,
           claimedIds: [...prev.dailyQuests.claimedIds, questId],
@@ -1612,7 +1623,7 @@ export function ClashGame({
       };
     });
     const itemNote = q.rewardMagicItem ? ` · +1 ${MAGIC_ITEM_DEFS[q.rewardMagicItem].name}` : '';
-    onNotify(`Mükafat alındı! +${q.rewardGems} daş${itemNote}`);
+    onNotify(`Mükafat alındı! +${q.rewardGems} daş · +35 xal${itemNote}`);
   };
 
   const handleClaimAchievement = (achId: string) => {
@@ -1636,6 +1647,7 @@ export function ClashGame({
         elixir: Math.min(maxElixir, prev.elixir + a.rewardElixir),
         gems: prev.gems + a.rewardGems,
         magicItems: nextMagic,
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 60),
         stats: {
           ...prev.stats,
           claimedAchievements: [...prev.stats.claimedAchievements, achId],
@@ -1643,7 +1655,7 @@ export function ClashGame({
       };
     });
     const itemNote = a.rewardMagicItem ? ` · +1 ${MAGIC_ITEM_DEFS[a.rewardMagicItem].name}` : '';
-    onNotify(`Nailiyyət mükafatı: +${a.rewardGems} daş${itemNote}!`);
+    onNotify(`Nailiyyət mükafatı: +${a.rewardGems} daş · +60 xal${itemNote}!`);
   };
 
   const handleClaimStarBonus = () => {
@@ -1663,6 +1675,7 @@ export function ClashGame({
         },
         starBonusStars: 0,
         starBonusChestsClaimed: prev.starBonusChestsClaimed + 1,
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 50),
       };
     });
     onPushNotification(
@@ -1881,6 +1894,10 @@ export function ClashGame({
       campaignProgress: nextCampaignProgress,
       battleReplays: nextReplays,
       warLeague: nextWar,
+      seasonPass: addSeasonPassPoints(
+        prev.seasonPass,
+        summary.isDefense ? (summary.victory ? 10 : 0) : summary.stars * 15 + (summary.victory ? 20 : 0)
+      ),
       wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
       totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
       dailyQuests: {
@@ -2418,6 +2435,138 @@ export function ClashGame({
     onNotify(`${item.name} alındı!`);
   };
 
+  const applySingleSeasonReward = (
+    prev: GameState,
+    tierNum: number,
+    track: 'free' | 'gold'
+  ): { next: GameState; label: string } | null => {
+    const pass = prev.seasonPass ?? createInitialSeasonPassState();
+    const tier = SEASON_PASS_TIERS.find((t) => t.tier === tierNum);
+    if (!tier || pass.points < tier.requiredPoints) return null;
+    if (track === 'gold' && !pass.goldPassUnlocked) return null;
+    if (track === 'free' && pass.claimedFree.includes(tierNum)) return null;
+    if (track === 'gold' && pass.claimedGold.includes(tierNum)) return null;
+
+    const reward = track === 'free' ? tier.free : tier.gold;
+    const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
+    let nextGold = prev.gold;
+    let nextElixir = prev.elixir;
+    let nextDark = prev.darkElixir;
+    let nextGems = prev.gems;
+    let nextMagic = prev.magicItems;
+    let nextKingSkins = prev.unlockedKingSkins ?? ['classic'];
+    let nextQueenSkins = prev.unlockedQueenSkins ?? ['classic'];
+    let label = reward.label;
+
+    if (reward.kind === 'gold') nextGold = Math.min(maxGold, nextGold + (reward.amount ?? 0));
+    else if (reward.kind === 'elixir') nextElixir = Math.min(maxElixir, nextElixir + (reward.amount ?? 0));
+    else if (reward.kind === 'dark_elixir') nextDark = Math.min(maxDarkElixir, nextDark + (reward.amount ?? 0));
+    else if (reward.kind === 'gems') nextGems += reward.amount ?? 0;
+    else if (reward.kind === 'magic_item' && reward.magicItem) {
+      nextMagic = {
+        ...nextMagic,
+        [reward.magicItem]: Math.min(MAX_MAGIC_ITEM_STACK, (nextMagic[reward.magicItem] || 0) + 1),
+      };
+    } else if (reward.kind === 'king_skin' && reward.skinId) {
+      const skinId = reward.skinId as KingSkinId;
+      if (nextKingSkins.includes(skinId)) {
+        const bonus = reward.fallbackGems ?? 55;
+        nextGems += bonus;
+        label = `+${bonus} Daş (${reward.label} artıq var)`;
+      } else {
+        nextKingSkins = Array.from(new Set([...nextKingSkins, skinId]));
+      }
+    } else if (reward.kind === 'queen_skin' && reward.skinId) {
+      const skinId = reward.skinId as QueenSkinId;
+      if (nextQueenSkins.includes(skinId)) {
+        const bonus = reward.fallbackGems ?? 95;
+        nextGems += bonus;
+        label = `+${bonus} Daş (${reward.label} artıq var)`;
+      } else {
+        nextQueenSkins = Array.from(new Set([...nextQueenSkins, skinId]));
+      }
+    }
+
+    return {
+      label,
+      next: {
+        ...prev,
+        gold: nextGold,
+        elixir: nextElixir,
+        darkElixir: nextDark,
+        gems: nextGems,
+        magicItems: nextMagic,
+        unlockedKingSkins: nextKingSkins,
+        unlockedQueenSkins: nextQueenSkins,
+        seasonPass: {
+          ...pass,
+          claimedFree: track === 'free' ? [...pass.claimedFree, tierNum] : pass.claimedFree,
+          claimedGold: track === 'gold' ? [...pass.claimedGold, tierNum] : pass.claimedGold,
+        },
+      },
+    };
+  };
+
+  const handleUnlockGoldPass = () => {
+    const pass = state.seasonPass ?? createInitialSeasonPassState();
+    if (pass.goldPassUnlocked) return;
+    if (state.gems < SEASON_PASS_GOLD_COST_GEMS) {
+      sound.playError();
+      onNotify(`Qızıl Bilet üçün ${SEASON_PASS_GOLD_COST_GEMS} Daş lazımdır.`);
+      return;
+    }
+    sound.playVictory();
+    setState((prev) => ({
+      ...prev,
+      gems: prev.gems - SEASON_PASS_GOLD_COST_GEMS,
+      seasonPass: {
+        ...(prev.seasonPass ?? createInitialSeasonPassState()),
+        goldPassUnlocked: true,
+      },
+    }));
+    onPushNotification('Qızıl Bilet aktivdir!', 'Bütün Qızıl Sıra mükafatları açıldı.', 'village');
+  };
+
+  const handleClaimSeasonReward = (tier: number, track: 'free' | 'gold') => {
+    let claimedLabel = '';
+    setState((prev) => {
+      const res = applySingleSeasonReward(prev, tier, track);
+      if (!res) return prev;
+      claimedLabel = res.label;
+      return res.next;
+    });
+    if (claimedLabel) {
+      sound.playGem();
+      onNotify(`Mövsüm mükafatı alındı: ${claimedLabel}`);
+    }
+  };
+
+  const handleClaimAllSeasonRewards = () => {
+    let totalClaimed = 0;
+    setState((prev) => {
+      let curr = prev;
+      for (const tier of SEASON_PASS_TIERS) {
+        const freeRes = applySingleSeasonReward(curr, tier.tier, 'free');
+        if (freeRes) {
+          curr = freeRes.next;
+          totalClaimed += 1;
+        }
+        const goldRes = applySingleSeasonReward(curr, tier.tier, 'gold');
+        if (goldRes) {
+          curr = goldRes.next;
+          totalClaimed += 1;
+        }
+      }
+      return curr;
+    });
+    if (totalClaimed > 0) {
+      sound.playVictory();
+      onNotify(`${totalClaimed} mövsüm mükafatı alındı!`);
+    }
+  };
+
+  const seasonAlertCount = getUnclaimedSeasonPassCount(state.seasonPass);
+
   if (mode === 'raid' || mode === 'defense') {
     return (
       <RaidView
@@ -2528,6 +2677,11 @@ export function ClashGame({
           setQuestsOpen(true);
         }}
         questAlertCount={questAlertCount}
+        onOpenSeasonPass={() => {
+          sound.playTap();
+          setSeasonPassOpen(true);
+        }}
+        seasonAlertCount={seasonAlertCount}
         onOpenWarLeague={() => {
           sound.playTap();
           setWarOpen(true);
@@ -2669,6 +2823,16 @@ export function ClashGame({
             setMode('defense');
           }}
           onClose={() => setQuestsOpen(false)}
+        />
+      )}
+
+      {seasonPassOpen && (
+        <SeasonPassModal
+          state={state}
+          onUnlockGoldPass={handleUnlockGoldPass}
+          onClaimReward={handleClaimSeasonReward}
+          onClaimAll={handleClaimAllSeasonRewards}
+          onClose={() => setSeasonPassOpen(false)}
         />
       )}
 

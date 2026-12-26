@@ -160,10 +160,25 @@ interface AndroidShellProps {
   screen: AndroidScreen;
   onScreenChange: (screen: AndroidScreen) => void;
   gameRunning: boolean;
+  builderBaseRunning: boolean;
+  clanRunning: boolean;
   onLaunchGame: () => void;
   onLaunchAction?: (action: 'village' | 'army' | 'lab' | 'raid') => void;
   onLaunchClan: () => void;
   onCloseGame: () => void;
+  onCloseBuilderBase: () => void;
+  onCloseClan: () => void;
+  onCloseAllApps: () => void;
+  builderBaseSnapshot: {
+    bhLevel: number;
+    builderGold: number;
+    builderElixir: number;
+    trophiesBB: number;
+  };
+  clanSnapshot: {
+    messageCount: number;
+    lastMessage: string;
+  };
   onBackPress: () => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -212,10 +227,17 @@ export function AndroidShell({
   screen,
   onScreenChange,
   gameRunning,
+  builderBaseRunning,
+  clanRunning,
   onLaunchGame,
   onLaunchAction,
   onLaunchClan,
   onCloseGame,
+  onCloseBuilderBase,
+  onCloseClan,
+  onCloseAllApps,
+  builderBaseSnapshot,
+  clanSnapshot,
   onBackPress,
   muted,
   onToggleMute,
@@ -1046,7 +1068,7 @@ export function AndroidShell({
         )}
 
         {screen === 'recents' && (
-          <div className="relative flex flex-col items-center justify-center h-full w-full p-6 overflow-hidden">
+          <div className="relative flex flex-col items-center justify-center h-full w-full p-4 sm:p-6 overflow-hidden">
             {wallpaper === 'emerald' && !wallpaperFailed ? (
               <img
                 src={WALLPAPER_URL}
@@ -1059,61 +1081,176 @@ export function AndroidShell({
             )}
             <div className="absolute inset-0 bg-black/55" />
 
-            <div className="relative z-10 flex flex-col items-center w-full max-w-md animate-pop-in">
-              <h2 className="font-display text-lg font-bold text-white mb-5">Son tətbiqlər</h2>
-
-              {gameRunning ? (
-                <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
-                  <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
-                    <div className="flex items-center gap-2.5">
-                      <img src={APP_ICON_URL} alt="" referrerPolicy="no-referrer" className="w-6 h-6 rounded-md object-cover" />
-                      <span className="text-sm font-semibold text-white">Clash of Clans</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onCloseGame}
-                      className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      Bağla
-                    </button>
-                  </div>
-
+            <div className="relative z-10 flex flex-col items-center w-full max-w-3xl max-h-full animate-pop-in">
+              <div className="w-full flex items-center justify-between mb-4 px-1">
+                <h2 className="font-display text-lg font-bold text-white">Son tətbiqlər</h2>
+                {(gameRunning || builderBaseRunning || clanRunning) && (
                   <button
                     type="button"
-                    onClick={onLaunchGame}
-                    className="w-full text-left p-5 bg-gradient-to-br from-emerald-900/90 via-emerald-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                    onClick={onCloseAllApps}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/25 border border-white/15 text-xs font-bold text-neutral-200 hover:text-rose-200 transition-colors cursor-pointer"
                   >
-                    <div className="text-xs text-emerald-300 font-medium mb-1">Davam etmək üçün toxun</div>
-                    <div className="font-display text-xl font-bold text-white mb-4">
-                      Town Hall — Səviyyə {snapshot.thLevel}
-                    </div>
-                    <div className="grid grid-cols-3 gap-3 text-xs tabular-nums">
-                      <div>
-                        <div className="text-neutral-400">Qızıl</div>
-                        <div className="font-bold text-amber-300 text-sm">{formatNumber(snapshot.gold)}</div>
-                      </div>
-                      <div>
-                        <div className="text-neutral-400">Eliksir</div>
-                        <div className="font-bold text-fuchsia-300 text-sm">{formatNumber(snapshot.elixir)}</div>
-                      </div>
-                      <div>
-                        <div className="text-neutral-400">Kubok</div>
-                        <div className="font-bold text-sky-300 text-sm">{snapshot.trophies}</div>
-                      </div>
-                    </div>
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hamısını bağla
                   </button>
+                )}
+              </div>
+
+              {gameRunning || builderBaseRunning || clanRunning ? (
+                <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-3.5 overflow-y-auto thin-scroll pb-2">
+                  {gameRunning && (
+                    <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                        <div className="flex items-center gap-2.5">
+                          <img src={APP_ICON_URL} alt="" referrerPolicy="no-referrer" className="w-6 h-6 rounded-md object-cover" />
+                          <span className="text-sm font-semibold text-white">Clash of Clans</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onCloseGame}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Bağla
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onLaunchGame}
+                        className="w-full text-left p-4 bg-gradient-to-br from-emerald-900/90 via-emerald-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                      >
+                        <div className="text-[11px] text-emerald-300 font-medium mb-1">Davam etmək üçün toxun</div>
+                        <div className="font-display text-lg font-bold text-white mb-3">
+                          Town Hall — Səviyyə {snapshot.thLevel}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+                          <div>
+                            <div className="text-neutral-400">Qızıl</div>
+                            <div className="font-bold text-amber-300 text-sm">{formatNumber(snapshot.gold)}</div>
+                          </div>
+                          <div>
+                            <div className="text-neutral-400">Eliksir</div>
+                            <div className="font-bold text-fuchsia-300 text-sm">{formatNumber(snapshot.elixir)}</div>
+                          </div>
+                          <div>
+                            <div className="text-neutral-400">Kubok</div>
+                            <div className="font-bold text-sky-300 text-sm">{snapshot.trophies}</div>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+
+                  {builderBaseRunning && (
+                    <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-indigo-400/30 shadow-2xl">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-indigo-600 to-purple-700 flex items-center justify-center">
+                            <Moon className="w-3.5 h-3.5 text-amber-200" />
+                          </div>
+                          <span className="text-sm font-semibold text-white">Gecə Kəndi</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onCloseBuilderBase}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Bağla
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onLaunchBuilderBase}
+                        className="w-full text-left p-4 bg-gradient-to-br from-indigo-900/90 via-purple-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                      >
+                        <div className="text-[11px] text-indigo-300 font-medium mb-1">Builder Base 2.0</div>
+                        <div className="font-display text-lg font-bold text-white mb-3">
+                          Builder Hall — Səviyyə {builderBaseSnapshot.bhLevel}
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-xs tabular-nums">
+                          <div>
+                            <div className="text-neutral-400">Gecə Qızılı</div>
+                            <div className="font-bold text-amber-300 text-sm">{formatNumber(builderBaseSnapshot.builderGold)}</div>
+                          </div>
+                          <div>
+                            <div className="text-neutral-400">Gecə Eliksiri</div>
+                            <div className="font-bold text-fuchsia-300 text-sm">{formatNumber(builderBaseSnapshot.builderElixir)}</div>
+                          </div>
+                          <div>
+                            <div className="text-neutral-400">Kubok</div>
+                            <div className="font-bold text-sky-300 text-sm">{builderBaseSnapshot.trophiesBB}</div>
+                          </div>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+
+                  {clanRunning && (
+                    <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-sky-400/30 shadow-2xl">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center">
+                            <MessageSquare className="w-3.5 h-3.5 text-white" />
+                          </div>
+                          <span className="text-sm font-semibold text-white">Klan</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onCloseClan}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Bağla
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onLaunchClan}
+                        className="w-full text-left p-4 bg-gradient-to-br from-sky-900/85 via-indigo-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                      >
+                        <div className="text-[11px] text-sky-300 font-medium mb-1">
+                          {clanSnapshot.messageCount} mesaj · Klan Söhbəti
+                        </div>
+                        <div className="font-display text-lg font-bold text-white mb-2">
+                          Klan və Reytinq
+                        </div>
+                        <p className="text-xs text-neutral-300 truncate">
+                          Son mesaj: {clanSnapshot.lastMessage}
+                        </p>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
-                <div className="w-full rounded-2xl bg-neutral-900/80 border border-white/10 p-8 text-center">
+                <div className="w-full max-w-md rounded-2xl bg-neutral-900/80 border border-white/10 p-8 text-center">
                   <p className="text-sm text-neutral-300 mb-4">Açıq tətbiq yoxdur.</p>
-                  <button
-                    type="button"
-                    onClick={onLaunchGame}
-                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 text-sm font-bold cursor-pointer"
-                  >
-                    Clash of Clans aç
-                  </button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={onLaunchGame}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 text-xs font-bold cursor-pointer"
+                    >
+                      Clash of Clans
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onLaunchBuilderBase}
+                      className="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold cursor-pointer"
+                    >
+                      Gecə Kəndi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onLaunchClan}
+                      className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-neutral-950 text-xs font-bold cursor-pointer"
+                    >
+                      Klan
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

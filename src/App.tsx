@@ -45,6 +45,7 @@ import type {
   AndroidScreen,
   BattleReplay,
   ClanChatMessage,
+  ClanReactionType,
   GameState,
   NotificationTone,
   SpellType,
@@ -64,6 +65,8 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>(initial.state);
   const [screen, setScreen] = useState<AndroidScreen>('home');
   const [gameRunning, setGameRunning] = useState(false);
+  const [builderBaseRunning, setBuilderBaseRunning] = useState(false);
+  const [clanRunning, setClanRunning] = useState(false);
   const [gameMode, setGameMode] = useState<'village' | 'raid' | 'defense'>('village');
   const [backSignal, setBackSignal] = useState(0);
   const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | 'lab' | null>(null);
@@ -316,11 +319,13 @@ export default function App() {
 
   const handleLaunchClan = () => {
     sound.playOpenApp();
+    setClanRunning(true);
     setScreen('clan');
   };
 
   const handleLaunchBuilderBase = () => {
     sound.playOpenApp();
+    setBuilderBaseRunning(true);
     setScreen('builder_base');
   };
 
@@ -359,6 +364,24 @@ export default function App() {
     [logActivity]
   );
 
+  const handleReactToClanMessage = useCallback((messageId: string, reaction: ClanReactionType) => {
+    sound.playTap();
+    setGameState((prev) => ({
+      ...prev,
+      clanChat: (prev.clanChat || []).map((msg) => {
+        if (msg.id !== messageId) return msg;
+        const current = msg.reactions?.[reaction] ?? 0;
+        return {
+          ...msg,
+          reactions: {
+            ...msg.reactions,
+            [reaction]: current + 1,
+          },
+        };
+      }),
+    }));
+  }, []);
+
   const handleShareReplayToClan = useCallback(
     (replay: BattleReplay) => {
       handleSendClanMessage(
@@ -393,6 +416,27 @@ export default function App() {
   const handleCloseGame = () => {
     sound.playTap();
     setGameRunning(false);
+    setGameMode('village');
+    setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
+  };
+
+  const handleCloseBuilderBase = () => {
+    sound.playTap();
+    setBuilderBaseRunning(false);
+    setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
+  };
+
+  const handleCloseClan = () => {
+    sound.playTap();
+    setClanRunning(false);
+    setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
+  };
+
+  const handleCloseAllApps = () => {
+    sound.playTap();
+    setGameRunning(false);
+    setBuilderBaseRunning(false);
+    setClanRunning(false);
     setGameMode('village');
     setScreen('home');
   };
@@ -696,10 +740,28 @@ export default function App() {
         setScreen(next);
       }}
       gameRunning={gameRunning}
+      builderBaseRunning={builderBaseRunning}
+      clanRunning={clanRunning}
       onLaunchGame={handleLaunchGame}
       onLaunchAction={handleLaunchAction}
       onLaunchClan={handleLaunchClan}
       onCloseGame={handleCloseGame}
+      onCloseBuilderBase={handleCloseBuilderBase}
+      onCloseClan={handleCloseClan}
+      onCloseAllApps={handleCloseAllApps}
+      builderBaseSnapshot={{
+        bhLevel: gameState.builderBase?.builderHallLevel ?? 3,
+        builderGold: gameState.builderBase?.builderGold ?? 0,
+        builderElixir: gameState.builderBase?.builderElixir ?? 0,
+        trophiesBB: gameState.builderBase?.trophiesBB ?? 0,
+      }}
+      clanSnapshot={{
+        messageCount: (gameState.clanChat || []).length,
+        lastMessage:
+          gameState.clanChat && gameState.clanChat.length > 0
+            ? gameState.clanChat[gameState.clanChat.length - 1].text
+            : 'Klana qoşul və yazış.',
+      }}
       onBackPress={() => {
         sound.playTap();
         setBackSignal((s) => s + 1);
@@ -805,6 +867,7 @@ export default function App() {
         <ClanSocialApp
           state={gameState}
           onSendMessage={handleSendClanMessage}
+          onReact={handleReactToClanMessage}
           onWatchReplay={(replay) => {
             sound.playTap();
             setClanReplay(replay);

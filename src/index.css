@@ -235,6 +235,44 @@
   animation: heroUpgradeBurst 0.72s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes reactionPop {
+  0% {
+    transform: scale(1);
+  }
+  32% {
+    transform: scale(1.24);
+  }
+  65% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes reactionCounterPop {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.55) translateY(3px);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1.4) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-reaction-pop {
+  animation: reactionPop 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-reaction-counter-pop {
+  animation: reactionCounterPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-bubble,
   .animate-bob-unit,
@@ -242,7 +280,9 @@
   .weather-rain-layer,
   .weather-sand-layer,
   .animate-hero-ready,
-  .animate-hero-upgrade-burst {
+  .animate-hero-upgrade-burst,
+  .animate-reaction-pop,
+  .animate-reaction-counter-pop {
     animation: none !important;
   }
 }

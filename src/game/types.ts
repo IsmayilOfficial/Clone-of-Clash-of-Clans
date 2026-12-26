@@ -318,6 +318,8 @@ export interface BattleReplay {
   events: BattleReplayEvent[];
 }
 
+export type ClanReactionType = 'thumbs_up' | 'heart' | 'laugh';
+
 export interface ClanChatMessage {
   id: string;
   sender: string;
@@ -331,6 +333,7 @@ export interface ClanChatMessage {
     stars: number;
     destructionPct: number;
   };
+  reactions?: Partial<Record<ClanReactionType, number>>;
   createdAt: number;
 }
 
@@ -358,6 +361,39 @@ export interface ClanMemberInfo {
   warStars: number;
   donations: number;
   isPlayer?: boolean;
+}
+
+export type SeasonRewardKind =
+  | 'gold'
+  | 'elixir'
+  | 'dark_elixir'
+  | 'gems'
+  | 'magic_item'
+  | 'king_skin'
+  | 'queen_skin';
+
+export interface SeasonPassReward {
+  kind: SeasonRewardKind;
+  label: string;
+  amount?: number;
+  magicItem?: MagicItemType;
+  skinId?: KingSkinId | QueenSkinId;
+  fallbackGems?: number;
+}
+
+export interface SeasonPassTierDef {
+  tier: number;
+  requiredPoints: number;
+  free: SeasonPassReward;
+  gold: SeasonPassReward;
+}
+
+export interface SeasonPassState {
+  seasonNumber: number;
+  points: number;
+  goldPassUnlocked: boolean;
+  claimedFree: number[];
+  claimedGold: number[];
 }
 
 export interface GameState {
@@ -393,6 +429,7 @@ export interface GameState {
   warLeague: WarLeagueState;
   magicItems: MagicItemCounts;
   magicBoosts: MagicBoostState;
+  seasonPass?: SeasonPassState;
   clanCastleReinforcements: { troops: Record<string, number>; count: number; maxCount: number };
   clanCastleLoot: { gold: number; elixir: number };
   layouts: LayoutSlot[];
