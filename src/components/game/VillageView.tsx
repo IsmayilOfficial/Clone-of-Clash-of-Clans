@@ -65,6 +65,7 @@ import type {
 } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { ObstacleSprite } from '../sprites/ObstacleSprite';
+import { SeasonPassHudTracker } from './SeasonPassHudTracker';
 
 const VILLAGE_BACKDROP_URL = '/src/assets/images/village_grass_backdrop_1797633740763.jpg';
 
@@ -563,6 +564,9 @@ export function VillageView({
           )}
         </div>
       </div>
+
+      {/* Season Pass HUD Tracker */}
+      <SeasonPassHudTracker seasonPass={state.seasonPass} onOpen={onOpenSeasonPass} />
 
       {/* Placement / Move / Wall Paint Banner */}
       {(placingType || movingBuilding || wallPaintActive) && (

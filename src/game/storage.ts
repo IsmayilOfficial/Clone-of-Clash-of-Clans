@@ -273,6 +273,13 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
               ...parsed.seasonPass,
               claimedFree: Array.isArray(parsed.seasonPass.claimedFree) ? parsed.seasonPass.claimedFree : [],
               claimedGold: Array.isArray(parsed.seasonPass.claimedGold) ? parsed.seasonPass.claimedGold : [],
+              pointsBySource: {
+                raids: 0,
+                upgrades: 0,
+                quests: 0,
+                builder_base: 0,
+                ...(parsed.seasonPass.pointsBySource ?? {}),
+              },
             }
           : createInitialSeasonPassState(),
         clanCastleReinforcements: parsed.clanCastleReinforcements
@@ -426,6 +433,13 @@ export function importSaveJson(raw: string): GameState | null {
             ...parsed.seasonPass,
             claimedFree: Array.isArray(parsed.seasonPass.claimedFree) ? parsed.seasonPass.claimedFree : [],
             claimedGold: Array.isArray(parsed.seasonPass.claimedGold) ? parsed.seasonPass.claimedGold : [],
+            pointsBySource: {
+              raids: 0,
+              upgrades: 0,
+              quests: 0,
+              builder_base: 0,
+              ...(parsed.seasonPass.pointsBySource ?? {}),
+            },
           }
         : createInitialSeasonPassState(),
       clanCastleReinforcements: parsed.clanCastleReinforcements

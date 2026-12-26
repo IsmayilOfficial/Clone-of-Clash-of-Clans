@@ -388,12 +388,15 @@ export interface SeasonPassTierDef {
   gold: SeasonPassReward;
 }
 
+export type SeasonPointSource = 'raids' | 'upgrades' | 'quests' | 'builder_base';
+
 export interface SeasonPassState {
   seasonNumber: number;
   points: number;
   goldPassUnlocked: boolean;
   claimedFree: number[];
   claimedGold: number[];
+  pointsBySource?: Partial<Record<SeasonPointSource, number>>;
 }
 
 export interface GameState {

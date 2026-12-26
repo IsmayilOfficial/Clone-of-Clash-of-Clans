@@ -336,7 +336,7 @@ export function BuilderBaseView({
       const curBB = prev.builderBase ?? createInitialBuilderBaseState();
       return {
         ...prev,
-        seasonPass: addSeasonPassPoints(prev.seasonPass, 20 + stars * 10),
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 20 + stars * 10, 'builder_base'),
         builderBase: {
           ...curBB,
           builderGold: curBB.builderGold + gold,
@@ -666,7 +666,7 @@ export function BuilderBaseView({
       const nextLv = target.level + 1;
       return {
         ...prev,
-        seasonPass: addSeasonPassPoints(prev.seasonPass, 15),
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 15, 'builder_base'),
         builderBase: {
           ...curBB,
           builderHallLevel: target.type === 'builder_hall' ? nextLv : curBB.builderHallLevel,

@@ -17,6 +17,7 @@ import type {
   QueenSkinId,
   SeasonPassState,
   SeasonPassTierDef,
+  SeasonPointSource,
   SpellCounts,
   SpellDefinition,
   SpellLevels,
@@ -1374,19 +1375,61 @@ export function createInitialSeasonPassState(): SeasonPassState {
     goldPassUnlocked: false,
     claimedFree: [],
     claimedGold: [],
+    pointsBySource: {
+      raids: 0,
+      upgrades: 0,
+      quests: 0,
+      builder_base: 0,
+    },
   };
 }
 
 export function addSeasonPassPoints(
   current: SeasonPassState | undefined,
-  amount: number
+  amount: number,
+  source?: SeasonPointSource
 ): SeasonPassState {
   const base = current ?? createInitialSeasonPassState();
-  if (amount <= 0) return base;
+  const delta = Math.round(amount);
+  if (delta <= 0) return base;
+  const nextSources = source
+    ? {
+        raids: 0,
+        upgrades: 0,
+        quests: 0,
+        builder_base: 0,
+        ...(base.pointsBySource ?? {}),
+        [source]: (base.pointsBySource?.[source] ?? 0) + delta,
+      }
+    : base.pointsBySource;
   return {
     ...base,
-    points: Math.min(SEASON_PASS_MAX_POINTS, base.points + Math.round(amount)),
+    points: Math.min(SEASON_PASS_MAX_POINTS, base.points + delta),
+    pointsBySource: nextSources,
   };
+}
+
+export function getNextSeasonPassTier(sp: SeasonPassState | undefined): {
+  currentTierNumber: number;
+  nextTier: SeasonPassTierDef | null;
+  overallPct: number;
+  tierPct: number;
+} {
+  const pass = sp ?? createInitialSeasonPassState();
+  const overallPct = Math.min(100, Math.round((pass.points / SEASON_PASS_MAX_POINTS) * 100));
+  let currentTierNumber = 0;
+  let prevRequired = 0;
+  for (const tier of SEASON_PASS_TIERS) {
+    if (pass.points >= tier.requiredPoints) {
+      currentTierNumber = tier.tier;
+      prevRequired = tier.requiredPoints;
+    } else {
+      const span = Math.max(1, tier.requiredPoints - prevRequired);
+      const tierPct = Math.min(100, Math.max(0, Math.round(((pass.points - prevRequired) / span) * 100)));
+      return { currentTierNumber, nextTier: tier, overallPct, tierPct };
+    }
+  }
+  return { currentTierNumber, nextTier: null, overallPct: 100, tierPct: 100 };
 }
 
 export function getUnclaimedSeasonPassCount(sp: SeasonPassState | undefined): number {

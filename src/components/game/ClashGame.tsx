@@ -636,7 +636,7 @@ export function ClashGame({
       ...prev,
       gold: def.costResource === 'gold' ? prev.gold - cost : prev.gold,
       elixir: def.costResource === 'elixir' ? prev.elixir - cost : prev.elixir,
-      seasonPass: addSeasonPassPoints(prev.seasonPass, 20),
+      seasonPass: addSeasonPassPoints(prev.seasonPass, 20, 'upgrades'),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: [
         ...prev.buildings,
@@ -701,7 +701,7 @@ export function ClashGame({
       ...prev,
       gold: def.costResource === 'gold' ? prev.gold - cost : prev.gold,
       elixir: def.costResource === 'elixir' ? prev.elixir - cost : prev.elixir,
-      seasonPass: addSeasonPassPoints(prev.seasonPass, 20),
+      seasonPass: addSeasonPassPoints(prev.seasonPass, 20, 'upgrades'),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: prev.buildings.map((item) =>
         item.id === id
@@ -1615,7 +1615,7 @@ export function ClashGame({
         elixir: Math.min(maxElixir, prev.elixir + q.rewardElixir),
         gems: prev.gems + q.rewardGems,
         magicItems: nextMagic,
-        seasonPass: addSeasonPassPoints(prev.seasonPass, 35),
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 35, 'quests'),
         dailyQuests: {
           ...prev.dailyQuests,
           claimedIds: [...prev.dailyQuests.claimedIds, questId],
@@ -1647,7 +1647,7 @@ export function ClashGame({
         elixir: Math.min(maxElixir, prev.elixir + a.rewardElixir),
         gems: prev.gems + a.rewardGems,
         magicItems: nextMagic,
-        seasonPass: addSeasonPassPoints(prev.seasonPass, 60),
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 60, 'quests'),
         stats: {
           ...prev.stats,
           claimedAchievements: [...prev.stats.claimedAchievements, achId],
@@ -1675,7 +1675,7 @@ export function ClashGame({
         },
         starBonusStars: 0,
         starBonusChestsClaimed: prev.starBonusChestsClaimed + 1,
-        seasonPass: addSeasonPassPoints(prev.seasonPass, 50),
+        seasonPass: addSeasonPassPoints(prev.seasonPass, 50, 'quests'),
       };
     });
     onPushNotification(
@@ -1896,7 +1896,8 @@ export function ClashGame({
       warLeague: nextWar,
       seasonPass: addSeasonPassPoints(
         prev.seasonPass,
-        summary.isDefense ? (summary.victory ? 10 : 0) : summary.stars * 15 + (summary.victory ? 20 : 0)
+        summary.isDefense ? (summary.victory ? 10 : 0) : summary.stars * 15 + (summary.victory ? 20 : 0),
+        'raids'
       ),
       wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
       totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
