@@ -26,7 +26,26 @@ export type BuildingType =
   | 'x_bow'
   | 'laboratory'
   | 'eagle_artillery'
-  | 'bomb_tower';
+  | 'bomb_tower'
+  | 'builder_hall'
+  | 'double_cannon'
+  | 'multi_mortar'
+  | 'crusher'
+  | 'gem_mine'
+  | 'clock_tower'
+  | 'battle_hut';
+
+export interface BuilderBaseState {
+  builderHallLevel: number;
+  builderGold: number;
+  builderElixir: number;
+  trophiesBB: number;
+  ottoUnlocked: boolean;
+  clockTowerBoostEndsAt: number | null;
+  battleMachineLevel: number;
+  activeStage: 1 | 2;
+  buildings: BuildingInstance[];
+}
 
 export type TroopType =
   | 'barbarian'
@@ -271,7 +290,7 @@ export interface BattleReplayBuilding {
 export interface BattleReplayEvent {
   t: number; // seconds from battle start
   kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
-  unitType?: TroopType | 'king' | 'queen' | 'warden';
+  unitType?: TroopType | 'king' | 'queen' | 'warden' | 'skeleton' | 'bat' | 'battle_machine';
   skinId?: KingSkinId | QueenSkinId;
   isSuper?: boolean;
   isEnemy?: boolean;
@@ -350,6 +369,7 @@ export interface GameState {
   warMedals: number;
   trophies: number;
   buildings: BuildingInstance[];
+  builderBase?: BuilderBaseState;
   obstacles: ObstacleInstance[];
   army: ArmyCounts;
   troopLevels: TroopLevels;
@@ -415,7 +435,7 @@ export interface EnemyBaseTemplate {
   }>;
 }
 
-export type AndroidScreen = 'home' | 'game' | 'clan' | 'recents';
+export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'recents';
 
 export type LightingMode = 'auto' | 'day' | 'night';
 
@@ -442,12 +462,18 @@ export interface HomeWidgetSettings {
   widgets: HomeWidgetConfig[];
 }
 
+export type NotificationTone = 'chime' | 'bell' | 'crystal' | 'radar' | 'silent';
+
 export interface AndroidNotification {
   id: string;
   title: string;
   body: string;
-  action?: 'village' | 'quests' | 'army';
+  action?: 'village' | 'quests' | 'army' | 'builder_base';
   createdAt: number;
+}
+
+export interface NotificationHistoryItem extends AndroidNotification {
+  read: boolean;
 }
 
 export interface RaidBuildingState {
@@ -479,7 +505,7 @@ export interface RaidBuildingState {
 
 export interface RaidUnitState {
   id: string;
-  type: TroopType | 'king' | 'queen' | 'warden';
+  type: TroopType | 'king' | 'queen' | 'warden' | 'skeleton' | 'bat' | 'battle_machine';
   skinId?: KingSkinId | QueenSkinId;
   heroLevel?: number;
   isSuper?: boolean;

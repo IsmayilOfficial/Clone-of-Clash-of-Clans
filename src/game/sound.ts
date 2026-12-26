@@ -1,12 +1,19 @@
+import type { NotificationTone } from './types';
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private muted = false;
   private musicEnabled = false;
   private musicTimer: number | null = null;
   private musicStep = 0;
+  private notificationTone: NotificationTone = 'chime';
 
   setMuted(muted: boolean) {
     this.muted = muted;
+  }
+
+  setNotificationTone(tone: NotificationTone) {
+    this.notificationTone = tone;
   }
 
   setMusicEnabled(enabled: boolean) {
@@ -327,7 +334,39 @@ class SoundEngine {
     this.tone(110, 38, 0.3, 'sawtooth', 0.06);
   }
 
-  playNotification() {
+  playSwarmSpawn() {
+    this.tone(420, 680, 0.14, 'triangle', 0.055, 0);
+    this.tone(560, 880, 0.12, 'sine', 0.045, 0.05);
+    this.noise(0.12, 2200, 0.035, 0.02);
+  }
+
+  playHammerSlam() {
+    this.tone(180, 48, 0.28, 'sawtooth', 0.085);
+    this.tone(720, 260, 0.18, 'triangle', 0.055, 0.02);
+    this.noise(0.22, 1800, 0.075, 0.01);
+  }
+
+  playNotification(overrideTone?: NotificationTone) {
+    const tone = overrideTone ?? this.notificationTone;
+    if (tone === 'silent') return;
+    if (tone === 'bell') {
+      this.tone(784, 784, 0.26, 'sine', 0.06, 0);
+      this.tone(1046.5, 1046.5, 0.34, 'triangle', 0.048, 0.09);
+      return;
+    }
+    if (tone === 'crystal') {
+      this.tone(1046.5, 1318.5, 0.14, 'sine', 0.05, 0);
+      this.tone(1318.5, 1568, 0.16, 'sine', 0.045, 0.07);
+      this.tone(1568, 2093, 0.22, 'triangle', 0.038, 0.14);
+      return;
+    }
+    if (tone === 'radar') {
+      this.tone(920, 920, 0.1, 'square', 0.028, 0);
+      this.tone(920, 920, 0.1, 'square', 0.028, 0.14);
+      this.tone(1240, 1240, 0.14, 'triangle', 0.04, 0.28);
+      return;
+    }
+    // default 'chime'
     this.tone(659, 880, 0.12, 'sine', 0.05);
     this.tone(880, 1175, 0.16, 'sine', 0.04, 0.08);
   }

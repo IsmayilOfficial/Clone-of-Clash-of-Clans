@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AndroidShell } from './components/android/AndroidShell';
 import { ClanSocialApp } from './components/android/ClanSocialApp';
+import { BuilderBaseView } from './components/game/BuilderBaseView';
 import { ClashGame } from './components/game/ClashGame';
 import { ReplayModal } from './components/game/ReplayModal';
 import { generateClanReply } from './game/campaign';
@@ -45,6 +46,7 @@ import type {
   BattleReplay,
   ClanChatMessage,
   GameState,
+  NotificationTone,
   SpellType,
   TroopType,
 } from './game/types';
@@ -55,6 +57,7 @@ export default function App() {
     const loaded = loadAndroidPrefs();
     sound.setMuted(loaded.muted);
     sound.setMusicEnabled(loaded.musicEnabled);
+    sound.setNotificationTone(loaded.notificationTone);
     return loaded;
   });
 
@@ -98,15 +101,20 @@ export default function App() {
   }, []);
 
   const pushNotification = useCallback(
-    (title: string, body: string, action?: 'village' | 'quests' | 'army') => {
+    (title: string, body: string, action?: 'village' | 'quests' | 'army' | 'builder_base') => {
       sound.playNotification();
-      setNotification({
-        id: `n-${Date.now()}`,
+      const item: AndroidNotification = {
+        id: `n-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         title,
         body,
         action,
         createdAt: Date.now(),
-      });
+      };
+      setNotification(item);
+      setPrefs((p) => ({
+        ...p,
+        notificationHistory: [{ ...item, read: false }, ...p.notificationHistory].slice(0, 30),
+      }));
       logActivity(action === 'army' ? 'army' : action === 'quests' ? 'magic' : 'build', title, body);
       if (notifTimerRef.current) window.clearTimeout(notifTimerRef.current);
       notifTimerRef.current = window.setTimeout(() => setNotification(null), 4500);
@@ -139,10 +147,11 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [gameState]);
 
-  // Sync audio & music prefs
+  // Sync audio, music & alert tone prefs
   useEffect(() => {
     sound.setMuted(prefs.muted);
     sound.setMusicEnabled(prefs.musicEnabled);
+    sound.setNotificationTone(prefs.notificationTone);
     saveAndroidPrefs(prefs);
   }, [prefs]);
 
@@ -310,6 +319,11 @@ export default function App() {
     setScreen('clan');
   };
 
+  const handleLaunchBuilderBase = () => {
+    sound.playOpenApp();
+    setScreen('builder_base');
+  };
+
   const handleSendClanMessage = useCallback(
     (text: string, kind: ClanChatMessage['kind'], replay?: BattleReplay) => {
       sound.playTap();
@@ -422,13 +436,31 @@ export default function App() {
 
   const handleNotificationClick = (notif: AndroidNotification) => {
     setNotification(null);
+    setPrefs((p) => ({
+      ...p,
+      notificationHistory: p.notificationHistory.map((item) =>
+        item.id === notif.id ? { ...item, read: true } : item
+      ),
+    }));
     sound.playOpenApp();
+    if (notif.action === 'builder_base') {
+      setScreen('builder_base');
+      return;
+    }
     setGameRunning(true);
     setScreen('game');
     setGameMode('village');
     if (notif.action === 'quests' || notif.action === 'army') {
       setOpenDrawerSignal(notif.action);
     }
+  };
+
+  const handleNotificationToneChange = (tone: NotificationTone) => {
+    sound.setNotificationTone(tone);
+    if (tone !== 'silent') {
+      sound.playNotification(tone);
+    }
+    setPrefs((p) => ({ ...p, notificationTone: tone }));
   };
 
   const handleHomeHarvestResource = useCallback(
@@ -747,6 +779,28 @@ export default function App() {
       }}
       onHarvestResource={handleHomeHarvestResource}
       onFinishBuilderWithGems={handleHomeFinishBuilder}
+      onLaunchBuilderBase={handleLaunchBuilderBase}
+      notificationHistory={prefs.notificationHistory}
+      notificationTone={prefs.notificationTone}
+      onNotificationToneChange={handleNotificationToneChange}
+      onMarkAllNotificationsRead={() => {
+        sound.playTap();
+        setPrefs((p) => ({
+          ...p,
+          notificationHistory: p.notificationHistory.map((item) => ({ ...item, read: true })),
+        }));
+      }}
+      onClearNotifications={() => {
+        sound.playTap();
+        setPrefs((p) => ({ ...p, notificationHistory: [] }));
+      }}
+      onDeleteNotification={(id) => {
+        sound.playTap();
+        setPrefs((p) => ({
+          ...p,
+          notificationHistory: p.notificationHistory.filter((item) => item.id !== id),
+        }));
+      }}
       clanContent={
         <ClanSocialApp
           state={gameState}
@@ -757,6 +811,18 @@ export default function App() {
           }}
           onRequestReinforcements={handleClanRequestReinforcements}
           onBackHome={() => {
+            sound.playTap();
+            setScreen('home');
+          }}
+        />
+      }
+      builderBaseContent={
+        <BuilderBaseView
+          state={gameState}
+          setState={setGameState}
+          onNotify={notify}
+          onPushNotification={pushNotification}
+          onExit={() => {
             sound.playTap();
             setScreen('home');
           }}

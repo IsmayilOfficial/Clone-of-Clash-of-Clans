@@ -1,7 +1,7 @@
 import type { KingSkinId, QueenSkinId, TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
-  type: TroopType | 'king' | 'queen' | 'warden';
+  type: TroopType | 'king' | 'queen' | 'warden' | 'skeleton' | 'bat' | 'battle_machine';
   facing?: number;
   isEnemy?: boolean;
   isSuper?: boolean;
@@ -624,6 +624,67 @@ export function TroopSprite({
           <circle cx="37.5" cy="21" r="1.7" fill="#0f172a" />
           {/* Spin slash arc accent */}
           <path d="M12 46 Q34 58 56 44" fill="none" stroke="#fb923c" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
+        </svg>
+      );
+
+    case 'skeleton':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="11" ry="4" fill="#0f172a" opacity="0.4" />
+          {/* Tiny bone sword */}
+          <line x1="40" y1="38" x2="54" y2="24" stroke="#e2e8f0" strokeWidth="3.5" strokeLinecap="round" />
+          <line x1="38" y1="34" x2="46" y2="41" stroke="#64748b" strokeWidth="3" strokeLinecap="round" />
+          {/* Ribcage */}
+          <rect x="25" y="34" width="14" height="16" rx="3" fill="#e2e8f0" stroke="#1e293b" strokeWidth="2" />
+          <line x1="27" y1="39" x2="37" y2="39" stroke="#475569" strokeWidth="1.6" />
+          <line x1="27" y1="44" x2="37" y2="44" stroke="#475569" strokeWidth="1.6" />
+          {/* Skull */}
+          <circle cx="32" cy="23" r="11" fill="#f8fafc" stroke="#1e293b" strokeWidth="2.2" />
+          <circle cx="28" cy="22" r="2.6" fill="#0f172a" />
+          <circle cx="36" cy="22" r="2.6" fill="#0f172a" />
+          <rect x="28" y="29" width="8" height="4" rx="1.5" fill="#cbd5e1" stroke="#1e293b" strokeWidth="1.4" />
+        </svg>
+      );
+
+    case 'bat':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="55" rx="10" ry="3.5" fill="#0f172a" opacity="0.28" />
+          {/* Left & Right Wings */}
+          <path d="M26 28 Q10 12 6 30 Q16 28 24 38 Z" fill="#581c87" stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
+          <path d="M38 28 Q54 12 58 30 Q48 28 40 38 Z" fill="#581c87" stroke="#0f172a" strokeWidth="2" strokeLinejoin="round" />
+          {/* Body & Ears */}
+          <ellipse cx="32" cy="30" rx="9" ry="11" fill="#3b0764" stroke="#0f172a" strokeWidth="2" />
+          <polygon points="24,22 21,11 29,19" fill="#581c87" stroke="#0f172a" strokeWidth="1.8" />
+          <polygon points="40,22 43,11 35,19" fill="#581c87" stroke="#0f172a" strokeWidth="1.8" />
+          {/* Glowing Eyes */}
+          <circle cx="28.5" cy="26" r="2" fill="#e879f9" />
+          <circle cx="35.5" cy="26" r="2" fill="#e879f9" />
+          <polygon points="29,33 31,37 33,33" fill="#f8fafc" />
+        </svg>
+      );
+
+    case 'battle_machine':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="36" cy="60" rx="22" ry="7" fill="#0f172a" opacity="0.48" />
+          {abilityActive && (
+            <circle cx="36" cy="36" r="30" fill="none" stroke="#38bdf8" strokeWidth="3.5" strokeDasharray="7 5" opacity="0.9" />
+          )}
+          {/* Electric Hammer */}
+          <line x1="48" y1="42" x2="62" y2="18" stroke="#78350f" strokeWidth="4.5" strokeLinecap="round" />
+          <rect x="52" y="10" width="16" height="11" rx="2.5" fill={abilityActive ? '#38bdf8' : '#64748b'} stroke="#0f172a" strokeWidth="2.2" transform="rotate(-30 60 15)" />
+          {/* Armored Mech Chassis */}
+          <rect x="19" y="28" width="34" height="28" rx="7" fill="#334155" stroke="#0f172a" strokeWidth="2.6" />
+          <rect x="24" y="34" width="24" height="14" rx="4" fill="#1e293b" stroke="#fbbf24" strokeWidth="2" />
+          {/* Glowing Core */}
+          <circle cx="36" cy="41" r="5" fill={abilityActive ? '#7dd3fc' : '#f59e0b'} />
+          {/* Pilot Head / Master Builder */}
+          <circle cx="36" cy="21" r="10" fill="#fed7aa" stroke="#451a03" strokeWidth="2.2" />
+          <path d="M25 20 Q36 8 47 20" fill="#4f46e5" stroke="#1e1b4b" strokeWidth="2" />
+          <circle cx="32.5" cy="20" r="1.7" fill="#0f172a" />
+          <circle cx="39.5" cy="20" r="1.7" fill="#0f172a" />
+          <path d="M29 26 Q36 31 43 26" stroke="#78350f" strokeWidth="3" fill="none" strokeLinecap="round" />
         </svg>
       );
     }

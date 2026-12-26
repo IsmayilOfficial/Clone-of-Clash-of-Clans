@@ -1,6 +1,7 @@
 import {
   createEmptyDailyQuests,
   createInitialArmy,
+  createInitialBuilderBaseState,
   createInitialGameState,
   createInitialSpellLevels,
   createInitialSpells,
@@ -20,6 +21,8 @@ import type {
   HomeWidgetSettings,
   HomeWidgetStyle,
   LightingMode,
+  NotificationHistoryItem,
+  NotificationTone,
 } from './types';
 
 const PREFS_KEY = 'fm_android_prefs_v2';
@@ -29,6 +32,7 @@ const VALID_WALLPAPERS: AndroidWallpaper[] = ['emerald', 'baku_sunset', 'midnigh
 const VALID_ACCENTS: AndroidAccentTheme[] = ['amber', 'emerald', 'sky', 'rose', 'violet'];
 const VALID_WIDGET_IDS: HomeWidgetId[] = ['resources', 'builders', 'army_lab', 'village_overview'];
 const VALID_WIDGET_STYLES: HomeWidgetStyle[] = ['glass', 'obsidian', 'tinted'];
+const VALID_NOTIFICATION_TONES: NotificationTone[] = ['chime', 'bell', 'crystal', 'radar', 'silent'];
 
 export const DEFAULT_HOME_WIDGET_SETTINGS: HomeWidgetSettings = {
   style: 'glass',
@@ -88,6 +92,8 @@ export interface AndroidPrefs {
   wallpaper: AndroidWallpaper;
   accentTheme: AndroidAccentTheme;
   widgetSettings: HomeWidgetSettings;
+  notificationTone: NotificationTone;
+  notificationHistory: NotificationHistoryItem[];
 }
 
 export function loadAndroidPrefs(): AndroidPrefs {
@@ -100,11 +106,21 @@ export function loadAndroidPrefs(): AndroidPrefs {
     wallpaper: 'emerald',
     accentTheme: 'amber',
     widgetSettings: sanitizeWidgetSettings(),
+    notificationTone: 'chime',
+    notificationHistory: [],
   };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<AndroidPrefs>;
+    const rawHistory = Array.isArray(parsed.notificationHistory)
+      ? parsed.notificationHistory
+          .filter(
+            (n): n is NotificationHistoryItem =>
+              Boolean(n && typeof n.id === 'string' && typeof n.title === 'string' && typeof n.body === 'string')
+          )
+          .slice(0, 30)
+      : [];
     return {
       muted: Boolean(parsed.muted),
       musicEnabled: Boolean(parsed.musicEnabled),
@@ -116,6 +132,11 @@ export function loadAndroidPrefs(): AndroidPrefs {
       accentTheme:
         parsed.accentTheme && VALID_ACCENTS.includes(parsed.accentTheme) ? parsed.accentTheme : 'amber',
       widgetSettings: sanitizeWidgetSettings(parsed.widgetSettings),
+      notificationTone:
+        parsed.notificationTone && VALID_NOTIFICATION_TONES.includes(parsed.notificationTone)
+          ? parsed.notificationTone
+          : 'chime',
+      notificationHistory: rawHistory,
     };
   } catch {
     return defaults;
@@ -274,6 +295,10 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
           Array.isArray(parsed.clanChat) && parsed.clanChat.length > 0
             ? parsed.clanChat.slice(-60)
             : base.clanChat,
+        builderBase:
+          parsed.builderBase && Array.isArray(parsed.builderBase.buildings) && parsed.builderBase.buildings.length > 0
+            ? { ...createInitialBuilderBaseState(), ...parsed.builderBase }
+            : createInitialBuilderBaseState(),
         trainingQueue,
         lastSavedAt: now,
       },
@@ -413,6 +438,10 @@ export function importSaveJson(raw: string): GameState | null {
         Array.isArray(parsed.clanChat) && parsed.clanChat.length > 0
           ? parsed.clanChat.slice(-60)
           : base.clanChat,
+      builderBase:
+        parsed.builderBase && Array.isArray(parsed.builderBase.buildings) && parsed.builderBase.buildings.length > 0
+          ? { ...createInitialBuilderBaseState(), ...parsed.builderBase }
+          : createInitialBuilderBaseState(),
       lastSavedAt: now,
     };
     saveGameState(next);

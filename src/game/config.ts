@@ -1,5 +1,6 @@
 import type {
   ArmyCounts,
+  BuilderBaseState,
   BuildingDefinition,
   BuildingInstance,
   BuildingType,
@@ -598,6 +599,141 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     splashRadius: 1.4,
     canTargetAir: true,
     unlockTH: 5,
+  },
+  builder_hall: {
+    type: 'builder_hall',
+    name: 'Builder Hall',
+    shortDesc: 'Gecə kəndinin mərkəzi binası. İkinci mərhələni və yeni tikililəri açır.',
+    category: 'core',
+    width: 2,
+    height: 2,
+    costResource: 'gold',
+    baseCost: 2000,
+    costMultiplier: 1.5,
+    baseBuildTime: 10,
+    baseHp: 1200,
+    hpPerLevel: 300,
+    maxLevel: 5,
+    maxCountByTH: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+    unlockTH: 1,
+  },
+  double_cannon: {
+    type: 'double_cannon',
+    name: 'İkiqat Top',
+    shortDesc: 'Sürətli cüt atəş açan gecə kəndi topu.',
+    category: 'defense',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 1200,
+    costMultiplier: 1.5,
+    baseBuildTime: 8,
+    baseHp: 520,
+    hpPerLevel: 120,
+    maxLevel: 5,
+    maxCountByTH: { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 3 },
+    damage: 34,
+    range: 3.8,
+    fireInterval: 0.6,
+    canTargetAir: false,
+    unlockTH: 1,
+  },
+  multi_mortar: {
+    type: 'multi_mortar',
+    name: 'Çoxlu Momyol',
+    shortDesc: 'Ardıcıl 4 mərmi ataraq geniş ərazini darmadağın edən gecə kəndi haubitsası.',
+    category: 'defense',
+    width: 2,
+    height: 2,
+    costResource: 'gold',
+    baseCost: 2500,
+    costMultiplier: 1.55,
+    baseBuildTime: 10,
+    baseHp: 920,
+    hpPerLevel: 210,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 1, 5: 2, 6: 2, 7: 2, 8: 2 },
+    damage: 48,
+    range: 5.5,
+    fireInterval: 2.8,
+    splashRadius: 2.0,
+    canTargetAir: false,
+    unlockTH: 2,
+  },
+  crusher: {
+    type: 'crusher',
+    name: 'Dağıdıcı Pres',
+    shortDesc: 'Üzərinə gələn düşmən qoşunlarını əzərək məhv edən gecə kəndi tələ-presi.',
+    category: 'defense',
+    width: 2,
+    height: 2,
+    costResource: 'gold',
+    baseCost: 1800,
+    costMultiplier: 1.5,
+    baseBuildTime: 8,
+    baseHp: 1100,
+    hpPerLevel: 250,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2, 7: 2, 8: 2 },
+    damage: 180,
+    range: 1.5,
+    fireInterval: 2.2,
+    splashRadius: 1.8,
+    canTargetAir: false,
+    unlockTH: 2,
+  },
+  gem_mine: {
+    type: 'gem_mine',
+    name: 'Daş Mədəni',
+    shortDesc: 'Zamanla pulsuz sehrli daşlar istehsal edən gecə kəndi mədəni.',
+    category: 'resource',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 3000,
+    costMultiplier: 1.6,
+    baseBuildTime: 12,
+    baseHp: 400,
+    hpPerLevel: 90,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+    productionPerMinute: 1,
+    collectorCapacity: 24,
+    unlockTH: 3,
+  },
+  clock_tower: {
+    type: 'clock_tower',
+    name: 'Saat Qülləsi',
+    shortDesc: 'Gecə kəndində tikinti, tədqiqat və resurs yığımını 10× sürətləndirir.',
+    category: 'core',
+    width: 1,
+    height: 1,
+    costResource: 'gold',
+    baseCost: 1500,
+    costMultiplier: 1.5,
+    baseBuildTime: 7,
+    baseHp: 450,
+    hpPerLevel: 100,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+    unlockTH: 2,
+  },
+  battle_hut: {
+    type: 'battle_hut',
+    name: 'Battle Machine Yuvası',
+    shortDesc: 'Döyüş Maşını (Battle Machine) qəhrəmanını bərpa edir və OTTO bot köməkçisini saxlayır.',
+    category: 'army',
+    width: 2,
+    height: 2,
+    costResource: 'gold',
+    baseCost: 2200,
+    costMultiplier: 1.5,
+    baseBuildTime: 9,
+    baseHp: 750,
+    hpPerLevel: 180,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
+    unlockTH: 3,
   },
 };
 
@@ -1380,6 +1516,15 @@ export function getSpellScaledStats(type: SpellType, level: number) {
     const dur = Number((def.duration + (lv - 1) * 0.6).toFixed(1));
     return { powerLabel: `+${spdPct}% Sürət`, powerValue: 1 + spdPct / 100, speedMult: 1 + spdPct / 100, duration: dur, upgradeCost, researchTimeSec };
   }
+  if (type === 'skeleton_spell') {
+    const count = 5 + lv * 2;
+    return { powerLabel: `${count} iskelet`, powerValue: count, duration: def.duration, upgradeCost, researchTimeSec };
+  }
+  if (type === 'bat_wave') {
+    const count = 4 + lv * 2;
+    const dur = Number((def.duration + (lv - 1) * 0.6).toFixed(1));
+    return { powerLabel: `${count}+ yarasa`, powerValue: count, duration: dur, upgradeCost, researchTimeSec };
+  }
   const dps = 28 + (lv - 1) * 9;
   return { powerLabel: `${dps} zəhər/impuls`, powerValue: dps, duration: def.duration, upgradeCost, researchTimeSec };
 }
@@ -1798,6 +1943,28 @@ export function snapshotBuildingPositions(
   return positions;
 }
 
+export function createInitialBuilderBaseState(): BuilderBaseState {
+  return {
+    builderHallLevel: 3,
+    builderGold: 3500,
+    builderElixir: 3500,
+    trophiesBB: 1250,
+    ottoUnlocked: true,
+    clockTowerBoostEndsAt: null,
+    battleMachineLevel: 2,
+    activeStage: 1,
+    buildings: [
+      { id: 'bb-bh', type: 'builder_hall', level: 3, x: 5, y: 3, storedResource: 0, buildEndsAt: null },
+      { id: 'bb-dc1', type: 'double_cannon', level: 2, x: 3, y: 4, storedResource: 0, buildEndsAt: null },
+      { id: 'bb-mm1', type: 'multi_mortar', level: 1, x: 7, y: 2, storedResource: 0, buildEndsAt: null },
+      { id: 'bb-cr1', type: 'crusher', level: 1, x: 5, y: 5, storedResource: 0, buildEndsAt: null },
+      { id: 'bb-gm1', type: 'gem_mine', level: 2, x: 1, y: 2, storedResource: 4, buildEndsAt: null },
+      { id: 'bb-ct1', type: 'clock_tower', level: 1, x: 9, y: 4, storedResource: 0, buildEndsAt: null },
+      { id: 'bb-bhut1', type: 'battle_hut', level: 1, x: 2, y: 3, storedResource: 0, buildEndsAt: null },
+    ],
+  };
+}
+
 export function createInitialGameState(): GameState {
   const buildings: BuildingInstance[] = [
     { id: 'b-th', type: 'town_hall', level: 5, x: 5, y: 3, storedResource: 0, buildEndsAt: null },
@@ -1857,6 +2024,7 @@ export function createInitialGameState(): GameState {
     warMedals: 0,
     trophies: 155,
     buildings,
+    builderBase: createInitialBuilderBaseState(),
     obstacles,
     army: createInitialArmy(),
     troopLevels: createInitialTroopLevels(),
@@ -1983,6 +2151,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'mortar', level: 2, x: 5, y: 5 },
       { type: 'air_defense', level: 1, x: 6, y: 1 },
       { type: 'wizard_tower', level: 1, x: 8, y: 5 },
+      { type: 'bomb_tower', level: 1, x: 2, y: 5 },
       { type: 'air_sweeper', level: 1, x: 6, y: 5 },
       { type: 'x_bow', level: 1, x: 8, y: 4, xbowMode: 'air_ground' },
       { type: 'clan_castle', level: 2, x: 2, y: 3 },
@@ -2022,6 +2191,7 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'archer_tower', level: 3, x: 8, y: 5 },
       { type: 'air_defense', level: 2, x: 5, y: 1 },
       { type: 'wizard_tower', level: 2, x: 6, y: 5 },
+      { type: 'bomb_tower', level: 2, x: 4, y: 1 },
       { type: 'air_sweeper', level: 2, x: 8, y: 3 },
       { type: 'inferno_tower', level: 1, x: 3, y: 4, infernoMode: 'single' },
       { type: 'x_bow', level: 1, x: 3, y: 3, xbowMode: 'air_ground' },

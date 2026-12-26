@@ -712,5 +712,122 @@ export function BuildingSprite({
           <circle cx="55" cy="33" r="1.8" fill="#0284c7" />
         </svg>
       );
+
+    case 'builder_hall':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="84" rx="40" ry="12" fill="#0b1024" opacity="0.6" />
+          <rect x="18" y="48" width="64" height="34" rx="5" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+          <rect x="24" y="54" width="52" height="24" rx="3" fill="#64748b" />
+          {/* Dark slate pitched night roof */}
+          <polygon points="10,50 50,16 90,50 80,55 50,28 20,55" fill="#1e293b" stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
+          <polygon points="22,46 50,22 78,46" fill={level >= 4 ? '#4f46e5' : '#312e81'} />
+          {/* Glowing timber door & hammer crest */}
+          <rect x="40" y="60" width="20" height="22" rx="4" fill="#3b2110" stroke="#f59e0b" strokeWidth="2" />
+          <circle cx="50" cy="37" r="9" fill="#0f172a" stroke="#fbbf24" strokeWidth="2" />
+          <line x1="46" y1="41" x2="54" y2="33" stroke="#94a3b8" strokeWidth="3" strokeLinecap="round" />
+          <rect x="51" y="30" width="7" height="5" rx="1" fill="#fbbf24" transform="rotate(-40 54 32)" />
+          {/* Lanterns */}
+          <circle cx="28" cy="64" r="3.5" fill="#38bdf8" />
+          <circle cx="72" cy="64" r="3.5" fill="#38bdf8" />
+        </svg>
+      );
+
+    case 'double_cannon':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="34" ry="12" fill="#0b1024" opacity="0.58" />
+          <polygon points="20,70 30,52 70,52 80,70 68,80 32,80" fill="#334155" stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
+          <circle cx="50" cy="54" r="20" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+          <g transform={`rotate(${aimAngle} 50 50)`}>
+            <rect x="42" y="36" width="38" height="10" rx="4" fill="#1e293b" stroke="#0f172a" strokeWidth="2.2" />
+            <rect x="42" y="52" width="38" height="10" rx="4" fill="#1e293b" stroke="#0f172a" strokeWidth="2.2" />
+            <rect x="74" y="35" width="7" height="12" rx="2" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
+            <rect x="74" y="51" width="7" height="12" rx="2" fill="#fbbf24" stroke="#78350f" strokeWidth="1.4" />
+          </g>
+          <circle cx="50" cy="50" r="8" fill="#64748b" stroke="#fbbf24" strokeWidth="2" />
+        </svg>
+      );
+
+    case 'multi_mortar':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="80" rx="36" ry="12" fill="#0b1024" opacity="0.6" />
+          <polygon points="18,72 28,48 72,48 82,72 70,82 30,82" fill="#1e293b" stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
+          {/* 4-barrel heavy cluster */}
+          <rect x="30" y="26" width="16" height="34" rx="5" fill="#334155" stroke="#0f172a" strokeWidth="2.2" />
+          <rect x="54" y="26" width="16" height="34" rx="5" fill="#334155" stroke="#0f172a" strokeWidth="2.2" />
+          <rect x="42" y="20" width="16" height="36" rx="5" fill="#475569" stroke="#0f172a" strokeWidth="2.2" />
+          <ellipse cx="38" cy="26" rx="6" ry="3" fill="#f97316" />
+          <ellipse cx="62" cy="26" rx="6" ry="3" fill="#f97316" />
+          <ellipse cx="50" cy="20" rx="6" ry="3" fill="#fbbf24" />
+          <rect x="28" y="52" width="44" height="9" rx="3" fill="#fbbf24" stroke="#78350f" strokeWidth="1.8" />
+        </svg>
+      );
+
+    case 'crusher':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="82" rx="36" ry="11" fill="#0b1024" opacity="0.62" />
+          {/* Corner timber posts */}
+          <rect x="20" y="24" width="10" height="54" rx="3" fill="#78350f" stroke="#291202" strokeWidth="2" />
+          <rect x="70" y="24" width="10" height="54" rx="3" fill="#78350f" stroke="#291202" strokeWidth="2" />
+          <rect x="18" y="20" width="64" height="10" rx="3" fill="#475569" stroke="#0f172a" strokeWidth="2" />
+          {/* Heavy stone slab suspended */}
+          <rect x="26" y="34" width="48" height="28" rx="4" fill="#64748b" stroke="#0f172a" strokeWidth="2.6" />
+          <line x1="28" y1="48" x2="72" y2="48" stroke="#94a3b8" strokeWidth="2" opacity="0.7" />
+          {/* Glowing slam base */}
+          <ellipse cx="50" cy="76" rx="22" ry="6" fill="#334155" stroke="#0f172a" strokeWidth="2" />
+          <ellipse cx="50" cy="76" rx="14" ry="3.5" fill="#f59e0b" opacity="0.55" />
+          <polygon points="44,40 56,40 50,56" fill="#fbbf24" stroke="#78350f" strokeWidth="1.6" />
+        </svg>
+      );
+
+    case 'gem_mine':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="82" rx="36" ry="11" fill="#0b1024" opacity="0.58" />
+          <polygon points="18,76 26,42 52,32 76,44 82,76" fill="#334155" stroke="#0f172a" strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M36,76 L36,52 Q50,42 64,52 L64,76 Z" fill="#0f172a" />
+          {/* Glowing emerald gems */}
+          <polygon points="42,68 48,48 56,52 54,70" fill="#10b981" stroke="#ecfdf5" strokeWidth="1.4" />
+          <polygon points="28,46 36,28 45,38 38,52" fill="#34d399" stroke="#ecfdf5" strokeWidth="1.4" />
+          <polygon points="58,42 68,24 75,38 66,48" fill="#10b981" stroke="#ecfdf5" strokeWidth="1.4" />
+          <line x1="20" y1="74" x2="80" y2="74" stroke="#94a3b8" strokeWidth="3" />
+          <circle cx="50" cy="54" r="3" fill="#a7f3d0" opacity="0.9" />
+        </svg>
+      );
+
+    case 'clock_tower':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="84" rx="34" ry="11" fill="#0b1024" opacity="0.58" />
+          <rect x="30" y="34" width="40" height="48" rx="4" fill="#475569" stroke="#0f172a" strokeWidth="2.5" />
+          <polygon points="22,36 50,10 78,36" fill="#0284c7" stroke="#0f172a" strokeWidth="2.4" strokeLinejoin="round" />
+          {/* Golden clock face */}
+          <circle cx="50" cy="50" r="15" fill="#fef3c7" stroke="#d97706" strokeWidth="3.2" />
+          <line x1="50" y1="50" x2="50" y2="40" stroke="#0f172a" strokeWidth="2.6" strokeLinecap="round" />
+          <line x1="50" y1="50" x2="58" y2="54" stroke="#0284c7" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="50" cy="50" r="2.2" fill="#d97706" />
+          {/* Gear accent */}
+          <circle cx="72" cy="70" r="8" fill="#fbbf24" stroke="#78350f" strokeWidth="2" />
+          <circle cx="72" cy="70" r="3.5" fill="#1e293b" />
+        </svg>
+      );
+
+    case 'battle_hut':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="84" rx="34" ry="11" fill="#0b1024" opacity="0.55" />
+          <rect x="24" y="48" width="52" height="32" rx="4" fill="#78350f" stroke="#291202" strokeWidth="2.4" />
+          <polygon points="16,52 50,20 84,52" fill="#4f46e5" stroke="#1e1b4b" strokeWidth="2.4" strokeLinejoin="round" />
+          <rect x="42" y="60" width="16" height="20" rx="3" fill="#1e293b" stroke="#fbbf24" strokeWidth="1.8" />
+          {/* OTTO antenna */}
+          <line x1="50" y1="20" x2="50" y2="10" stroke="#94a3b8" strokeWidth="3" />
+          <circle cx="50" cy="9" r="4" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.4" />
+          <circle cx="34" cy="64" r="4" fill="#fbbf24" />
+          <circle cx="66" cy="64" r="4" fill="#fbbf24" />
+        </svg>
+      );
   }
 }

@@ -36,9 +36,19 @@ import type {
   AndroidWallpaper,
   HomeWidgetSettings,
   LightingMode,
+  NotificationHistoryItem,
+  NotificationTone,
 } from '../../game/types';
 import { formatNumber } from '../../game/config';
 import { HomeWidgetsGrid, WidgetCustomizerModal, type HomeSnapshot } from './HomeWidgets';
+
+const NOTIFICATION_TONE_OPTIONS: Array<{ id: NotificationTone; label: string }> = [
+  { id: 'chime', label: 'Melodiya' },
+  { id: 'bell', label: 'Zəng' },
+  { id: 'crystal', label: 'Kristal' },
+  { id: 'radar', label: 'Radar' },
+  { id: 'silent', label: 'Səssiz' },
+];
 
 const WALLPAPER_URL = '/src/assets/images/android_wallpaper_1797633740216.jpg';
 const APP_ICON_URL = '/src/assets/images/clash_app_icon_1797633741836.jpg';
@@ -186,7 +196,15 @@ interface AndroidShellProps {
   onResetWidgetSettings: () => void;
   onHarvestResource: (target: 'all' | 'gold' | 'elixir' | 'dark_elixir') => void;
   onFinishBuilderWithGems: (buildingId: string) => void;
+  onLaunchBuilderBase: () => void;
+  notificationHistory: NotificationHistoryItem[];
+  notificationTone: NotificationTone;
+  onNotificationToneChange: (tone: NotificationTone) => void;
+  onMarkAllNotificationsRead: () => void;
+  onClearNotifications: () => void;
+  onDeleteNotification: (id: string) => void;
   clanContent: ReactNode;
+  builderBaseContent: ReactNode;
   children: ReactNode;
 }
 
@@ -230,17 +248,27 @@ export function AndroidShell({
   onResetWidgetSettings,
   onHarvestResource,
   onFinishBuilderWithGems,
+  onLaunchBuilderBase,
+  notificationHistory,
+  notificationTone,
+  onNotificationToneChange,
+  onMarkAllNotificationsRead,
+  onClearNotifications,
+  onDeleteNotification,
   clanContent,
+  builderBaseContent,
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
   const [shadeOpen, setShadeOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [widgetEditorOpen, setWidgetEditorOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [wallpaperFailed, setWallpaperFailed] = useState(false);
   const [iconFailed, setIconFailed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const unreadNotifCount = notificationHistory.filter((n) => !n.read).length;
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -264,6 +292,10 @@ export function AndroidShell({
       setWidgetEditorOpen(false);
       return;
     }
+    if (notifOpen) {
+      setNotifOpen(false);
+      return;
+    }
     if (feedOpen) {
       setFeedOpen(false);
       return;
@@ -277,7 +309,7 @@ export function AndroidShell({
       onScreenChange(gameRunning ? 'game' : 'home');
       return;
     }
-    if (screen === 'clan') {
+    if (screen === 'clan' || screen === 'builder_base') {
       onScreenChange('home');
       return;
     }
@@ -332,6 +364,12 @@ export function AndroidShell({
               <span className="text-sky-300 font-medium truncate max-w-[140px]">Klan və Reytinq</span>
             </>
           )}
+          {screen === 'builder_base' && (
+            <>
+              <span className="text-neutral-600" aria-hidden="true">·</span>
+              <span className="text-indigo-300 font-medium truncate max-w-[140px]">Gecə Kəndi</span>
+            </>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">
@@ -339,6 +377,29 @@ export function AndroidShell({
             type="button"
             onClick={() => {
               setShadeOpen(false);
+              setFeedOpen(false);
+              setNotifOpen((v) => !v);
+            }}
+            className={`relative flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              notifOpen ? 'text-amber-300 bg-white/10' : 'text-neutral-300'
+            }`}
+            aria-expanded={notifOpen}
+            aria-label="Bildiriş mərkəzi"
+            title="Bildiriş mərkəzi"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            {unreadNotifCount > 0 && (
+              <span className="min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                {unreadNotifCount > 9 ? '9+' : unreadNotifCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setShadeOpen(false);
+              setNotifOpen(false);
               setFeedOpen((v) => !v);
             }}
             className={`flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -356,6 +417,7 @@ export function AndroidShell({
             type="button"
             onClick={() => {
               setFeedOpen(false);
+              setNotifOpen(false);
               setShadeOpen((v) => !v);
               setConfirmReset(false);
             }}
@@ -652,6 +714,137 @@ export function AndroidShell({
         </div>
       )}
 
+      {/* Notification Center Inbox Panel */}
+      {notifOpen && (
+        <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)}>
+          <div
+            className="absolute top-8 right-3 sm:right-20 w-[min(370px,calc(100vw-24px))] max-h-[78vh] flex flex-col bg-neutral-900/95 backdrop-blur-md border border-white/15 rounded-2xl shadow-2xl overflow-hidden animate-pop-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-300" />
+                <h2 className="font-display text-sm font-bold text-white">Bildiriş Mərkəzi</h2>
+                {unreadNotifCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-rose-500/25 text-rose-200 text-[10px] font-bold tabular-nums">
+                    {unreadNotifCount} yeni
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                {unreadNotifCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={onMarkAllNotificationsRead}
+                    className="px-2 py-1 rounded-lg hover:bg-white/10 text-[11px] font-semibold text-amber-300 cursor-pointer"
+                  >
+                    Oxundu
+                  </button>
+                )}
+                {notificationHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onClearNotifications}
+                    className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-400 hover:text-rose-300 cursor-pointer"
+                    aria-label="Bildirişləri təmizlə"
+                    title="Hamısını sil"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(false)}
+                  className="p-1.5 rounded-lg hover:bg-white/10 text-neutral-300 cursor-pointer"
+                  aria-label="Bağla"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Alert Tone Selector */}
+            <div className="px-4 py-2.5 border-b border-white/10 bg-neutral-950/45">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[11px] font-semibold text-neutral-300">Bildiriş zəngi</span>
+                <span className="text-[10px] text-neutral-500">Sınaq üçün toxun</span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {NOTIFICATION_TONE_OPTIONS.map((opt) => {
+                  const selected = notificationTone === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onNotificationToneChange(opt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        selected
+                          ? 'bg-amber-500/25 border-amber-400/60 text-amber-200'
+                          : 'bg-neutral-800/75 border-white/10 text-neutral-300 hover:bg-neutral-700'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Inbox History List */}
+            <div className="flex-1 overflow-y-auto thin-scroll p-3 space-y-2">
+              {notificationHistory.length === 0 ? (
+                <div className="py-10 text-center text-xs text-neutral-400">
+                  Hələlik bildiriş yoxdur.
+                </div>
+              ) : (
+                notificationHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`flex items-start gap-2 rounded-xl border px-3 py-2.5 transition-colors ${
+                      item.read
+                        ? 'bg-neutral-800/50 border-white/5 opacity-80'
+                        : 'bg-amber-500/10 border-amber-400/35'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        onNotificationClick(item);
+                      }}
+                      className="flex items-start gap-2.5 flex-1 min-w-0 text-left cursor-pointer"
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${
+                          item.read ? 'bg-neutral-600' : 'bg-amber-400'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-white truncate">{item.title}</span>
+                          <span className="text-[10px] text-neutral-400 tabular-nums shrink-0">
+                            {formatEntryTime(item.createdAt)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-300 leading-snug mt-0.5">{item.body}</div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDeleteNotification(item.id)}
+                      className="p-1 rounded hover:bg-white/10 text-neutral-500 hover:text-rose-300 cursor-pointer shrink-0"
+                      aria-label="Bildirişi sil"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Live Village Activity Feed Panel */}
       {feedOpen && (
         <div className="fixed inset-0 z-40" onClick={() => setFeedOpen(false)}>
@@ -766,13 +959,13 @@ export function AndroidShell({
             </div>
 
             <div className="relative z-10 flex flex-col items-center my-auto pt-3">
-              <div className="flex items-start justify-center gap-8 sm:gap-12">
+              <div className="flex items-start justify-center gap-5 sm:gap-10">
                 <button
                   type="button"
                   onClick={onLaunchGame}
-                  className="group flex flex-col items-center gap-2.5 cursor-pointer"
+                  className="group flex flex-col items-center gap-2 cursor-pointer"
                 >
-                  <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
+                  <div className="relative w-18 h-18 sm:w-24 sm:h-24 rounded-[22px] sm:rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-white/25 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-amber-950 flex items-center justify-center">
                     {!iconFailed ? (
                       <img
                         src={APP_ICON_URL}
@@ -782,7 +975,7 @@ export function AndroidShell({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <Shield className="w-10 h-10 text-amber-300" />
+                      <Shield className="w-9 h-9 text-amber-300" />
                     )}
                     {snapshot.pendingLoot > 0 && (
                       <span
@@ -792,23 +985,39 @@ export function AndroidShell({
                       </span>
                     )}
                   </div>
-                  <span className="font-display text-sm sm:text-base font-bold text-white drop-shadow">
+                  <span className="font-display text-xs sm:text-base font-bold text-white drop-shadow">
                     Clash of Clans
                   </span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={onLaunchClan}
-                  className="group flex flex-col items-center gap-2.5 cursor-pointer"
+                  onClick={onLaunchBuilderBase}
+                  className="group flex flex-col items-center gap-2 cursor-pointer"
                 >
-                  <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-sky-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-sky-500 via-indigo-600 to-slate-900 flex items-center justify-center">
-                    <MessageSquare className="w-9 h-9 sm:w-11 sm:h-11 text-white drop-shadow-md" />
-                    <span className="absolute bottom-2 right-2 w-6 h-6 rounded-full bg-amber-400 text-neutral-950 flex items-center justify-center shadow">
-                      <Shield className="w-3.5 h-3.5" />
+                  <div className="relative w-18 h-18 sm:w-24 sm:h-24 rounded-[22px] sm:rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-indigo-300/40 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-indigo-600 via-purple-700 to-slate-950 flex items-center justify-center">
+                    <Moon className="w-8 h-8 sm:w-11 sm:h-11 text-amber-200 drop-shadow-md" />
+                    <span className="absolute bottom-1.5 right-1.5 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-emerald-400 text-neutral-950 flex items-center justify-center shadow">
+                      <Hammer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </span>
                   </div>
-                  <span className="font-display text-sm sm:text-base font-bold text-white drop-shadow">
+                  <span className="font-display text-xs sm:text-base font-bold text-white drop-shadow">
+                    Gecə Kəndi
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchClan}
+                  className="group flex flex-col items-center gap-2 cursor-pointer"
+                >
+                  <div className="relative w-18 h-18 sm:w-24 sm:h-24 rounded-[22px] sm:rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-sky-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-sky-500 via-indigo-600 to-slate-900 flex items-center justify-center">
+                    <MessageSquare className="w-8 h-8 sm:w-11 sm:h-11 text-white drop-shadow-md" />
+                    <span className="absolute bottom-1.5 right-1.5 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-400 text-neutral-950 flex items-center justify-center shadow">
+                      <Shield className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    </span>
+                  </div>
+                  <span className="font-display text-xs sm:text-base font-bold text-white drop-shadow">
                     Klan
                   </span>
                 </button>
@@ -816,12 +1025,12 @@ export function AndroidShell({
               <p className="mt-2.5 text-xs text-white/80 drop-shadow text-center">
                 {snapshot.pendingLoot > 0
                   ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
-                  : 'Oyunu, vidcetləri və ya Klan Söhbətini açmaq üçün toxun'}
+                  : 'Oyunu, Gecə Kəndini və ya Klan Söhbətini açmaq üçün toxun'}
               </p>
             </div>
 
             <div className="relative z-10 text-xs text-white/70">
-              Yüngül Android Emulator · Clash of Clans və Klan
+              Yüngül Android Emulator · Clash of Clans, Gecə Kəndi və Klan
             </div>
 
             {widgetEditorOpen && (
@@ -914,6 +1123,12 @@ export function AndroidShell({
         {screen === 'clan' && (
           <div className="h-full w-full">
             {clanContent}
+          </div>
+        )}
+
+        {screen === 'builder_base' && (
+          <div className="h-full w-full">
+            {builderBaseContent}
           </div>
         )}
 

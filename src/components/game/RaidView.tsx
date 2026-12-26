@@ -9,6 +9,7 @@ import {
   FastForward,
   Flag,
   FlaskConical,
+  Moon,
   MoveUpRight,
   RefreshCw,
   Shield,
@@ -557,6 +558,65 @@ export function RaidView({
     hitStopUntilRef.current = Math.max(hitStopUntilRef.current, performance.now() + ms);
   };
 
+  const triggerBombTowerDeathBomb = (b: RaidBuildingState) => {
+    const bc = getBuildingCenter(b);
+    const deathDmg = Math.round(getDefenseDamage('bomb_tower', b.level) * 2.4);
+    const deathRadius = 2.2;
+    sound.playMortar();
+    triggerShake();
+    triggerHitStop(56);
+    pushExplosion(bc.x, bc.y, 138, '#ef4444');
+    pushExplosion(bc.x, bc.y, 92, '#fde047');
+    pushFloat(bc.x, bc.y - 0.35, 'Ölüm bombası!', '#fca5a5');
+    const t = simTimeRef.current;
+    for (const u of unitsRef.current) {
+      if (!u.alive || u.isFlying) continue;
+      if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+      if ((u.invulnerableUntil ?? 0) > t) continue;
+      if (Math.hypot(u.x - bc.x, u.y - bc.y) <= deathRadius) {
+        u.hp -= deathDmg;
+        u.lastHitAt = performance.now();
+        if (u.hp <= 0) {
+          u.hp = 0;
+          u.alive = false;
+        }
+      }
+    }
+  };
+
+  const spawnSwarmUnits = (kind: 'skeleton' | 'bat', cx: number, cy: number, count: number, spellLv: number) => {
+    const isBat = kind === 'bat';
+    const hp = isBat ? 42 + (spellLv - 1) * 14 : 62 + (spellLv - 1) * 20;
+    const damage = isBat ? 22 + (spellLv - 1) * 8 : 26 + (spellLv - 1) * 8;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / Math.max(1, count) + Math.random() * 0.45;
+      const dist = 0.25 + Math.random() * 0.7;
+      const ux = Math.max(0.3, Math.min(GRID_COLS - 0.3, cx + Math.cos(angle) * dist));
+      const uy = Math.max(0.3, Math.min(GRID_ROWS - 0.3, cy + Math.sin(angle) * dist));
+      unitsRef.current.push({
+        id: `${kind}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        type: kind,
+        isEnemy: false,
+        x: ux,
+        y: uy,
+        hp,
+        maxHp: hp,
+        damage,
+        speed: isBat ? 2.85 : 2.35,
+        range: isBat ? 0.85 : 0.75,
+        attackInterval: isBat ? 0.65 : 0.75,
+        prefersDefense: isBat,
+        isFlying: isBat,
+        facing: 1,
+        targetId: null,
+        lastAttackAt: 0,
+        lastHitAt: 0,
+        alive: true,
+        isAttacking: false,
+      });
+    }
+  };
+
   const cycleWeather = () => {
     sound.playTap();
     setWeather((prev) => BATTLE_WEATHERS[(BATTLE_WEATHERS.indexOf(prev) + 1) % BATTLE_WEATHERS.length]);
@@ -836,9 +896,37 @@ export function RaidView({
               elixirEarnedRef.current += b.elixirShare;
               sound.playExplosion();
               pushExplosion(bc.x, bc.y, 90, '#f97316');
+              if (b.type === 'bomb_tower') {
+                triggerBombTowerDeathBomb(b);
+              }
             }
           }
         }
+      } else if (sType === 'skeleton_spell') {
+        const spellLv = spellLevels.skeleton_spell || 1;
+        const count = getSpellScaledStats('skeleton_spell', spellLv).powerValue;
+        sound.playSwarmSpawn();
+        pushExplosion(cx, cy, 86, '#cbd5e1');
+        spawnSwarmUnits('skeleton', cx, cy, count, spellLv);
+        pushFloat(cx, cy - 0.4, `İskeletlər ×${count}!`, '#f1f5f9');
+      } else if (sType === 'bat_wave') {
+        const spellLv = spellLevels.bat_wave || 1;
+        const scaled = getSpellScaledStats('bat_wave', spellLv);
+        const burst = Math.max(3, Math.ceil(scaled.powerValue * 0.55));
+        sound.playSwarmSpawn();
+        pushExplosion(cx, cy, 94, '#a855f7');
+        spawnSwarmUnits('bat', cx, cy, burst, spellLv);
+        spellsRef.current.push({
+          id: `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type: sType,
+          x: cx,
+          y: cy,
+          radius: def.radius,
+          startedAt: simTimeRef.current,
+          endsAt: simTimeRef.current + scaled.duration,
+          lastPulseAt: simTimeRef.current,
+        });
+        pushFloat(cx, cy - 0.4, 'Yarasa dalğası!', '#e879f9');
       } else {
         if (sType === 'heal') sound.playSpellHeal();
         else if (sType === 'freeze') sound.playLightning();
@@ -1103,6 +1191,12 @@ export function RaidView({
               u.hastedUntil = Math.max(u.hastedUntil ?? 0, t + 0.3);
             }
           }
+        }
+        if (sp.type === 'bat_wave' && t - sp.lastPulseAt >= 0.9) {
+          sp.lastPulseAt = t;
+          const spellLv = spellLevels.bat_wave || 1;
+          spawnSwarmUnits('bat', sp.x, sp.y, 2, spellLv);
+          pushExplosion(sp.x, sp.y, 52, '#a855f7');
         }
         if (sp.type === 'jump') {
           for (const u of units) {
@@ -1371,6 +1465,7 @@ export function RaidView({
                 b.type === 'mortar' ||
                 b.type === 'air_defense' ||
                 b.type === 'wizard_tower' ||
+                b.type === 'bomb_tower' ||
                 b.type === 'air_sweeper' ||
                 b.type === 'inferno_tower' ||
                 b.type === 'x_bow' ||
@@ -1464,6 +1559,9 @@ export function RaidView({
                 );
                 if (b.goldShare > 0 && !isDefenseMode) {
                   pushFloat(b.x + b.width / 2, b.y + 0.2, `+${b.goldShare}`, '#fbbf24');
+                }
+                if (b.type === 'bomb_tower') {
+                  triggerBombTowerDeathBomb(b);
                 }
               }
             };
@@ -1815,6 +1913,7 @@ export function RaidView({
           b.type !== 'mortar' &&
           b.type !== 'air_defense' &&
           b.type !== 'wizard_tower' &&
+          b.type !== 'bomb_tower' &&
           b.type !== 'air_sweeper' &&
           b.type !== 'inferno_tower' &&
           b.type !== 'x_bow' &&
@@ -2024,6 +2123,37 @@ export function RaidView({
               if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
                 damageUnit(u, dmg);
               }
+            }
+          } else if (b.type === 'bomb_tower') {
+            sound.playCannon();
+            triggerShake();
+            const splash = bDef.splashRadius ?? 1.45;
+            projectilesRef.current.push({
+              id: `pbt-${Math.random().toString(36).slice(2, 8)}`,
+              kind: 'fireball',
+              fromX: bc.x,
+              fromY: bc.y,
+              toX: nearest.x,
+              toY: nearest.y,
+              progress: 0,
+              speed: 2.3,
+              color: '#ef4444',
+              splashRadius: splash,
+            });
+            pushExplosion(nearest.x, nearest.y, 98, '#ef4444');
+            pushExplosion(nearest.x, nearest.y, 58, '#fde047');
+            let bombHits = 0;
+            for (const u of units) {
+              if (!u.alive || u.isFlying) continue;
+              if ((u.cloakedUntil ?? 0) > t) continue;
+              if (isDefenseMode ? !u.isEnemy : Boolean(u.isEnemy)) continue;
+              if (Math.hypot(u.x - nearest.x, u.y - nearest.y) <= splash) {
+                damageUnit(u, dmg);
+                bombHits += 1;
+              }
+            }
+            if (bombHits >= 2) {
+              pushFloat(nearest.x, nearest.y - 0.35, `Bomba ×${bombHits}!`, '#fca5a5');
             }
           } else if (b.type === 'hidden_tesla') {
             sound.playTeslaZap();
@@ -3026,11 +3156,15 @@ export function RaidView({
                   ) : type === 'freeze' ? (
                     <Snowflake className="w-4 h-4" style={{ color: def.color }} />
                   ) : type === 'poison' ? (
-                    <Skull className="w-4 h-4" style={{ color: def.color }} />
+                    <CloudRain className="w-4 h-4" style={{ color: def.color }} />
                   ) : type === 'jump' ? (
                     <MoveUpRight className="w-4 h-4" style={{ color: def.color }} />
                   ) : type === 'haste' ? (
                     <Wind className="w-4 h-4" style={{ color: def.color }} />
+                  ) : type === 'skeleton_spell' ? (
+                    <Skull className="w-4 h-4" style={{ color: def.color }} />
+                  ) : type === 'bat_wave' ? (
+                    <Moon className="w-4 h-4" style={{ color: def.color }} />
                   ) : (
                     <FlaskConical className="w-4 h-4" style={{ color: def.color }} />
                   )}
