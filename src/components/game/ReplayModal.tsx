@@ -173,8 +173,14 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
                 ))}
               </span>
               <span>{replay.destructionPct}% dağıntı</span>
-              <span className="text-amber-300">+{formatNumber(replay.goldEarned)} qızıl</span>
-              <span className="text-fuchsia-300">+{formatNumber(replay.elixirEarned)} eliksir</span>
+              {replay.mode === 'capital' ? (
+                <span className="text-amber-300">+{formatNumber(replay.goldEarned)} paytaxt qızılı</span>
+              ) : (
+                <>
+                  <span className="text-amber-300">+{formatNumber(replay.goldEarned)} qızıl</span>
+                  <span className="text-fuchsia-300">+{formatNumber(replay.elixirEarned)} eliksir</span>
+                </>
+              )}
             </div>
           </div>
           <button

@@ -1,8 +1,10 @@
+import { createInitialClanCapitalDistricts, createInitialClanCapitalState } from './clanCapital';
 import {
   createEmptyDailyQuests,
   createInitialArmy,
   createInitialBuilderBaseState,
   createInitialGameState,
+  createInitialHeroGearState,
   createInitialSeasonPassState,
   createInitialSpellLevels,
   createInitialSpells,
@@ -88,6 +90,10 @@ export interface AndroidPrefs {
   muted: boolean;
   musicEnabled: boolean;
   brightness: number;
+  nightFilter: boolean;
+  nightFilterIntensity: number;
+  pinLockEnabled: boolean;
+  pinCode: string;
   batteryPct: number;
   lightingMode: LightingMode;
   wallpaper: AndroidWallpaper;
@@ -102,6 +108,10 @@ export function loadAndroidPrefs(): AndroidPrefs {
     muted: false,
     musicEnabled: false,
     brightness: 1,
+    nightFilter: false,
+    nightFilterIntensity: 0.4,
+    pinLockEnabled: true,
+    pinCode: '1234',
     batteryPct: 82,
     lightingMode: 'auto',
     wallpaper: 'emerald',
@@ -122,10 +132,21 @@ export function loadAndroidPrefs(): AndroidPrefs {
           )
           .slice(0, 30)
       : [];
+    const pinCode =
+      typeof parsed.pinCode === 'string' && /^\d{4}$/.test(parsed.pinCode)
+        ? parsed.pinCode
+        : '1234';
     return {
       muted: Boolean(parsed.muted),
       musicEnabled: Boolean(parsed.musicEnabled),
       brightness: typeof parsed.brightness === 'number' ? Math.min(1, Math.max(0.5, parsed.brightness)) : 1,
+      nightFilter: Boolean(parsed.nightFilter),
+      nightFilterIntensity:
+        typeof parsed.nightFilterIntensity === 'number'
+          ? Math.min(0.75, Math.max(0.15, parsed.nightFilterIntensity))
+          : 0.4,
+      pinLockEnabled: typeof parsed.pinLockEnabled === 'boolean' ? parsed.pinLockEnabled : true,
+      pinCode,
       batteryPct: typeof parsed.batteryPct === 'number' ? Math.min(100, Math.max(12, Math.round(parsed.batteryPct))) : 82,
       lightingMode: parsed.lightingMode === 'day' || parsed.lightingMode === 'night' ? parsed.lightingMode : 'auto',
       wallpaper:
@@ -238,6 +259,31 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
           Array.isArray(parsed.unlockedQueenSkins) && parsed.unlockedQueenSkins.length > 0
             ? Array.from(new Set(['classic', ...parsed.unlockedQueenSkins]))
             : ['classic'],
+        heroOre:
+          typeof parsed.heroOre === 'number'
+            ? Math.max(0, parsed.heroOre)
+            : createInitialHeroGearState().heroOre,
+        unlockedEquipment:
+          Array.isArray(parsed.unlockedEquipment) && parsed.unlockedEquipment.length > 0
+            ? Array.from(new Set(['vampstache', ...parsed.unlockedEquipment]))
+            : createInitialHeroGearState().unlockedEquipment,
+        equipmentLevels: {
+          ...createInitialHeroGearState().equipmentLevels,
+          ...(parsed.equipmentLevels ?? {}),
+        },
+        equippedEquipment: {
+          ...createInitialHeroGearState().equippedEquipment,
+          ...(parsed.equippedEquipment ?? {}),
+        },
+        unlockedPets: Array.isArray(parsed.unlockedPets) ? Array.from(new Set(parsed.unlockedPets)) : [],
+        petLevels: {
+          ...createInitialHeroGearState().petLevels,
+          ...(parsed.petLevels ?? {}),
+        },
+        equippedPets: {
+          ...createInitialHeroGearState().equippedPets,
+          ...(parsed.equippedPets ?? {}),
+        },
         autoCollectEnabled: Boolean(parsed.autoCollectEnabled),
         dailyQuests,
         stats: { ...base.stats, ...(parsed.stats ?? {}) },
@@ -278,10 +324,23 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
                 upgrades: 0,
                 quests: 0,
                 builder_base: 0,
+                clan_capital: 0,
                 ...(parsed.seasonPass.pointsBySource ?? {}),
               },
             }
           : createInitialSeasonPassState(),
+        clanCapital: parsed.clanCapital
+          ? {
+              ...createInitialClanCapitalState(),
+              ...parsed.clanCapital,
+              forgeSlots: Array.isArray(parsed.clanCapital.forgeSlots) ? parsed.clanCapital.forgeSlots : [],
+              districts: {
+                ...createInitialClanCapitalDistricts(),
+                ...(parsed.clanCapital.districts ?? {}),
+              },
+              districtReplays: parsed.clanCapital.districtReplays ?? {},
+            }
+          : createInitialClanCapitalState(),
         clanCastleReinforcements: parsed.clanCastleReinforcements
           ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
           : base.clanCastleReinforcements,
@@ -400,6 +459,31 @@ export function importSaveJson(raw: string): GameState | null {
         Array.isArray(parsed.unlockedQueenSkins) && parsed.unlockedQueenSkins.length > 0
           ? Array.from(new Set(['classic', ...parsed.unlockedQueenSkins]))
           : ['classic'],
+      heroOre:
+        typeof parsed.heroOre === 'number'
+          ? Math.max(0, parsed.heroOre)
+          : createInitialHeroGearState().heroOre,
+      unlockedEquipment:
+        Array.isArray(parsed.unlockedEquipment) && parsed.unlockedEquipment.length > 0
+          ? Array.from(new Set(['vampstache', ...parsed.unlockedEquipment]))
+          : createInitialHeroGearState().unlockedEquipment,
+      equipmentLevels: {
+        ...createInitialHeroGearState().equipmentLevels,
+        ...(parsed.equipmentLevels ?? {}),
+      },
+      equippedEquipment: {
+        ...createInitialHeroGearState().equippedEquipment,
+        ...(parsed.equippedEquipment ?? {}),
+      },
+      unlockedPets: Array.isArray(parsed.unlockedPets) ? Array.from(new Set(parsed.unlockedPets)) : [],
+      petLevels: {
+        ...createInitialHeroGearState().petLevels,
+        ...(parsed.petLevels ?? {}),
+      },
+      equippedPets: {
+        ...createInitialHeroGearState().equippedPets,
+        ...(parsed.equippedPets ?? {}),
+      },
       autoCollectEnabled: Boolean(parsed.autoCollectEnabled),
       dailyQuests:
         parsed.dailyQuests && parsed.dailyQuests.dateKey
@@ -438,10 +522,23 @@ export function importSaveJson(raw: string): GameState | null {
               upgrades: 0,
               quests: 0,
               builder_base: 0,
+              clan_capital: 0,
               ...(parsed.seasonPass.pointsBySource ?? {}),
             },
           }
         : createInitialSeasonPassState(),
+      clanCapital: parsed.clanCapital
+        ? {
+            ...createInitialClanCapitalState(),
+            ...parsed.clanCapital,
+            forgeSlots: Array.isArray(parsed.clanCapital.forgeSlots) ? parsed.clanCapital.forgeSlots : [],
+            districts: {
+              ...createInitialClanCapitalDistricts(),
+              ...(parsed.clanCapital.districts ?? {}),
+            },
+            districtReplays: parsed.clanCapital.districtReplays ?? {},
+          }
+        : createInitialClanCapitalState(),
       clanCastleReinforcements: parsed.clanCastleReinforcements
         ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
         : base.clanCastleReinforcements,

@@ -5,6 +5,7 @@ import {
   Clock,
   Coins,
   Crosshair,
+  Crown,
   Droplet,
   Flame,
   FlaskConical,
@@ -112,6 +113,8 @@ interface VillageViewProps {
   seasonAlertCount: number;
   onOpenWarLeague: () => void;
   warAlert: boolean;
+  onOpenClanCapital: () => void;
+  capitalAlert?: boolean;
   onOpenClanCastle: () => void;
   onOpenLayoutEditor: () => void;
   onOpenCampaign: () => void;
@@ -157,6 +160,8 @@ export function VillageView({
   seasonAlertCount,
   onOpenWarLeague,
   warAlert,
+  onOpenClanCapital,
+  capitalAlert,
   onOpenClanCastle,
   onOpenLayoutEditor,
   onOpenCampaign,
@@ -1211,6 +1216,18 @@ export function VillageView({
           Liqa
           {warAlert && (
             <span className="ml-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenClanCapital}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-100 text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Crown className="w-4 h-4 text-sky-300" />
+          Paytaxt
+          {capitalAlert && (
+            <span className="ml-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0" />
           )}
         </button>
 

@@ -37,11 +37,14 @@ import {
   getWardenStats,
   GRID_COLS,
   GRID_ROWS,
+  HERO_EQUIPMENT_DEFS,
+  HERO_PET_DEFS,
   isSuperTroopActive,
   KING_SKINS,
   MAGIC_ITEM_DEFS,
   MAGIC_ITEM_ORDER,
   MAX_ACTIVE_SUPER_TROOPS,
+  MAX_EQUIPMENT_LEVEL,
   MAX_MAGIC_ITEM_STACK,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
@@ -64,9 +67,13 @@ import type {
   ArmyCounts,
   BattleReplay,
   BuildingType,
+  ClanCapitalDistrictId,
   FloatingText,
   GameState,
   GoblinStage,
+  HeroEquipmentId,
+  HeroId,
+  HeroPetId,
   KingSkinId,
   MagicItemType,
   QueenSkinId,
@@ -90,8 +97,23 @@ import {
   WAR_ROUND_NAMES,
   type MedalShopItem,
 } from '../../game/warLeague';
+import {
+  CAPITAL_FREE_FORGE_AMOUNT,
+  CAPITAL_FREE_FORGE_COOLDOWN_MS,
+  CAPITAL_WEEKEND_ATTACKS,
+  CLAN_CAPITAL_DISTRICT_DEFS,
+  createInitialClanCapitalDistricts,
+  createInitialClanCapitalState,
+  getCapitalDistrictTemplate,
+  getCapitalRaidLoadout,
+  getDistrictUpgradeCost,
+  MAX_CAPITAL_DISTRICT_LEVEL,
+  type CapitalForgeRecipe,
+  type RaidMedalShopItem,
+} from '../../game/clanCapital';
 import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
+import { ClanCapitalModal } from './ClanCapitalModal';
 import { ClanCastleModal } from './ClanCastleModal';
 import { ClanWarModal } from './ClanWarModal';
 import { LaboratoryDrawer } from './LaboratoryDrawer';
@@ -145,12 +167,14 @@ export function ClashGame({
   const [questsOpen, setQuestsOpen] = useState(false);
   const [seasonPassOpen, setSeasonPassOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
+  const [capitalOpen, setCapitalOpen] = useState(false);
   const [clanCastleOpen, setClanCastleOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [campaignOpen, setCampaignOpen] = useState(false);
   const [wallPaintActive, setWallPaintActive] = useState(false);
   const [activeWarTarget, setActiveWarTarget] = useState<WarTargetSlot | null>(null);
   const [activeCampaignStage, setActiveCampaignStage] = useState<GoblinStage | null>(null);
+  const [activeCapitalDistrict, setActiveCapitalDistrict] = useState<ClanCapitalDistrictId | null>(null);
   const [watchingReplay, setWatchingReplay] = useState<BattleReplay | null>(null);
   const [floatingTexts, setFloatingTexts] = useState<FloatingText[]>([]);
   const stateRef = useRef(state);
@@ -178,6 +202,7 @@ export function ClashGame({
     else if (questsOpen) setQuestsOpen(false);
     else if (seasonPassOpen) setSeasonPassOpen(false);
     else if (warOpen) setWarOpen(false);
+    else if (capitalOpen) setCapitalOpen(false);
     else if (clanCastleOpen) setClanCastleOpen(false);
     else if (watchingReplay) setWatchingReplay(null);
     else if (campaignOpen) setCampaignOpen(false);
@@ -191,6 +216,8 @@ export function ClashGame({
       setSelectedObstacleId(null);
     } else if (mode === 'raid' || mode === 'defense') {
       setActiveWarTarget(null);
+      setActiveCampaignStage(null);
+      setActiveCapitalDistrict(null);
       setMode('village');
     }
   }, [backSignal]);
@@ -1192,6 +1219,149 @@ export function ClashGame({
     onNotify(`Böyük Mühafiz Sv. ${currentLv + 1} oldu!`);
   };
 
+  const handleUnlockEquipment = (eqId: HeroEquipmentId) => {
+    const prev = stateRef.current;
+    const def = HERO_EQUIPMENT_DEFS[eqId];
+    const unlocked = prev.unlockedEquipment ?? ['vampstache'];
+    if (unlocked.includes(eqId)) return;
+    const ore = prev.heroOre ?? 0;
+    if (ore < def.unlockOreCost) {
+      sound.playError();
+      onNotify(`${def.name} üçün ${def.unlockOreCost} Ulduz Filizi lazımdır.`);
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => {
+      const curUnlocked = curr.unlockedEquipment ?? ['vampstache'];
+      if (curUnlocked.includes(eqId)) return curr;
+      return {
+        ...curr,
+        heroOre: (curr.heroOre ?? 0) - def.unlockOreCost,
+        unlockedEquipment: [...curUnlocked, eqId],
+        equipmentLevels: { ...(curr.equipmentLevels ?? {}), [eqId]: curr.equipmentLevels?.[eqId] || 1 },
+        equippedEquipment: {
+          ...(curr.equippedEquipment ?? {}),
+          [def.hero]: curr.equippedEquipment?.[def.hero] ?? eqId,
+        },
+      };
+    });
+    onLogActivity('army', 'Yeni Avadanlıq açıldı', `${def.name} artıq istifadəyə hazırdır.`);
+    onNotify(`${def.name} açıldı və taxıldı!`);
+  };
+
+  const handleEquipEquipment = (hero: HeroId, eqId: HeroEquipmentId | null) => {
+    sound.playTap();
+    setState((curr) => ({
+      ...curr,
+      equippedEquipment: {
+        ...(curr.equippedEquipment ?? {}),
+        [hero]: eqId,
+      },
+    }));
+    if (eqId) {
+      onNotify(`${HERO_EQUIPMENT_DEFS[eqId].name} taxıldı!`);
+    } else {
+      onNotify('Avadanlıq çıxarıldı.');
+    }
+  };
+
+  const handleUpgradeEquipment = (eqId: HeroEquipmentId) => {
+    const prev = stateRef.current;
+    const def = HERO_EQUIPMENT_DEFS[eqId];
+    const lv = prev.equipmentLevels?.[eqId] || 1;
+    if (lv >= MAX_EQUIPMENT_LEVEL) return;
+    const cost = 20 + Math.max(0, lv - 1) * 18;
+    if ((prev.heroOre ?? 0) < cost) {
+      sound.playError();
+      onNotify(`Yüksəltmə üçün ${cost} Ulduz Filizi lazımdır.`);
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => ({
+      ...curr,
+      heroOre: (curr.heroOre ?? 0) - cost,
+      equipmentLevels: {
+        ...(curr.equipmentLevels ?? {}),
+        [eqId]: Math.min(MAX_EQUIPMENT_LEVEL, (curr.equipmentLevels?.[eqId] || 1) + 1),
+      },
+    }));
+    onLogActivity('army', `${def.name} yüksəldi`, `Sv. ${lv + 1}`);
+    onNotify(`${def.name} Sv. ${lv + 1} oldu!`);
+  };
+
+  const handleUnlockPet = (petId: HeroPetId) => {
+    const prev = stateRef.current;
+    const def = HERO_PET_DEFS[petId];
+    const unlocked = prev.unlockedPets ?? [];
+    if (unlocked.includes(petId)) return;
+    if ((prev.heroOre ?? 0) < def.unlockOreCost) {
+      sound.playError();
+      onNotify(`${def.name} üçün ${def.unlockOreCost} Ulduz Filizi lazımdır.`);
+      return;
+    }
+    sound.playVictory();
+    setState((curr) => {
+      const curUnlocked = curr.unlockedPets ?? [];
+      if (curUnlocked.includes(petId)) return curr;
+      return {
+        ...curr,
+        heroOre: (curr.heroOre ?? 0) - def.unlockOreCost,
+        unlockedPets: [...curUnlocked, petId],
+        petLevels: { ...(curr.petLevels ?? {}), [petId]: curr.petLevels?.[petId] || 1 },
+      };
+    });
+    onLogActivity('army', 'Yeni Yoldaş Heyvan!', `${def.name} Heyvan Evinə qatıldı.`);
+    onNotify(`${def.name} açıldı! İndi onu bir qəhrəmana təyin et.`);
+  };
+
+  const handleAssignPet = (hero: HeroId, petId: HeroPetId | null) => {
+    sound.playTap();
+    setState((curr) => {
+      const nextPets: Partial<Record<HeroId, HeroPetId | null>> = {
+        ...(curr.equippedPets ?? {}),
+      };
+      if (petId) {
+        (['king', 'queen', 'warden'] as HeroId[]).forEach((h) => {
+          if (nextPets[h] === petId) nextPets[h] = null;
+        });
+      }
+      nextPets[hero] = petId;
+      return {
+        ...curr,
+        equippedPets: nextPets,
+      };
+    });
+    if (petId) {
+      onNotify(`${HERO_PET_DEFS[petId].name} təyin edildi!`);
+    } else {
+      onNotify('Heyvan təyinatı ləğv edildi.');
+    }
+  };
+
+  const handleUpgradePet = (petId: HeroPetId) => {
+    const prev = stateRef.current;
+    const def = HERO_PET_DEFS[petId];
+    const lv = prev.petLevels?.[petId] || 1;
+    if (lv >= MAX_EQUIPMENT_LEVEL) return;
+    const cost = 20 + Math.max(0, lv - 1) * 18 + 10;
+    if ((prev.heroOre ?? 0) < cost) {
+      sound.playError();
+      onNotify(`Yüksəltmə üçün ${cost} Ulduz Filizi lazımdır.`);
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => ({
+      ...curr,
+      heroOre: (curr.heroOre ?? 0) - cost,
+      petLevels: {
+        ...(curr.petLevels ?? {}),
+        [petId]: Math.min(MAX_EQUIPMENT_LEVEL, (curr.petLevels?.[petId] || 1) + 1),
+      },
+    }));
+    onLogActivity('army', `${def.name} gücləndi`, `Sv. ${lv + 1}`);
+    onNotify(`${def.name} Sv. ${lv + 1} oldu!`);
+  };
+
   const handleToggleAutoCollect = () => {
     const prev = stateRef.current;
     const nextVal = !prev.autoCollectEnabled;
@@ -1598,6 +1768,7 @@ export function ClashGame({
     const q = DAILY_QUEST_DEFS.find((item) => item.id === questId);
     if (!q || state.dailyQuests.claimedIds.includes(questId) || q.getValue(state) < q.target) return;
     sound.playGem();
+    let healerUnlockedNow = false;
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
       const nextMagic = q.rewardMagicItem
@@ -1609,11 +1780,15 @@ export function ClashGame({
             ),
           }
         : prev.magicItems;
+      const curEq = prev.unlockedEquipment ?? ['vampstache'];
+      healerUnlockedNow = !curEq.includes('healer_puppet');
       return {
         ...prev,
         gold: Math.min(maxGold, prev.gold + q.rewardGold),
         elixir: Math.min(maxElixir, prev.elixir + q.rewardElixir),
         gems: prev.gems + q.rewardGems,
+        heroOre: (prev.heroOre ?? 0) + 20,
+        unlockedEquipment: healerUnlockedNow ? [...curEq, 'healer_puppet'] : curEq,
         magicItems: nextMagic,
         seasonPass: addSeasonPassPoints(prev.seasonPass, 35, 'quests'),
         dailyQuests: {
@@ -1623,13 +1798,15 @@ export function ClashGame({
       };
     });
     const itemNote = q.rewardMagicItem ? ` · +1 ${MAGIC_ITEM_DEFS[q.rewardMagicItem].name}` : '';
-    onNotify(`Mükafat alındı! +${q.rewardGems} daş · +35 xal${itemNote}`);
+    const gearNote = healerUnlockedNow ? ' · Şəfa Kuklası açıldı!' : '';
+    onNotify(`Mükafat alındı! +${q.rewardGems} daş · +20 Filiz · +35 xal${itemNote}${gearNote}`);
   };
 
   const handleClaimAchievement = (achId: string) => {
     const a = ACHIEVEMENT_DEFS.find((item) => item.id === achId);
     if (!a || state.stats.claimedAchievements.includes(achId) || a.getValue(state) < a.target) return;
     sound.playGem();
+    let healerUnlockedNow = false;
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
       const nextMagic = a.rewardMagicItem
@@ -1641,11 +1818,15 @@ export function ClashGame({
             ),
           }
         : prev.magicItems;
+      const curEq = prev.unlockedEquipment ?? ['vampstache'];
+      healerUnlockedNow = !curEq.includes('healer_puppet');
       return {
         ...prev,
         gold: Math.min(maxGold, prev.gold + a.rewardGold),
         elixir: Math.min(maxElixir, prev.elixir + a.rewardElixir),
         gems: prev.gems + a.rewardGems,
+        heroOre: (prev.heroOre ?? 0) + 35,
+        unlockedEquipment: healerUnlockedNow ? [...curEq, 'healer_puppet'] : curEq,
         magicItems: nextMagic,
         seasonPass: addSeasonPassPoints(prev.seasonPass, 60, 'quests'),
         stats: {
@@ -1655,20 +1836,26 @@ export function ClashGame({
       };
     });
     const itemNote = a.rewardMagicItem ? ` · +1 ${MAGIC_ITEM_DEFS[a.rewardMagicItem].name}` : '';
-    onNotify(`Nailiyyət mükafatı: +${a.rewardGems} daş · +60 xal${itemNote}!`);
+    const gearNote = healerUnlockedNow ? ' · Şəfa Kuklası açıldı!' : '';
+    onNotify(`Nailiyyət mükafatı: +${a.rewardGems} daş · +35 Filiz · +60 xal${itemNote}${gearNote}!`);
   };
 
   const handleClaimStarBonus = () => {
     if (state.starBonusStars < 5) return;
     const bonusItem: MagicItemType = MAGIC_ITEM_ORDER[state.starBonusChestsClaimed % MAGIC_ITEM_ORDER.length];
+    const lassiUnlockedNow = !(state.unlockedPets ?? []).includes('lassi');
     sound.playVictory();
     setState((prev) => {
       const { maxGold, maxElixir } = getResourceCapacities(prev.buildings);
+      const curPets = prev.unlockedPets ?? [];
+      const unlockLassi = !curPets.includes('lassi');
       return {
         ...prev,
         gold: Math.min(maxGold, prev.gold + 2500),
         elixir: Math.min(maxElixir, prev.elixir + 2200),
         gems: prev.gems + 25,
+        heroOre: (prev.heroOre ?? 0) + 45,
+        unlockedPets: unlockLassi ? [...curPets, 'lassi'] : curPets,
         magicItems: {
           ...prev.magicItems,
           [bonusItem]: Math.min(MAX_MAGIC_ITEM_STACK, (prev.magicItems[bonusItem] || 0) + 1),
@@ -1680,7 +1867,7 @@ export function ClashGame({
     });
     onPushNotification(
       'Ulduz Sandığı açıldı!',
-      `+2 500 qızıl, +2 200 eliksir, +25 daş və +1 ${MAGIC_ITEM_DEFS[bonusItem].name}!`,
+      `+25 daş, +45 Filiz, +1 ${MAGIC_ITEM_DEFS[bonusItem].name}${lassiUnlockedNow ? ' və yeni heyvan: L.A.S.S.I!' : '!'}`,
       'quests'
     );
   };
@@ -1872,6 +2059,67 @@ export function ClashGame({
     }
 
     const nextReplays = replay ? [replay, ...(prev.battleReplays || [])].slice(0, 10) : prev.battleReplays;
+    const isCap = Boolean(summary.isCapitalRaid && summary.capitalDistrictId);
+    const oreEarned = isCap
+      ? 10 + summary.stars * 4
+      : summary.isDefense
+      ? summary.victory
+        ? 12
+        : 4
+      : summary.stars * 5 + (summary.victory ? 15 : 5);
+    const nextWins = prev.wins + (!summary.isDefense && !isCap && summary.victory ? 1 : 0);
+    const nextTotalStars = prev.stats.totalStarsEarned + (summary.isDefense ? 0 : summary.stars);
+
+    let nextClanCapital = prev.clanCapital ?? createInitialClanCapitalState();
+    let capitalClearedBonus = false;
+    if (isCap && summary.capitalDistrictId) {
+      const dId = summary.capitalDistrictId;
+      const curDist = nextClanCapital.districts[dId];
+      const bestDestruction = Math.max(curDist.destructionPct, summary.destructionPct);
+      const justCompleted = !curDist.completed && bestDestruction >= 100;
+      capitalClearedBonus = justCompleted;
+      const bonusAttack = justCompleted ? 1 : 0;
+      const capGoldGain = summary.capitalGoldEarned ?? 0;
+      const medalGain = (summary.raidMedalsEarned ?? 0) + (justCompleted ? 15 : 0);
+      nextClanCapital = {
+        ...nextClanCapital,
+        capitalGold: nextClanCapital.capitalGold + capGoldGain,
+        raidMedals: nextClanCapital.raidMedals + medalGain,
+        attacksLeft: Math.max(0, nextClanCapital.attacksLeft - 1 + bonusAttack),
+        capitalGoldEarnedThisWeekend: nextClanCapital.capitalGoldEarnedThisWeekend + capGoldGain,
+        medalsEarnedThisWeekend: nextClanCapital.medalsEarnedThisWeekend + medalGain,
+        districts: {
+          ...nextClanCapital.districts,
+          [dId]: {
+            ...curDist,
+            destructionPct: bestDestruction,
+            starsEarned: Math.max(curDist.starsEarned, summary.stars),
+            completed: bestDestruction >= 100,
+            buildingHpMap: summary.capitalBuildingHpMap ?? curDist.buildingHpMap,
+          },
+        },
+        districtReplays: replay
+          ? { ...nextClanCapital.districtReplays, [dId]: replay }
+          : nextClanCapital.districtReplays,
+      };
+    }
+
+    let nextUnlockedEq = prev.unlockedEquipment ?? ['vampstache'];
+    const unlockedGearNames: string[] = [];
+    if (!summary.isDefense && nextWins >= 3 && !nextUnlockedEq.includes('spiky_ball')) {
+      nextUnlockedEq = [...nextUnlockedEq, 'spiky_ball'];
+      unlockedGearNames.push(HERO_EQUIPMENT_DEFS.spiky_ball.name);
+    }
+    if (!summary.isDefense && nextWins >= 5 && !nextUnlockedEq.includes('eternal_orb')) {
+      nextUnlockedEq = [...nextUnlockedEq, 'eternal_orb'];
+      unlockedGearNames.push(HERO_EQUIPMENT_DEFS.eternal_orb.name);
+    }
+
+    let nextUnlockedPets = prev.unlockedPets ?? [];
+    if (!summary.isDefense && nextTotalStars >= 12 && !nextUnlockedPets.includes('electro_owl')) {
+      nextUnlockedPets = [...nextUnlockedPets, 'electro_owl'];
+      unlockedGearNames.push(HERO_PET_DEFS.electro_owl.name);
+    }
 
     const nextState: GameState = {
       ...prev,
@@ -1879,11 +2127,14 @@ export function ClashGame({
       elixir: Math.min(maxElixir, prev.elixir + summary.elixirEarned),
       darkElixir: Math.min(maxDarkElixir, prev.darkElixir + campaignDarkBonus),
       gems: prev.gems + (summary.isDefense && summary.victory ? 10 : 0) + campaignGemBonus,
+      heroOre: (prev.heroOre ?? 0) + oreEarned,
+      unlockedEquipment: nextUnlockedEq,
+      unlockedPets: nextUnlockedPets,
       trophies: Math.max(0, prev.trophies + summary.trophiesDelta),
-      army: summary.isDefense ? prev.army : remainingArmy,
-      spells: summary.isDefense ? prev.spells : remainingSpells,
+      army: summary.isDefense || isCap ? prev.army : remainingArmy,
+      spells: summary.isDefense || isCap ? prev.spells : remainingSpells,
       clanCastleReinforcements:
-        !summary.isDefense && summary.ccDeployed
+        !summary.isDefense && !isCap && summary.ccDeployed
           ? {
               troops: {},
               count: 0,
@@ -1892,23 +2143,30 @@ export function ClashGame({
           : prev.clanCastleReinforcements,
       starBonusStars: nextStarProgress,
       campaignProgress: nextCampaignProgress,
+      clanCapital: nextClanCapital,
       battleReplays: nextReplays,
       warLeague: nextWar,
       seasonPass: addSeasonPassPoints(
         prev.seasonPass,
-        summary.isDefense ? (summary.victory ? 10 : 0) : summary.stars * 15 + (summary.victory ? 20 : 0),
-        'raids'
+        isCap
+          ? 25 + summary.stars * 10
+          : summary.isDefense
+          ? summary.victory
+            ? 10
+            : 0
+          : summary.stars * 15 + (summary.victory ? 20 : 0),
+        isCap ? 'clan_capital' : 'raids'
       ),
-      wins: prev.wins + (!summary.isDefense && summary.victory ? 1 : 0),
+      wins: nextWins,
       totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
       dailyQuests: {
         ...prev.dailyQuests,
-        raidsWon: prev.dailyQuests.raidsWon + (!summary.isDefense && summary.victory ? 1 : 0),
+        raidsWon: prev.dailyQuests.raidsWon + (!summary.isDefense && !isCap && summary.victory ? 1 : 0),
         spellsCast: prev.dailyQuests.spellsCast + summary.spellsUsed,
       },
       stats: {
         ...prev.stats,
-        totalStarsEarned: prev.stats.totalStarsEarned + (summary.isDefense ? 0 : summary.stars),
+        totalStarsEarned: nextTotalStars,
         spellsCast: prev.stats.spellsCast + summary.spellsUsed,
         defensesWon: prev.stats.defensesWon + (summary.isDefense && summary.victory ? 1 : 0),
         totalDefenses: prev.stats.totalDefenses + (summary.isDefense ? 1 : 0),
@@ -1916,6 +2174,33 @@ export function ClashGame({
     };
     stateRef.current = nextState;
     setState(nextState);
+
+    if (isCap) {
+      onLogActivity(
+        'capital',
+        `${summary.enemyName} hücumu`,
+        `${summary.destructionPct}% dağıntı · +${summary.capitalGoldEarned ?? 0} P.Qızıl, +${summary.raidMedalsEarned ?? 0} Medal`
+      );
+      if (capitalClearedBonus) {
+        onPushNotification(
+          'Paytaxt Rayonu Təmizləndi!',
+          `${summary.enemyName} 100% dağıdıldı! +15 bonus Medal və +1 əlavə hücum qazandın.`,
+          'village'
+        );
+      }
+      setActiveCapitalDistrict(null);
+      setMode('village');
+      setCapitalOpen(true);
+      return;
+    }
+
+    if (unlockedGearNames.length > 0) {
+      onPushNotification(
+        'Yeni Qəhrəman Gücü Açıldı!',
+        `${unlockedGearNames.join(', ')} artıq Ordu → Avadanlıq bölməsində hazırdır.`,
+        'army'
+      );
+    }
 
     if (starChestReady) {
       onPushNotification('Ulduz Sandığı hazırdır!', 'Tapşırıqlar bölməsindən böyük mükafatı aç.', 'quests');
@@ -1945,7 +2230,7 @@ export function ClashGame({
     onLogActivity(
       summary.isCampaign ? 'campaign' : summary.isWarAttack ? 'war' : 'raid',
       summary.isDefense ? 'Müdafiə Sınağı bitdi' : `${summary.enemyName} (${summary.stars}★)`,
-      `${summary.destructionPct}% dağıntı · +${formatNumber(summary.goldEarned)} qızıl`
+      `${summary.destructionPct}% dağıntı · +${formatNumber(summary.goldEarned)} qızıl · +${oreEarned} Filiz`
     );
 
     const wasWar = Boolean(summary.isWarAttack);
@@ -1963,9 +2248,9 @@ export function ClashGame({
     } else if (summary.victory) {
       const darkNote = campaignDarkBonus > 0 ? `, +${campaignDarkBonus} qara` : '';
       const gemNote = campaignGemBonus > 0 ? `, +${campaignGemBonus} daş` : '';
-      onNotify(`Qələbə! +${formatNumber(summary.goldEarned)} qızıl${darkNote}${gemNote}`);
+      onNotify(`Qələbə! +${formatNumber(summary.goldEarned)} qızıl · +${oreEarned} Filiz${darkNote}${gemNote}`);
     } else {
-      onNotify(`Hücum bitdi · ${summary.destructionPct}% dağıntı`);
+      onNotify(`Hücum bitdi · ${summary.destructionPct}% dağıntı · +${oreEarned} Filiz`);
     }
   };
 
@@ -2440,7 +2725,7 @@ export function ClashGame({
     prev: GameState,
     tierNum: number,
     track: 'free' | 'gold'
-  ): { next: GameState; label: string } | null => {
+  ): { next: GameState; label: string; soundKind: 'gems' | 'magic_item' | 'skin' | 'resource' } | null => {
     const pass = prev.seasonPass ?? createInitialSeasonPassState();
     const tier = SEASON_PASS_TIERS.find((t) => t.tier === tierNum);
     if (!tier || pass.points < tier.requiredPoints) return null;
@@ -2457,25 +2742,55 @@ export function ClashGame({
     let nextMagic = prev.magicItems;
     let nextKingSkins = prev.unlockedKingSkins ?? ['classic'];
     let nextQueenSkins = prev.unlockedQueenSkins ?? ['classic'];
+    let nextOre = (prev.heroOre ?? 0) + (reward.bonusOre ?? 0);
+    let nextUnlockedEq = prev.unlockedEquipment ?? ['vampstache'];
+    let nextUnlockedPets = prev.unlockedPets ?? [];
     let label = reward.label;
+    let soundKind: 'gems' | 'magic_item' | 'skin' | 'resource' = 'resource';
 
-    if (reward.kind === 'gold') nextGold = Math.min(maxGold, nextGold + (reward.amount ?? 0));
-    else if (reward.kind === 'elixir') nextElixir = Math.min(maxElixir, nextElixir + (reward.amount ?? 0));
-    else if (reward.kind === 'dark_elixir') nextDark = Math.min(maxDarkElixir, nextDark + (reward.amount ?? 0));
-    else if (reward.kind === 'gems') nextGems += reward.amount ?? 0;
-    else if (reward.kind === 'magic_item' && reward.magicItem) {
+    if (reward.bonusEquipment && !nextUnlockedEq.includes(reward.bonusEquipment)) {
+      nextUnlockedEq = [...nextUnlockedEq, reward.bonusEquipment];
+      label = `${label} + ${HERO_EQUIPMENT_DEFS[reward.bonusEquipment].name}`;
+    } else if (reward.bonusEquipment) {
+      nextOre += 25;
+      label = `${label} (+25 Filiz)`;
+    }
+    if (reward.bonusPet && !nextUnlockedPets.includes(reward.bonusPet)) {
+      nextUnlockedPets = [...nextUnlockedPets, reward.bonusPet];
+      label = `${label} + ${HERO_PET_DEFS[reward.bonusPet].name}`;
+    } else if (reward.bonusPet) {
+      nextOre += 35;
+      label = `${label} (+35 Filiz)`;
+    }
+    if (reward.bonusOre) {
+      label = `${label} + ${reward.bonusOre} Filiz`;
+    }
+
+    if (reward.kind === 'gold') {
+      nextGold = Math.min(maxGold, nextGold + (reward.amount ?? 0));
+    } else if (reward.kind === 'elixir') {
+      nextElixir = Math.min(maxElixir, nextElixir + (reward.amount ?? 0));
+    } else if (reward.kind === 'dark_elixir') {
+      nextDark = Math.min(maxDarkElixir, nextDark + (reward.amount ?? 0));
+    } else if (reward.kind === 'gems') {
+      nextGems += reward.amount ?? 0;
+      soundKind = 'gems';
+    } else if (reward.kind === 'magic_item' && reward.magicItem) {
       nextMagic = {
         ...nextMagic,
         [reward.magicItem]: Math.min(MAX_MAGIC_ITEM_STACK, (nextMagic[reward.magicItem] || 0) + 1),
       };
+      soundKind = 'magic_item';
     } else if (reward.kind === 'king_skin' && reward.skinId) {
       const skinId = reward.skinId as KingSkinId;
       if (nextKingSkins.includes(skinId)) {
         const bonus = reward.fallbackGems ?? 55;
         nextGems += bonus;
         label = `+${bonus} Daş (${reward.label} artıq var)`;
+        soundKind = 'gems';
       } else {
         nextKingSkins = Array.from(new Set([...nextKingSkins, skinId]));
+        soundKind = 'skin';
       }
     } else if (reward.kind === 'queen_skin' && reward.skinId) {
       const skinId = reward.skinId as QueenSkinId;
@@ -2483,19 +2798,25 @@ export function ClashGame({
         const bonus = reward.fallbackGems ?? 95;
         nextGems += bonus;
         label = `+${bonus} Daş (${reward.label} artıq var)`;
+        soundKind = 'gems';
       } else {
         nextQueenSkins = Array.from(new Set([...nextQueenSkins, skinId]));
+        soundKind = 'skin';
       }
     }
 
     return {
       label,
+      soundKind,
       next: {
         ...prev,
         gold: nextGold,
         elixir: nextElixir,
         darkElixir: nextDark,
         gems: nextGems,
+        heroOre: nextOre,
+        unlockedEquipment: nextUnlockedEq,
+        unlockedPets: nextUnlockedPets,
         magicItems: nextMagic,
         unlockedKingSkins: nextKingSkins,
         unlockedQueenSkins: nextQueenSkins,
@@ -2529,49 +2850,330 @@ export function ClashGame({
   };
 
   const handleClaimSeasonReward = (tier: number, track: 'free' | 'gold') => {
-    let claimedLabel = '';
-    setState((prev) => {
-      const res = applySingleSeasonReward(prev, tier, track);
-      if (!res) return prev;
-      claimedLabel = res.label;
-      return res.next;
-    });
-    if (claimedLabel) {
-      sound.playGem();
-      onNotify(`Mövsüm mükafatı alındı: ${claimedLabel}`);
+    const preview = applySingleSeasonReward(state, tier, track);
+    if (!preview) {
+      sound.playError();
+      return null;
     }
+
+    setState((prev) => applySingleSeasonReward(prev, tier, track)?.next ?? prev);
+    sound.playRewardClaim(preview.soundKind);
+    onNotify(`Mövsüm mükafatı alındı: ${preview.label}`);
+    return { label: preview.label, soundKind: preview.soundKind };
   };
 
   const handleClaimAllSeasonRewards = () => {
-    let totalClaimed = 0;
+    const claimedKeys: string[] = [];
+    const claimedLabels: string[] = [];
+    let sim = state;
+    for (const tier of SEASON_PASS_TIERS) {
+      const freeRes = applySingleSeasonReward(sim, tier.tier, 'free');
+      if (freeRes) {
+        sim = freeRes.next;
+        claimedKeys.push(`${tier.tier}-free`);
+        claimedLabels.push(freeRes.label);
+      }
+      const goldRes = applySingleSeasonReward(sim, tier.tier, 'gold');
+      if (goldRes) {
+        sim = goldRes.next;
+        claimedKeys.push(`${tier.tier}-gold`);
+        claimedLabels.push(goldRes.label);
+      }
+    }
+    if (claimedKeys.length === 0) {
+      sound.playError();
+      return null;
+    }
+
     setState((prev) => {
       let curr = prev;
       for (const tier of SEASON_PASS_TIERS) {
         const freeRes = applySingleSeasonReward(curr, tier.tier, 'free');
-        if (freeRes) {
-          curr = freeRes.next;
-          totalClaimed += 1;
-        }
+        if (freeRes) curr = freeRes.next;
         const goldRes = applySingleSeasonReward(curr, tier.tier, 'gold');
-        if (goldRes) {
-          curr = goldRes.next;
-          totalClaimed += 1;
-        }
+        if (goldRes) curr = goldRes.next;
       }
       return curr;
     });
-    if (totalClaimed > 0) {
-      sound.playVictory();
-      onNotify(`${totalClaimed} mövsüm mükafatı alındı!`);
+    sound.playRewardClaim('bundle');
+    onNotify(`${claimedKeys.length} mövsüm mükafatı inventara əlavə edildi!`);
+    return { count: claimedKeys.length, claimedKeys, labels: claimedLabels };
+  };
+
+  const handleAttackCapitalDistrict = (districtId: ClanCapitalDistrictId) => {
+    const cap = stateRef.current.clanCapital ?? createInitialClanCapitalState();
+    const dist = cap.districts[districtId];
+    if (!dist || dist.completed || cap.attacksLeft <= 0) {
+      sound.playError();
+      onNotify('Hücum haqqın qalmayıb və ya rayon artıq təmizlənib.');
+      return;
     }
+    sound.playTap();
+    setCapitalOpen(false);
+    setActiveWarTarget(null);
+    setActiveCampaignStage(null);
+    setActiveCapitalDistrict(districtId);
+    setMode('raid');
+  };
+
+  const handleContributeCapitalDistrict = (districtId: ClanCapitalDistrictId) => {
+    const prev = stateRef.current;
+    const cap = prev.clanCapital ?? createInitialClanCapitalState();
+    const dist = cap.districts[districtId];
+    if (!dist || dist.level >= MAX_CAPITAL_DISTRICT_LEVEL || cap.capitalGold <= 0) {
+      sound.playError();
+      return;
+    }
+    const needed = Math.max(0, dist.upgradeCostGold - dist.upgradeProgressGold);
+    const spend = Math.min(150, cap.capitalGold, Math.max(1, needed));
+    const nextProgress = dist.upgradeProgressGold + spend;
+    const leveledUp = nextProgress >= dist.upgradeCostGold;
+    const nextLevel = leveledUp ? Math.min(MAX_CAPITAL_DISTRICT_LEVEL, dist.level + 1) : dist.level;
+    const overflow = leveledUp ? Math.max(0, nextProgress - dist.upgradeCostGold) : nextProgress;
+
+    if (leveledUp) sound.playUpgradeComplete();
+    else sound.playCoin();
+
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      const cDist = cCap.districts[districtId];
+      return {
+        ...curr,
+        seasonPass: addSeasonPassPoints(curr.seasonPass, leveledUp ? 35 : 10, 'clan_capital'),
+        clanCapital: {
+          ...cCap,
+          capitalGold: Math.max(0, cCap.capitalGold - spend),
+          raidMedals: cCap.raidMedals + (leveledUp ? 20 : 0),
+          districts: {
+            ...cCap.districts,
+            [districtId]: {
+              ...cDist,
+              level: nextLevel,
+              upgradeProgressGold: nextLevel >= MAX_CAPITAL_DISTRICT_LEVEL ? 0 : overflow,
+              upgradeCostGold:
+                nextLevel >= MAX_CAPITAL_DISTRICT_LEVEL
+                  ? cDist.upgradeCostGold
+                  : getDistrictUpgradeCost(districtId, nextLevel + 1),
+            },
+          },
+        },
+      };
+    });
+
+    if (leveledUp) {
+      onLogActivity('capital', `${CLAN_CAPITAL_DISTRICT_DEFS[districtId].name} yüksəldi!`, `Yeni səviyyə ${nextLevel} · +20 Hücum Medalı`);
+      onNotify(`${CLAN_CAPITAL_DISTRICT_DEFS[districtId].name} Sv.${nextLevel} oldu! (+20 Medal)`);
+    } else {
+      onNotify(`${CLAN_CAPITAL_DISTRICT_DEFS[districtId].name} rayonuna +${spend} P.Qızıl yatırıldı.`);
+    }
+  };
+
+  const handleStartNewCapitalWeekend = () => {
+    sound.playUpgradeComplete();
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      const baseDistricts = createInitialClanCapitalDistricts();
+      const nextDistricts = { ...cCap.districts };
+      for (const key of Object.keys(baseDistricts) as ClanCapitalDistrictId[]) {
+        nextDistricts[key] = {
+          ...cCap.districts[key],
+          destructionPct: 0,
+          starsEarned: 0,
+          completed: false,
+          buildingHpMap: {},
+        };
+      }
+      return {
+        ...curr,
+        clanCapital: {
+          ...cCap,
+          weekendNumber: cCap.weekendNumber + 1,
+          attacksLeft: CAPITAL_WEEKEND_ATTACKS,
+          medalsEarnedThisWeekend: 0,
+          capitalGoldEarnedThisWeekend: 0,
+          districts: nextDistricts,
+          districtReplays: {},
+        },
+      };
+    });
+    onNotify('Yeni Paytaxt Həftəsonu başladı!');
+  };
+
+  const handleClaimFreeCapitalForge = () => {
+    const now = Date.now();
+    const cap = stateRef.current.clanCapital ?? createInitialClanCapitalState();
+    if (cap.lastFreeForgeAt && cap.lastFreeForgeAt + CAPITAL_FREE_FORGE_COOLDOWN_MS > now) {
+      sound.playError();
+      return;
+    }
+    sound.playRewardClaim('resource');
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      return {
+        ...curr,
+        seasonPass: addSeasonPassPoints(curr.seasonPass, 15, 'clan_capital'),
+        clanCapital: {
+          ...cCap,
+          capitalGold: cCap.capitalGold + CAPITAL_FREE_FORGE_AMOUNT,
+          lastFreeForgeAt: now,
+        },
+      };
+    });
+    onNotify(`+${CAPITAL_FREE_FORGE_AMOUNT} Paytaxt Qızılı toplandı!`);
+  };
+
+  const handleStartCapitalForge = (recipe: CapitalForgeRecipe) => {
+    const prev = stateRef.current;
+    const cap = prev.clanCapital ?? createInitialClanCapitalState();
+    if (cap.forgeSlots.length >= 2) {
+      sound.playError();
+      onNotify('Dəmirçixana ocaqları doludur (maksimum 2).');
+      return;
+    }
+    const hasRes =
+      recipe.id === 'gold'
+        ? prev.gold >= recipe.costAmount
+        : recipe.id === 'elixir'
+        ? prev.elixir >= recipe.costAmount
+        : prev.darkElixir >= recipe.costAmount;
+    if (!hasRes) {
+      sound.playError();
+      onNotify('Kifayət qədər resurs yoxdur.');
+      return;
+    }
+    sound.playTap();
+    const now = Date.now();
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      return {
+        ...curr,
+        gold: recipe.id === 'gold' ? curr.gold - recipe.costAmount : curr.gold,
+        elixir: recipe.id === 'elixir' ? curr.elixir - recipe.costAmount : curr.elixir,
+        darkElixir: recipe.id === 'dark_elixir' ? curr.darkElixir - recipe.costAmount : curr.darkElixir,
+        clanCapital: {
+          ...cCap,
+          forgeSlots: [
+            ...cCap.forgeSlots,
+            {
+              id: `forge-${now}-${Math.random().toString(36).slice(2, 6)}`,
+              resource: recipe.id,
+              capitalGoldReward: recipe.capitalGoldReward,
+              startedAt: now,
+              endsAt: now + recipe.durationSec * 1000,
+            },
+          ],
+        },
+      };
+    });
+    onNotify(`Paytaxt Qızılı istehsalı başladı (${recipe.durationSec}s).`);
+  };
+
+  const handleCollectCapitalForgeSlot = (slotId: string) => {
+    const cap = stateRef.current.clanCapital ?? createInitialClanCapitalState();
+    const slot = cap.forgeSlots.find((s) => s.id === slotId);
+    if (!slot || slot.endsAt > Date.now()) return;
+    sound.playCoin();
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      return {
+        ...curr,
+        seasonPass: addSeasonPassPoints(curr.seasonPass, 20, 'clan_capital'),
+        clanCapital: {
+          ...cCap,
+          capitalGold: cCap.capitalGold + slot.capitalGoldReward,
+          forgeSlots: cCap.forgeSlots.filter((s) => s.id !== slotId),
+        },
+      };
+    });
+    onNotify(`+${slot.capitalGoldReward} Paytaxt Qızılı toplandı!`);
+  };
+
+  const handleFinishCapitalForgeWithGems = (slotId: string) => {
+    const prev = stateRef.current;
+    const cap = prev.clanCapital ?? createInitialClanCapitalState();
+    const slot = cap.forgeSlots.find((s) => s.id === slotId);
+    if (!slot) return;
+    const remSec = Math.max(0, Math.ceil((slot.endsAt - Date.now()) / 1000));
+    const gemCost = Math.max(2, Math.ceil(remSec / 8));
+    if (prev.gems < gemCost) {
+      sound.playError();
+      onNotify('Daşın çatmır!');
+      return;
+    }
+    sound.playUpgradeComplete();
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      return {
+        ...curr,
+        gems: curr.gems - gemCost,
+        seasonPass: addSeasonPassPoints(curr.seasonPass, 20, 'clan_capital'),
+        clanCapital: {
+          ...cCap,
+          capitalGold: cCap.capitalGold + slot.capitalGoldReward,
+          forgeSlots: cCap.forgeSlots.filter((s) => s.id !== slotId),
+        },
+      };
+    });
+    onNotify(`+${slot.capitalGoldReward} Paytaxt Qızılı dərhal toplandı!`);
+  };
+
+  const handleBuyCapitalMedalItem = (item: RaidMedalShopItem) => {
+    const prev = stateRef.current;
+    const cap = prev.clanCapital ?? createInitialClanCapitalState();
+    if (cap.raidMedals < item.costMedals) {
+      sound.playError();
+      onNotify('Hücum Medalın çatmır!');
+      return;
+    }
+    const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(prev.buildings);
+    if (item.rewardKind === 'magic_item' && item.magicItem) {
+      if ((prev.magicItems[item.magicItem] || 0) >= MAX_MAGIC_ITEM_STACK) {
+        sound.playError();
+        onNotify('Bu sehr əşyasından anbar doludur.');
+        return;
+      }
+    }
+    sound.playRewardClaim(item.rewardKind === 'gems' ? 'gems' : item.rewardKind === 'magic_item' ? 'magic_item' : 'resource');
+    setState((curr) => {
+      const cCap = curr.clanCapital ?? createInitialClanCapitalState();
+      const next: GameState = {
+        ...curr,
+        clanCapital: {
+          ...cCap,
+          raidMedals: cCap.raidMedals - item.costMedals,
+        },
+      };
+      if (item.rewardKind === 'gold') next.gold = Math.min(maxGold, curr.gold + (item.amount ?? 0));
+      else if (item.rewardKind === 'elixir') next.elixir = Math.min(maxElixir, curr.elixir + (item.amount ?? 0));
+      else if (item.rewardKind === 'dark_elixir') next.darkElixir = Math.min(maxDarkElixir, curr.darkElixir + (item.amount ?? 0));
+      else if (item.rewardKind === 'hero_ore') next.heroOre = (curr.heroOre ?? 0) + (item.amount ?? 0);
+      else if (item.rewardKind === 'gems') next.gems = curr.gems + (item.amount ?? 0);
+      else if (item.rewardKind === 'magic_item' && item.magicItem) {
+        next.magicItems = {
+          ...curr.magicItems,
+          [item.magicItem]: Math.min(MAX_MAGIC_ITEM_STACK, (curr.magicItems[item.magicItem] || 0) + 1),
+        };
+      }
+      return next;
+    });
+    onLogActivity('capital', 'Medal Dükanından alış', `${item.name} (${item.costMedals} Medal)`);
+    onNotify(`${item.name} alındı!`);
   };
 
   const seasonAlertCount = getUnclaimedSeasonPassCount(state.seasonPass);
 
   if (mode === 'raid' || mode === 'defense') {
+    const capState = state.clanCapital ?? createInitialClanCapitalState();
+    const capLoadout = activeCapitalDistrict ? getCapitalRaidLoadout(capState.districts) : null;
+    const capDistrictState = activeCapitalDistrict ? capState.districts[activeCapitalDistrict] : null;
+    const capBase =
+      activeCapitalDistrict && capDistrictState
+        ? getCapitalDistrictTemplate(activeCapitalDistrict, capState.weekendNumber, capDistrictState.level)
+        : null;
+
     return (
       <RaidView
-        availableArmy={state.army}
+        availableArmy={capLoadout ? capLoadout.army : state.army}
         troopLevels={state.troopLevels}
         superTroopBoosts={state.superTroopBoosts}
         spellLevels={state.spellLevels}
@@ -2580,7 +3182,11 @@ export function ClashGame({
         wardenLevel={state.wardenLevel || 1}
         kingSkin={state.kingSkin || 'classic'}
         queenSkin={state.queenSkin || 'classic'}
-        availableSpells={state.spells}
+        equipmentLevels={state.equipmentLevels}
+        equippedEquipment={state.equippedEquipment}
+        petLevels={state.petLevels}
+        equippedPets={state.equippedPets}
+        availableSpells={capLoadout ? capLoadout.spells : state.spells}
         clanCastleTroops={state.clanCastleReinforcements.troops}
         playerBuildings={mode === 'defense' ? state.buildings : undefined}
         isDefenseMode={mode === 'defense'}
@@ -2594,17 +3200,30 @@ export function ClashGame({
             ? { stageId: activeCampaignStage.id, base: activeCampaignStage.base }
             : null
         }
+        capitalTarget={
+          mode === 'raid' && activeCapitalDistrict && capDistrictState && capBase
+            ? {
+                districtId: activeCapitalDistrict,
+                districtName: capDistrictState.name,
+                base: capBase,
+                initialBuildingHpMap: capDistrictState.buildingHpMap,
+              }
+            : null
+        }
         isNight={isNight}
         onCompleteRaid={handleCompleteRaid}
         onExitWithoutAttack={() => {
           sound.playTap();
           const wasWar = Boolean(activeWarTarget);
           const wasCampaign = Boolean(activeCampaignStage);
+          const wasCapital = Boolean(activeCapitalDistrict);
           setActiveWarTarget(null);
           setActiveCampaignStage(null);
+          setActiveCapitalDistrict(null);
           setMode('village');
           if (wasWar) setWarOpen(true);
           else if (wasCampaign) setCampaignOpen(true);
+          else if (wasCapital) setCapitalOpen(true);
         }}
       />
     );
@@ -2688,6 +3307,17 @@ export function ClashGame({
           setWarOpen(true);
         }}
         warAlert={warAlert}
+        onOpenClanCapital={() => {
+          sound.playTap();
+          setCapitalOpen(true);
+        }}
+        capitalAlert={(() => {
+          const cap = state.clanCapital;
+          if (!cap) return false;
+          const freeReady = !cap.lastFreeForgeAt || cap.lastFreeForgeAt + CAPITAL_FREE_FORGE_COOLDOWN_MS <= nowMs;
+          const forgeDone = cap.forgeSlots.some((s) => s.endsAt <= nowMs);
+          return freeReady || forgeDone;
+        })()}
         onOpenClanCastle={() => {
           sound.playTap();
           setClanCastleOpen(true);
@@ -2763,6 +3393,13 @@ export function ClashGame({
           trainingBoostEndsAt={state.magicBoosts.trainingBoostEndsAt}
           trainingPotionCount={state.magicItems.training_potion || 0}
           nowMs={nowMs}
+          heroOre={state.heroOre ?? 0}
+          unlockedEquipment={state.unlockedEquipment ?? ['vampstache']}
+          equipmentLevels={state.equipmentLevels ?? {}}
+          equippedEquipment={state.equippedEquipment ?? {}}
+          unlockedPets={state.unlockedPets ?? []}
+          petLevels={state.petLevels ?? {}}
+          equippedPets={state.equippedPets ?? {}}
           onTrainTroop={handleTrainTroop}
           onCancelQueued={handleCancelQueued}
           onFinishQueueWithGems={handleFinishQueueWithGems}
@@ -2778,6 +3415,12 @@ export function ClashGame({
           onUpgradeWarden={handleUpgradeWarden}
           onSelectKingSkin={handleSelectKingSkin}
           onSelectQueenSkin={handleSelectQueenSkin}
+          onUnlockEquipment={handleUnlockEquipment}
+          onEquipEquipment={handleEquipEquipment}
+          onUpgradeEquipment={handleUpgradeEquipment}
+          onUnlockPet={handleUnlockPet}
+          onAssignPet={handleAssignPet}
+          onUpgradePet={handleUpgradePet}
           onClose={() => setTrainOpen(false)}
         />
       )}
@@ -2859,6 +3502,23 @@ export function ClashGame({
             setTrainOpen(true);
           }}
           onClose={() => setWarOpen(false)}
+        />
+      )}
+
+      {capitalOpen && (
+        <ClanCapitalModal
+          state={state}
+          nowMs={nowMs}
+          isNight={isNight}
+          onAttackDistrict={handleAttackCapitalDistrict}
+          onContributeDistrict={handleContributeCapitalDistrict}
+          onStartNewWeekend={handleStartNewCapitalWeekend}
+          onClaimFreeForge={handleClaimFreeCapitalForge}
+          onStartForge={handleStartCapitalForge}
+          onCollectForgeSlot={handleCollectCapitalForgeSlot}
+          onFinishForgeWithGems={handleFinishCapitalForgeWithGems}
+          onBuyMedalItem={handleBuyCapitalMedalItem}
+          onClose={() => setCapitalOpen(false)}
         />
       )}
 

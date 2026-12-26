@@ -1,7 +1,17 @@
 import type { KingSkinId, QueenSkinId, TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
-  type: TroopType | 'king' | 'queen' | 'warden' | 'skeleton' | 'bat' | 'battle_machine';
+  type:
+    | TroopType
+    | 'king'
+    | 'queen'
+    | 'warden'
+    | 'skeleton'
+    | 'bat'
+    | 'battle_machine'
+    | 'pet_lassi'
+    | 'pet_owl'
+    | 'pet_phoenix';
   facing?: number;
   isEnemy?: boolean;
   isSuper?: boolean;
@@ -685,6 +695,69 @@ export function TroopSprite({
           <circle cx="32.5" cy="20" r="1.7" fill="#0f172a" />
           <circle cx="39.5" cy="20" r="1.7" fill="#0f172a" />
           <path d="M29 26 Q36 31 43 26" stroke="#78350f" strokeWidth="3" fill="none" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'pet_lassi':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="15" ry="5" fill="#0f172a" opacity="0.4" />
+          {/* Cyber Wolf Legs */}
+          <rect x="20" y="42" width="6" height="10" rx="2" fill="#475569" stroke="#0f172a" strokeWidth="1.8" />
+          <rect x="36" y="42" width="6" height="10" rx="2" fill="#475569" stroke="#0f172a" strokeWidth="1.8" />
+          {/* Tail */}
+          <polygon points="18,36 8,26 14,41" fill="#38bdf8" stroke="#0f172a" strokeWidth="1.8" />
+          {/* Armored Torso */}
+          <rect x="18" y="28" width="26" height="17" rx="7" fill="#64748b" stroke="#0f172a" strokeWidth="2.2" />
+          <rect x="25" y="31" width="12" height="7" rx="3" fill="#38bdf8" opacity="0.85" />
+          {/* Mecha Wolf Head */}
+          <polygon points="36,19 42,9 46,20" fill="#94a3b8" stroke="#0f172a" strokeWidth="1.8" />
+          <polygon points="44,19 52,10 52,22" fill="#64748b" stroke="#0f172a" strokeWidth="1.8" />
+          <ellipse cx="44" cy="25" rx="11" ry="9" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2.2" />
+          {/* Glowing Visor */}
+          <rect x="42" y="21" width="11" height="5" rx="2.5" fill="#0f172a" />
+          <circle cx="48" cy="23.5" r="2.2" fill="#38bdf8" />
+        </svg>
+      );
+
+    case 'pet_owl':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="56" rx="12" ry="4" fill="#0f172a" opacity="0.3" />
+          {/* Electric Wings */}
+          <path d="M22 30 Q6 16 10 38 Q18 38 24 40 Z" fill="#6d28d9" stroke="#0f172a" strokeWidth="2" />
+          <path d="M42 30 Q58 16 54 38 Q46 38 40 40 Z" fill="#6d28d9" stroke="#0f172a" strokeWidth="2" />
+          {/* Owl Body */}
+          <ellipse cx="32" cy="32" rx="12" ry="15" fill="#7c3aed" stroke="#1e1b4b" strokeWidth="2.2" />
+          <ellipse cx="32" cy="37" rx="7" ry="8" fill="#c4b5fd" />
+          {/* Ear Tufts */}
+          <polygon points="22,20 17,9 28,16" fill="#38bdf8" stroke="#1e1b4b" strokeWidth="1.8" />
+          <polygon points="42,20 47,9 36,16" fill="#38bdf8" stroke="#1e1b4b" strokeWidth="1.8" />
+          {/* Glowing Electric Eyes & Beak */}
+          <circle cx="27.5" cy="25" r="3.4" fill="#fef08a" stroke="#0f172a" strokeWidth="1.5" />
+          <circle cx="36.5" cy="25" r="3.4" fill="#fef08a" stroke="#0f172a" strokeWidth="1.5" />
+          <circle cx="27.5" cy="25" r="1.4" fill="#0f172a" />
+          <circle cx="36.5" cy="25" r="1.4" fill="#0f172a" />
+          <polygon points="30,28 34,28 32,33" fill="#f59e0b" stroke="#451a03" strokeWidth="1.2" />
+        </svg>
+      );
+
+    case 'pet_phoenix':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="56" rx="13" ry="4" fill="#0f172a" opacity="0.3" />
+          {/* Flame Wings */}
+          <path d="M24 30 Q4 10 8 34 Q15 32 22 41 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="2" />
+          <path d="M40 30 Q60 10 56 34 Q49 32 42 41 Z" fill="#f97316" stroke="#7c2d12" strokeWidth="2" />
+          {/* Tail Plumes */}
+          <path d="M27 42 Q22 55 32 54 Q42 55 37 42 Z" fill="#fbbf24" stroke="#9a3412" strokeWidth="1.8" />
+          {/* Fiery Body & Crest */}
+          <ellipse cx="32" cy="31" rx="11" ry="13" fill="#ea580c" stroke="#431407" strokeWidth="2.2" />
+          <ellipse cx="32" cy="34" rx="6" ry="7" fill="#fde047" />
+          <path d="M27 19 Q32 5 37 19" fill="#fde047" stroke="#9a3412" strokeWidth="1.8" />
+          <circle cx="28" cy="25" r="2" fill="#fef08a" />
+          <circle cx="36" cy="25" r="2" fill="#fef08a" />
+          <polygon points="30,27 34,27 32,32" fill="#facc15" stroke="#78350f" strokeWidth="1.2" />
         </svg>
       );
     }

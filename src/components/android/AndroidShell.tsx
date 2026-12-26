@@ -12,6 +12,7 @@ import {
   Grid3x3,
   Hammer,
   Layers,
+  Lock,
   MessageSquare,
   Moon,
   Music,
@@ -41,6 +42,7 @@ import type {
 } from '../../game/types';
 import { formatNumber } from '../../game/config';
 import { HomeWidgetsGrid, WidgetCustomizerModal, type HomeSnapshot } from './HomeWidgets';
+import { LockScreen, type LockScreenTimerItem } from './LockScreen';
 
 const NOTIFICATION_TONE_OPTIONS: Array<{ id: NotificationTone; label: string }> = [
   { id: 'chime', label: 'Melodiya' },
@@ -187,6 +189,15 @@ interface AndroidShellProps {
   lightingMode: LightingMode;
   onCycleLighting: () => void;
   isNight: boolean;
+  nightFilter: boolean;
+  onToggleNightFilter: () => void;
+  nightFilterIntensity: number;
+  onNightFilterIntensityChange: (value: number) => void;
+  pinLockEnabled: boolean;
+  onTogglePinLock: () => void;
+  pinCode: string;
+  onPinCodeChange: (pin: string) => void;
+  lockScreenTimers?: LockScreenTimerItem[];
   brightness: number;
   onBrightnessChange: (value: number) => void;
   wallpaper: AndroidWallpaper;
@@ -246,6 +257,15 @@ export function AndroidShell({
   lightingMode,
   onCycleLighting,
   isNight,
+  nightFilter,
+  onToggleNightFilter,
+  nightFilterIntensity,
+  onNightFilterIntensityChange,
+  pinLockEnabled,
+  onTogglePinLock,
+  pinCode,
+  onPinCodeChange,
+  lockScreenTimers = [],
   brightness,
   onBrightnessChange,
   wallpaper,
@@ -282,6 +302,9 @@ export function AndroidShell({
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
+  const [isLocked, setIsLocked] = useState<boolean>(pinLockEnabled);
+  const [pinDraft, setPinDraft] = useState<string>(pinCode);
+  const [pinSavedMsg, setPinSavedMsg] = useState<string | null>(null);
   const [shadeOpen, setShadeOpen] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -291,6 +314,10 @@ export function AndroidShell({
   const [iconFailed, setIconFailed] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const unreadNotifCount = notificationHistory.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    setPinDraft(pinCode);
+  }, [pinCode]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000);
@@ -369,6 +396,16 @@ export function AndroidShell({
       className="relative flex flex-col h-screen w-screen overflow-hidden bg-neutral-950 text-white"
       style={{ filter: `brightness(${brightness})` }}
     >
+      {nightFilter && (
+        <div
+          className="fixed inset-0 z-[90] pointer-events-none transition-opacity duration-300"
+          style={{
+            background: `radial-gradient(circle at 50% 45%, rgba(255, 148, 38, ${(nightFilterIntensity * 0.34).toFixed(3)}) 0%, rgba(235, 108, 12, ${(nightFilterIntensity * 0.44).toFixed(3)}) 100%)`,
+            mixBlendMode: 'multiply',
+          }}
+          aria-hidden="true"
+        />
+      )}
       {/* Slim Android Status Bar */}
       <header className="relative z-50 flex items-center justify-between h-8 px-4 bg-neutral-950/92 border-b border-white/10 text-xs font-medium shrink-0">
         <div className="flex items-center gap-3 tabular-nums">
@@ -395,14 +432,35 @@ export function AndroidShell({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {!isLocked && (
+            <button
+              type="button"
+              onClick={() => {
+                setShadeOpen(false);
+                setFeedOpen(false);
+                setNotifOpen(false);
+                setWidgetEditorOpen(false);
+                setIsLocked(true);
+              }}
+              className="flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer text-neutral-300 hover:text-amber-300 whitespace-nowrap shrink-0"
+              aria-label="Ekranı kilidlə"
+              title="Ekranı kilidlə"
+            >
+              <Lock className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
+            disabled={isLocked}
             onClick={() => {
+              if (isLocked) return;
               setShadeOpen(false);
               setFeedOpen(false);
               setNotifOpen((v) => !v);
             }}
-            className={`relative flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`relative flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 ${
+              isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            } ${
               notifOpen ? 'text-amber-300 bg-white/10' : 'text-neutral-300'
             }`}
             aria-expanded={notifOpen}
@@ -419,12 +477,16 @@ export function AndroidShell({
 
           <button
             type="button"
+            disabled={isLocked}
             onClick={() => {
+              if (isLocked) return;
               setShadeOpen(false);
               setNotifOpen(false);
               setFeedOpen((v) => !v);
             }}
-            className={`flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 ${
+              isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            } ${
               feedOpen ? 'text-amber-300 bg-white/10' : 'text-neutral-300'
             }`}
             aria-expanded={feedOpen}
@@ -437,17 +499,27 @@ export function AndroidShell({
 
           <button
             type="button"
+            disabled={isLocked}
             onClick={() => {
+              if (isLocked) return;
               setFeedOpen(false);
               setNotifOpen(false);
               setShadeOpen((v) => !v);
               setConfirmReset(false);
             }}
-            className="flex items-center gap-2.5 px-2 py-1 -mr-2 rounded hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className={`flex items-center gap-2.5 px-2 py-1 -mr-2 rounded hover:bg-white/10 transition-colors whitespace-nowrap shrink-0 ${
+              isLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+            }`}
             aria-expanded={shadeOpen}
             aria-label="Sürətli tənzimləmələri aç"
           >
             {musicEnabled && !muted && <Music className="w-3.5 h-3.5 text-amber-300" />}
+            {nightFilter && (
+              <span
+                className="w-2 h-2 rounded-full bg-orange-400 shadow-[0_0_6px_rgba(251,146,60,0.9)]"
+                title="Gecə filtri aktivdir"
+              />
+            )}
             {isNight ? (
               <Moon className="w-3.5 h-3.5 text-indigo-300" />
             ) : (
@@ -528,20 +600,35 @@ export function AndroidShell({
                 type="button"
                 onClick={onToggleMute}
                 className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                  !muted
-                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-100'
-                    : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
+                  muted
+                    ? 'bg-rose-500/20 border-rose-400/45 text-rose-100'
+                    : 'bg-emerald-500/20 border-emerald-400/40 text-emerald-100'
                 }`}
               >
                 {muted ? <VolumeX className="w-4 h-4 shrink-0" /> : <Volume2 className="w-4 h-4 shrink-0" />}
-                <span className="text-xs font-semibold whitespace-nowrap">{muted ? 'Səs bağlıdır' : 'Səs açıqdır'}</span>
+                <span className="text-xs font-semibold whitespace-nowrap">{muted ? 'Səssiz rejim' : 'Səs açıqdır'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleNightFilter}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  nightFilter
+                    ? 'bg-orange-500/25 border-orange-400/55 text-orange-100'
+                    : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
+                }`}
+              >
+                <Moon className={`w-4 h-4 shrink-0 ${nightFilter ? 'text-orange-300' : ''}`} />
+                <span className="text-xs font-semibold whitespace-nowrap">
+                  {nightFilter ? 'Gecə filtri' : 'Filtr bağlı'}
+                </span>
               </button>
 
               <button
                 type="button"
                 onClick={onToggleMusic}
                 className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                  musicEnabled
+                  musicEnabled && !muted
                     ? 'bg-amber-500/20 border-amber-400/40 text-amber-100'
                     : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
                 }`}
@@ -577,27 +664,68 @@ export function AndroidShell({
                 <Grid3x3 className="w-4 h-4 shrink-0" />
                 <span className="text-xs font-semibold whitespace-nowrap">{showGrid ? 'Tor görünür' : 'Tor gizlidir'}</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => onNotificationToneChange(notificationTone === 'silent' ? 'chime' : 'silent')}
+                className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                  notificationTone !== 'silent'
+                    ? 'bg-sky-500/18 border-sky-400/40 text-sky-100'
+                    : 'bg-neutral-800/80 border-white/10 text-neutral-300 hover:bg-neutral-800'
+                }`}
+              >
+                <Bell className="w-4 h-4 shrink-0" />
+                <span className="text-xs font-semibold whitespace-nowrap">
+                  {notificationTone === 'silent' ? 'Bildiriş səssiz' : 'Bildiriş səsi'}
+                </span>
+              </button>
             </div>
 
-            {/* Brightness Control */}
-            <div className="mb-4">
-              <div className="flex items-center justify-between text-xs text-neutral-300 mb-1.5">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <Sun className="w-3.5 h-3.5 text-amber-300" />
-                  Ekran parlaqlığı
-                </span>
-                <span className="tabular-nums text-neutral-400">{Math.round(brightness * 100)}%</span>
+            {/* Brightness & Night Filter Controls */}
+            <div className="space-y-3 mb-4">
+              <div>
+                <div className="flex items-center justify-between text-xs text-neutral-300 mb-1.5">
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Sun className="w-3.5 h-3.5 text-amber-300" />
+                    Ekran parlaqlığı
+                  </span>
+                  <span className="tabular-nums text-neutral-400">{Math.round(brightness * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={1}
+                  step={0.05}
+                  value={brightness}
+                  onChange={(e) => onBrightnessChange(Number(e.target.value))}
+                  className={`w-full ${activeAccent.sliderClass} cursor-pointer`}
+                  aria-label="Ekran parlaqlığı"
+                />
               </div>
-              <input
-                type="range"
-                min={0.5}
-                max={1}
-                step={0.05}
-                value={brightness}
-                onChange={(e) => onBrightnessChange(Number(e.target.value))}
-                className={`w-full ${activeAccent.sliderClass} cursor-pointer`}
-                aria-label="Ekran parlaqlığı"
-              />
+
+              {nightFilter && (
+                <div>
+                  <div className="flex items-center justify-between text-xs text-orange-200 mb-1.5">
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <Moon className="w-3.5 h-3.5 text-orange-300" />
+                      Gecə filtri istiliyi
+                    </span>
+                    <span className="tabular-nums text-orange-300/85">
+                      {Math.round(nightFilterIntensity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.15}
+                    max={0.75}
+                    step={0.05}
+                    value={nightFilterIntensity}
+                    onChange={(e) => onNightFilterIntensityChange(Number(e.target.value))}
+                    className="w-full accent-orange-400 cursor-pointer"
+                    aria-label="Gecə filtri istiliyi"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Wallpaper & Accent Theme Customization */}
@@ -653,6 +781,73 @@ export function AndroidShell({
                     );
                   })}
                 </div>
+              </div>
+            </div>
+
+            {/* Lock Screen & PIN Settings */}
+            <div className="pt-3 border-t border-white/10 space-y-2.5 mb-3">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-neutral-400">Kilid Ekranı və PIN</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShadeOpen(false);
+                    setIsLocked(true);
+                  }}
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-[11px] font-bold text-amber-200 cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" />
+                  İndi kilidlə
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-neutral-800/75 border border-white/10 px-3 py-2">
+                <span className="text-xs font-semibold text-neutral-200">PIN ilə açılış</span>
+                <button
+                  type="button"
+                  onClick={onTogglePinLock}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                    pinLockEnabled
+                      ? 'bg-emerald-500 text-neutral-950'
+                      : 'bg-neutral-700 text-neutral-300'
+                  }`}
+                >
+                  {pinLockEnabled ? 'Aktiv' : 'Sönülü'}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinDraft}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setPinDraft(digits);
+                    setPinSavedMsg(null);
+                  }}
+                  placeholder="4 rəqəmli PIN"
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-neutral-950 border border-white/15 text-xs font-bold text-white tracking-widest tabular-nums focus:outline-none focus:border-amber-400"
+                  aria-label="4 rəqəmli PIN kodu"
+                />
+                <button
+                  type="button"
+                  disabled={pinDraft.length !== 4 || pinDraft === pinCode}
+                  onClick={() => {
+                    if (pinDraft.length !== 4) return;
+                    onPinCodeChange(pinDraft);
+                    setPinSavedMsg('Yeniləndi');
+                    window.setTimeout(() => setPinSavedMsg(null), 1800);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                    pinDraft.length === 4 && pinDraft !== pinCode
+                      ? 'bg-sky-500 hover:bg-sky-400 text-neutral-950 cursor-pointer'
+                      : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                  }`}
+                >
+                  {pinSavedMsg ?? 'Saxla'}
+                </button>
               </div>
             </div>
 
@@ -1272,6 +1467,26 @@ export function AndroidShell({
         <div className={`h-full w-full ${screen === 'game' ? 'block' : 'hidden'}`}>
           {children}
         </div>
+
+        {isLocked && (
+          <LockScreen
+            hours={hours}
+            minutes={minutes}
+            dateLabel={dateLabel}
+            nowMs={now.getTime()}
+            wallpaperUrl={WALLPAPER_URL}
+            wallpaperIsEmerald={wallpaper === 'emerald'}
+            wallpaperBgClass={activeWallpaper.bgClass}
+            wallpaperFailed={wallpaperFailed}
+            isNight={isNight}
+            pinLockEnabled={pinLockEnabled}
+            expectedPin={pinCode}
+            snapshot={snapshot}
+            extraTimers={lockScreenTimers}
+            unreadNotifCount={unreadNotifCount}
+            onUnlock={() => setIsLocked(false)}
+          />
+        )}
       </main>
 
       {/* Slim Android Navigation Bar */}
@@ -1281,8 +1496,11 @@ export function AndroidShell({
       >
         <button
           type="button"
+          disabled={isLocked}
           onClick={handleBack}
-          className="flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white cursor-pointer"
+          className={`flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white ${
+            isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+          }`}
           aria-label="Geri"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -1290,11 +1508,15 @@ export function AndroidShell({
 
         <button
           type="button"
+          disabled={isLocked}
           onClick={() => {
+            if (isLocked) return;
             setShadeOpen(false);
             onScreenChange('home');
           }}
-          className="flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white cursor-pointer"
+          className={`flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white ${
+            isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+          }`}
           aria-label="Ana ekran"
         >
           <Circle className="w-4 h-4 fill-current" />
@@ -1302,11 +1524,15 @@ export function AndroidShell({
 
         <button
           type="button"
+          disabled={isLocked}
           onClick={() => {
+            if (isLocked) return;
             setShadeOpen(false);
             onScreenChange(screen === 'recents' ? (gameRunning ? 'game' : 'home') : 'recents');
           }}
-          className="flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white cursor-pointer"
+          className={`flex items-center justify-center w-16 h-8 rounded-full hover:bg-white/10 active:scale-95 transition-all text-neutral-300 hover:text-white ${
+            isLocked ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+          }`}
           aria-label="Son tətbiqlər"
         >
           <Square className="w-3.5 h-3.5" />

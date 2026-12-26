@@ -11,6 +11,7 @@ import {
   FlaskConical,
   Moon,
   MoveUpRight,
+  Play,
   RefreshCw,
   Shield,
   Skull,
@@ -29,6 +30,8 @@ import {
   formatNumber,
   getBuildingMaxHp,
   getDefenseDamage,
+  getHeroEquipmentStats,
+  getHeroPetStats,
   getKingAbilityStats,
   getKingStats,
   getQueenAbilityStats,
@@ -39,6 +42,8 @@ import {
   getWardenStats,
   GRID_COLS,
   GRID_ROWS,
+  HERO_EQUIPMENT_DEFS,
+  HERO_PET_DEFS,
   isSuperTroopActive,
   KING_SKINS,
   QUEEN_SKINS,
@@ -56,9 +61,13 @@ import type {
   BattleReplayEvent,
   BattleWeather,
   BuildingInstance,
+  ClanCapitalDistrictId,
   EnemyBaseTemplate,
   ExplosionState,
   FloatingText,
+  HeroEquipmentId,
+  HeroId,
+  HeroPetId,
   KingSkinId,
   ProjectileState,
   QueenSkinId,
@@ -74,6 +83,7 @@ import type {
 } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { TroopSprite } from '../sprites/TroopSprite';
+import { ReplayModal } from './ReplayModal';
 
 const BATTLE_WEATHERS: BattleWeather[] = ['clear', 'rain', 'sandstorm', 'night_storm'];
 const WEATHER_LABELS: Record<BattleWeather, string> = {
@@ -96,6 +106,10 @@ interface RaidViewProps {
   wardenLevel: number;
   kingSkin?: KingSkinId;
   queenSkin?: QueenSkinId;
+  equipmentLevels?: Partial<Record<HeroEquipmentId, number>>;
+  equippedEquipment?: Partial<Record<HeroId, HeroEquipmentId | null>>;
+  petLevels?: Partial<Record<HeroPetId, number>>;
+  equippedPets?: Partial<Record<HeroId, HeroPetId | null>>;
   availableSpells: SpellCounts;
   spellLevels?: SpellLevels;
   clanCastleTroops?: Record<string, number>;
@@ -103,6 +117,12 @@ interface RaidViewProps {
   isDefenseMode?: boolean;
   warTarget?: { slotId: string; base: EnemyBaseTemplate } | null;
   campaignTarget?: { stageId: string; base: EnemyBaseTemplate } | null;
+  capitalTarget?: {
+    districtId: ClanCapitalDistrictId;
+    districtName: string;
+    base: EnemyBaseTemplate;
+    initialBuildingHpMap?: Record<string, number>;
+  } | null;
   isNight: boolean;
   onCompleteRaid: (
     summary: RaidSummary,
@@ -121,7 +141,10 @@ type DeploySelection =
   | { kind: 'cc' }
   | { kind: 'spell'; type: SpellType };
 
-function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingState[] {
+function buildBuildingsFromTemplate(
+  template: EnemyBaseTemplate,
+  initialBuildingHpMap?: Record<string, number>
+): RaidBuildingState[] {
   const nonWall = template.buildings.filter(
     (b) =>
       b.type !== 'wall' &&
@@ -135,8 +158,13 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
   const elixirPer = Math.round(template.rewardElixir / Math.max(1, nonWall));
 
   return template.buildings.map((b, idx) => {
+    const id = `eb-${idx}-${b.type}`;
     const def = BUILDING_DEFS[b.type];
     const maxHp = getBuildingMaxHp(b.type, b.level);
+    const savedHp = initialBuildingHpMap && typeof initialBuildingHpMap[id] === 'number'
+      ? Math.max(0, Math.min(maxHp, initialBuildingHpMap[id]))
+      : maxHp;
+    const isDestroyed = savedHp <= 0;
     const isNonLoot =
       b.type === 'wall' ||
       b.type === 'bomb' ||
@@ -145,21 +173,21 @@ function buildBuildingsFromTemplate(template: EnemyBaseTemplate): RaidBuildingSt
       b.type === 'seeking_air_mine' ||
       b.type === 'fireball_trap';
     return {
-      id: `eb-${idx}-${b.type}`,
+      id,
       type: b.type,
       level: b.level,
       x: b.x,
       y: b.y,
       width: def.width,
       height: def.height,
-      hp: maxHp,
+      hp: savedHp,
       maxHp,
-      destroyed: false,
-      triggered: false,
+      destroyed: isDestroyed,
+      triggered: isDestroyed && isNonLoot,
       lastFireAt: 0,
       lastHitAt: 0,
-      goldShare: isNonLoot ? 0 : b.type === 'town_hall' ? Math.round(goldPer * 1.7) : goldPer,
-      elixirShare: isNonLoot ? 0 : b.type === 'town_hall' ? Math.round(elixirPer * 1.7) : elixirPer,
+      goldShare: isNonLoot || isDestroyed ? 0 : b.type === 'town_hall' ? Math.round(goldPer * 1.7) : goldPer,
+      elixirShare: isNonLoot || isDestroyed ? 0 : b.type === 'town_hall' ? Math.round(elixirPer * 1.7) : elixirPer,
       aimAngle: 0,
       infernoMode: b.infernoMode ?? 'single',
       xbowMode: b.xbowMode ?? 'air_ground',
@@ -329,6 +357,39 @@ function makeUnit(
   };
 }
 
+function makePetUnit(
+  petId: HeroPetId,
+  gx: number,
+  gy: number,
+  level: number
+): RaidUnitState {
+  const def = HERO_PET_DEFS[petId];
+  const stats = getHeroPetStats(petId, level);
+  return {
+    id: `pet-${petId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type: def.unitType,
+    isEnemy: false,
+    x: gx,
+    y: gy,
+    hp: stats.hp,
+    maxHp: stats.hp,
+    damage: stats.damage,
+    speed: def.speed,
+    range: def.range,
+    attackInterval: def.attackInterval,
+    splashRadius: def.splashRadius,
+    prefersDefense: def.prefersDefense,
+    isFlying: def.isFlying,
+    canJumpWalls: def.canJumpWalls,
+    facing: gx < GRID_COLS / 2 ? 1 : -1,
+    targetId: null,
+    lastAttackAt: 0,
+    lastHitAt: 0,
+    alive: true,
+    isAttacking: false,
+  };
+}
+
 export function RaidView({
   availableArmy,
   troopLevels,
@@ -338,6 +399,10 @@ export function RaidView({
   wardenLevel,
   kingSkin = 'classic',
   queenSkin = 'classic',
+  equipmentLevels = {},
+  equippedEquipment = {},
+  petLevels = {},
+  equippedPets = {},
   availableSpells,
   spellLevels = { heal: 1, rage: 1, lightning: 1, freeze: 1, poison: 1, jump: 1, haste: 1, skeleton_spell: 1, bat_wave: 1 },
   clanCastleTroops,
@@ -345,12 +410,13 @@ export function RaidView({
   isDefenseMode = false,
   warTarget = null,
   campaignTarget = null,
+  capitalTarget = null,
   isNight,
   onCompleteRaid,
   onExitWithoutAttack,
 }: RaidViewProps) {
   const ccTroopList: TroopType[] = [];
-  if (clanCastleTroops) {
+  if (clanCastleTroops && !capitalTarget) {
     for (const t of TROOP_ORDER) {
       const cnt = clanCastleTroops[t] || 0;
       for (let i = 0; i < cnt; i += 1) ccTroopList.push(t);
@@ -367,13 +433,13 @@ export function RaidView({
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [remainingArmy, setRemainingArmy] = useState<ArmyCounts>({ ...availableArmy });
   const [remainingSpells, setRemainingSpells] = useState<SpellCounts>({ ...availableSpells });
-  const [kingReady, setKingReady] = useState(!isDefenseMode);
+  const [kingReady, setKingReady] = useState(!isDefenseMode && !capitalTarget);
   const [kingDeployed, setKingDeployed] = useState(false);
   const [kingAbilityUsed, setKingAbilityUsed] = useState(false);
-  const [queenReady, setQueenReady] = useState(!isDefenseMode);
+  const [queenReady, setQueenReady] = useState(!isDefenseMode && !capitalTarget);
   const [queenDeployed, setQueenDeployed] = useState(false);
   const [queenAbilityUsed, setQueenAbilityUsed] = useState(false);
-  const [wardenReady, setWardenReady] = useState(!isDefenseMode);
+  const [wardenReady, setWardenReady] = useState(!isDefenseMode && !capitalTarget);
   const [wardenDeployed, setWardenDeployed] = useState(false);
   const [wardenAbilityUsed, setWardenAbilityUsed] = useState(false);
   const [ccDeployed, setCcDeployed] = useState(false);
@@ -387,6 +453,7 @@ export function RaidView({
 
   const [timeLeft, setTimeLeft] = useState(BATTLE_DURATION_SEC);
   const [summary, setSummary] = useState<RaidSummary | null>(null);
+  const [showInstantReplay, setShowInstantReplay] = useState(false);
   const [shake, setShake] = useState(false);
   const [weather, setWeather] = useState<BattleWeather>(() => {
     if (isNight) return Math.random() < 0.5 ? 'night_storm' : 'rain';
@@ -401,11 +468,13 @@ export function RaidView({
     ? warTarget.base
     : campaignTarget
     ? campaignTarget.base
+    : capitalTarget
+    ? capitalTarget.base
     : ENEMY_BASE_TEMPLATES[baseIndex];
   const buildingsRef = useRef<RaidBuildingState[]>(
     isDefenseMode && playerBuildings
       ? buildBuildingsFromPlayer(playerBuildings)
-      : buildBuildingsFromTemplate(template)
+      : buildBuildingsFromTemplate(template, capitalTarget?.initialBuildingHpMap)
   );
   const unitsRef = useRef<RaidUnitState[]>([]);
   const spellsRef = useRef<ActiveSpellState[]>([]);
@@ -639,6 +708,11 @@ export function RaidView({
       goldEarned = victory ? 900 : 250;
       elixirEarned = victory ? 700 : 200;
       trophiesDelta = victory ? 16 : -6;
+    } else if (capitalTarget) {
+      victory = reasonVictoryOverride ?? (stars >= 1 || destructionPct >= 25);
+      goldEarned = 0;
+      elixirEarned = 0;
+      trophiesDelta = 0;
     } else {
       victory = reasonVictoryOverride ?? stars >= 1;
       goldEarned = Math.min(template.rewardGold, goldEarnedRef.current);
@@ -649,6 +723,16 @@ export function RaidView({
         ? Math.max(8, Math.round(template.rewardTrophies * (stars / 3)))
         : -Math.max(4, Math.round(template.rewardTrophies * 0.35));
     }
+
+    const capitalBuildingHpMap: Record<string, number> | undefined = capitalTarget
+      ? Object.fromEntries(buildingsRef.current.map((b) => [b.id, Math.max(0, Math.round(b.hp))]))
+      : undefined;
+    const capitalGoldEarned = capitalTarget
+      ? Math.max(70, Math.round(template.rewardGold * (Math.max(18, destructionPct) / 100)))
+      : undefined;
+    const raidMedalsEarned = capitalTarget
+      ? stars * 14 + (destructionPct >= 100 ? 22 : Math.round(destructionPct / 8))
+      : undefined;
 
     if (victory) sound.playVictory();
     else sound.playDefeat();
@@ -665,10 +749,12 @@ export function RaidView({
         ? 'war'
         : campaignTarget
         ? 'campaign'
+        : capitalTarget
+        ? 'capital'
         : 'raid',
       stars: finalStars,
       destructionPct,
-      goldEarned,
+      goldEarned: capitalGoldEarned ?? goldEarned,
       elixirEarned,
       trophiesDelta,
       victory,
@@ -703,6 +789,11 @@ export function RaidView({
       warSlotId: warTarget?.slotId,
       isCampaign: Boolean(campaignTarget),
       campaignStageId: campaignTarget?.stageId,
+      isCapitalRaid: Boolean(capitalTarget),
+      capitalDistrictId: capitalTarget?.districtId,
+      capitalBuildingHpMap,
+      capitalGoldEarned,
+      raidMedalsEarned,
       ccDeployed: ccDeployedRef.current,
     });
     setPhase('result');
@@ -749,6 +840,33 @@ export function RaidView({
     pushFloat(king.x, king.y - 0.55, `${stats.name}! +${stats.heal}`, kingSkinDef.accentColor);
     replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: king.x, y: king.y, label: stats.name });
 
+    if ((king.spikyBurstDmg ?? 0) > 0) {
+      const burstDmg = king.spikyBurstDmg!;
+      pushExplosion(king.x, king.y, 170, '#f97316');
+      pushFloat(king.x, king.y - 0.9, `Tikanlı Top! -${burstDmg}`, '#fb923c');
+      for (const b of buildingsRef.current) {
+        if (b.destroyed) continue;
+        const bc = getBuildingCenter(b);
+        if (Math.hypot(bc.x - king.x, bc.y - king.y) <= 2.4 + Math.max(b.width, b.height) * 0.25) {
+          b.hp -= burstDmg;
+          b.lastHitAt = performance.now();
+          if (b.hp <= 0) {
+            b.hp = 0;
+            b.destroyed = true;
+            replayEventsRef.current.push({ t: simTimeRef.current, kind: 'destroy', buildingId: b.id, x: bc.x, y: bc.y });
+            if (!isDefenseMode) {
+              goldEarnedRef.current += b.goldShare;
+              elixirEarnedRef.current += b.elixirShare;
+            }
+            pushExplosion(bc.x, bc.y, 85, '#f97316');
+            if (b.type === 'bomb_tower') {
+              triggerBombTowerDeathBomb(b);
+            }
+          }
+        }
+      }
+    }
+
     const offsets = [
       { dx: -0.58, dy: 0.25 },
       { dx: 0.58, dy: 0.25 },
@@ -775,7 +893,8 @@ export function RaidView({
     const stats = getQueenAbilityStats(queenLevel);
     const queenSkinDef = QUEEN_SKINS.find((s) => s.id === (queen.skinId ?? queenSkin)) ?? QUEEN_SKINS[0];
     setQueenAbilityUsed(true);
-    queen.hp = Math.min(queen.maxHp, queen.hp + stats.heal);
+    const extraHeal = (queen.regenPerSec ?? 0) > 0 ? 140 : 0;
+    queen.hp = Math.min(queen.maxHp, queen.hp + stats.heal + extraHeal);
     queen.abilityUntil = simTimeRef.current + stats.durationSec;
     queen.cloakedUntil = simTimeRef.current + stats.durationSec;
     queen.abilityDmgMult = stats.damageMult;
@@ -783,7 +902,7 @@ export function RaidView({
     sound.playQueenAbility();
     triggerHitStop(54);
     pushExplosion(queen.x, queen.y, 124, queenSkinDef.trailColor);
-    pushFloat(queen.x, queen.y - 0.55, `${stats.name}! +${stats.heal}`, queenSkinDef.accentColor);
+    pushFloat(queen.x, queen.y - 0.55, `${stats.name}! +${stats.heal + extraHeal}`, queenSkinDef.accentColor);
     replayEventsRef.current.push({ t: simTimeRef.current, kind: 'ability', x: queen.x, y: queen.y, label: stats.name });
 
     const offsets = [
@@ -810,8 +929,8 @@ export function RaidView({
     const warden = unitsRef.current.find((u) => u.type === 'warden' && u.alive);
     if (!warden || wardenAbilityUsed) return;
     const stats = getWardenAbilityStats(wardenLevel);
-    const radius = stats.auraRadius;
-    const until = simTimeRef.current + stats.durationSec;
+    const radius = Math.max(stats.auraRadius, warden.auraRadius ?? stats.auraRadius);
+    const until = simTimeRef.current + stats.durationSec + (warden.wardenAbilityExtraSec ?? 0);
     setWardenAbilityUsed(true);
     warden.abilityUntil = until;
     warden.invulnerableUntil = until;
@@ -964,6 +1083,48 @@ export function RaidView({
       return;
     }
 
+    const applyHeroGearAndSpawnPet = (heroUnit: RaidUnitState, heroId: HeroId) => {
+      const eqId = equippedEquipment[heroId] ?? null;
+      if (eqId) {
+        const eqStats = getHeroEquipmentStats(eqId, equipmentLevels[eqId] || 1);
+        heroUnit.maxHp += eqStats.hpBonus;
+        heroUnit.hp += eqStats.hpBonus;
+        heroUnit.damage += eqStats.dmgBonus;
+        heroUnit.lifestealPerHit = eqStats.lifestealPerHit;
+        heroUnit.spikyBurstDmg = eqStats.spikyBurstDmg;
+        heroUnit.freezeOnHitSec = eqStats.freezeOnHitSec;
+        heroUnit.regenPerSec = eqStats.regenPerSec;
+        heroUnit.auraDmgBonus = eqStats.auraDmgBonus;
+        heroUnit.wardenAbilityExtraSec = eqStats.abilityExtraSec;
+        if (heroId === 'warden' && eqStats.auraRadiusBonus > 0) {
+          heroUnit.auraRadius = (heroUnit.auraRadius ?? 2.75) + eqStats.auraRadiusBonus;
+        }
+        pushFloat(heroUnit.x, heroUnit.y - 0.8, HERO_EQUIPMENT_DEFS[eqId].name, HERO_EQUIPMENT_DEFS[eqId].accentColor);
+      }
+
+      const petId = equippedPets[heroId] ?? null;
+      if (petId) {
+        const petDef = HERO_PET_DEFS[petId];
+        const petLv = petLevels[petId] || 1;
+        const petStats = getHeroPetStats(petId, petLv);
+        heroUnit.maxHp += petStats.heroHpAuraBonus;
+        heroUnit.hp += petStats.heroHpAuraBonus;
+
+        const px = Math.max(0.35, Math.min(GRID_COLS - 0.35, heroUnit.x + (heroUnit.x < GRID_COLS / 2 ? 0.38 : -0.38)));
+        const py = Math.max(0.35, Math.min(GRID_ROWS - 0.35, heroUnit.y + 0.28));
+        const petUnit = makePetUnit(petId, px, py, petLv);
+        unitsRef.current.push(petUnit);
+        pushExplosion(petUnit.x, petUnit.y, 44, petDef.accentColor);
+        replayEventsRef.current.push({
+          t: simTimeRef.current,
+          kind: 'deploy',
+          unitType: petDef.unitType,
+          x: petUnit.x,
+          y: petUnit.y,
+        });
+      }
+    };
+
     if (selection.kind === 'king') {
       if (!kingReady || kingDeployed) return;
       if (phaseRef.current === 'scout') {
@@ -972,6 +1133,7 @@ export function RaidView({
       }
       const king = makeUnit('king', gridX + 0.5, gridY + 0.5, kingLevel);
       king.skinId = kingSkin;
+      applyHeroGearAndSpawnPet(king, 'king');
       const kingSkinDef = KING_SKINS.find((s) => s.id === kingSkin) ?? KING_SKINS[0];
       unitsRef.current.push(king);
       deployedCountRef.current += 1;
@@ -999,6 +1161,7 @@ export function RaidView({
       }
       const queen = makeUnit('queen', gridX + 0.5, gridY + 0.5, queenLevel);
       queen.skinId = queenSkin;
+      applyHeroGearAndSpawnPet(queen, 'queen');
       const queenSkinDef = QUEEN_SKINS.find((s) => s.id === queenSkin) ?? QUEEN_SKINS[0];
       unitsRef.current.push(queen);
       deployedCountRef.current += 1;
@@ -1026,6 +1189,7 @@ export function RaidView({
         phaseRef.current = 'battle';
       }
       const warden = makeUnit('warden', gridX + 0.5, gridY + 0.5, wardenLevel);
+      applyHeroGearAndSpawnPet(warden, 'warden');
       unitsRef.current.push(warden);
       deployedCountRef.current += 1;
       deployedHousingRef.current += 10;
@@ -1299,8 +1463,12 @@ export function RaidView({
       }
 
       // Update units
+      const aliveWarden = units.find((w) => w.type === 'warden' && w.alive && !w.isEnemy) ?? null;
       for (const u of units) {
         if (!u.alive) continue;
+        if ((u.regenPerSec ?? 0) > 0 && u.hp < u.maxHp) {
+          u.hp = Math.min(u.maxHp, u.hp + u.regenPerSec! * dt);
+        }
         const isFrozen = (u.frozenUntil ?? 0) > t;
         const isPoisoned = (u.poisonedUntil ?? 0) > t;
         if (isFrozen) {
@@ -1318,12 +1486,20 @@ export function RaidView({
         const hasteSpdMult = isHasted ? hasteScaled.speedMult ?? 1.85 : 1;
         const poisonPenalty = isPoisoned ? 0.68 : 1;
         const spdMult = Math.max(baseSpdMult, hasteSpdMult) * poisonPenalty;
+        const inWardenRageAura =
+          !u.isEnemy &&
+          aliveWarden !== null &&
+          (aliveWarden.auraDmgBonus ?? 0) > 0 &&
+          Math.hypot(u.x - aliveWarden.x, u.y - aliveWarden.y) <= (aliveWarden.auraRadius ?? 2.75);
+        const wardenDmgMult = inWardenRageAura ? 1 + (aliveWarden!.auraDmgBonus ?? 0) : 1;
         const dmgMult =
           (hasAbility
             ? Math.max(1.7, u.abilityDmgMult ?? 1.7)
             : isRaged
             ? rageScaled.powerValue
-            : 1) * (isPoisoned ? 0.72 : 1);
+            : 1) *
+          wardenDmgMult *
+          (isPoisoned ? 0.72 : 1);
         const effAttackInterval = isHasted ? u.attackInterval * 0.76 : u.attackInterval;
         const spd = u.speed * spdMult;
         const dmgBase = Math.round(u.damage * dmgMult);
@@ -1570,7 +1746,9 @@ export function RaidView({
               sound.playArrow();
               const arrowColor =
                 u.type === 'queen'
-                  ? (QUEEN_SKINS.find((s) => s.id === (u.skinId ?? queenSkin))?.trailColor ?? '#e879f9')
+                  ? (u.freezeOnHitSec ?? 0) > 0
+                    ? '#38bdf8'
+                    : (QUEEN_SKINS.find((s) => s.id === (u.skinId ?? queenSkin))?.trailColor ?? '#e879f9')
                   : '#f472b6';
               projectilesRef.current.push({
                 id: `pa-${Math.random().toString(36).slice(2, 8)}`,
@@ -1583,18 +1761,36 @@ export function RaidView({
                 speed: u.type === 'queen' ? 4.2 : 3.6,
                 color: arrowColor,
               });
-            } else if (u.type === 'wizard' || u.type === 'dragon' || u.type === 'minion') {
+            } else if (u.type === 'wizard' || u.type === 'dragon' || u.type === 'minion' || u.type === 'pet_phoenix') {
               sound.playFireball();
               projectilesRef.current.push({
                 id: `pf-${Math.random().toString(36).slice(2, 8)}`,
-                kind: u.type === 'dragon' ? 'flame' : 'fireball',
+                kind: u.type === 'dragon' || u.type === 'pet_phoenix' ? 'flame' : 'fireball',
                 fromX: u.x,
                 fromY: u.y,
                 toX: tc.x,
                 toY: tc.y,
                 progress: 0,
                 speed: u.type === 'minion' ? 3.9 : 3.1,
-                color: u.type === 'dragon' ? '#f97316' : u.type === 'minion' ? '#c084fc' : '#a855f7',
+                color:
+                  u.type === 'dragon' || u.type === 'pet_phoenix'
+                    ? '#f97316'
+                    : u.type === 'minion'
+                    ? '#c084fc'
+                    : '#a855f7',
+              });
+            } else if (u.type === 'pet_owl') {
+              sound.playTeslaZap();
+              projectilesRef.current.push({
+                id: `po-${Math.random().toString(36).slice(2, 8)}`,
+                kind: 'tesla',
+                fromX: u.x,
+                fromY: u.y,
+                toX: tc.x,
+                toY: tc.y,
+                progress: 0,
+                speed: 4.5,
+                color: '#38bdf8',
               });
             } else if (u.type === 'warden') {
               sound.playFireball();
@@ -1633,6 +1829,13 @@ export function RaidView({
               sound.playSword();
             }
 
+            if ((u.lifestealPerHit ?? 0) > 0 && u.hp < u.maxHp) {
+              u.hp = Math.min(u.maxHp, u.hp + u.lifestealPerHit!);
+            }
+            if ((u.freezeOnHitSec ?? 0) > 0 && !target.destroyed) {
+              target.frozenUntil = Math.max(target.frozenUntil ?? 0, t + u.freezeOnHitSec!);
+            }
+
             if (u.type === 'valkyrie') {
               const spinRadius = u.splashRadius ?? 1.25;
               for (const b of buildings) {
@@ -1663,7 +1866,6 @@ export function RaidView({
       }
 
       // Helper for defense/trap damage respecting Eternal Tome invulnerability & Grand Warden Life Aura
-      const aliveWarden = units.find((w) => w.type === 'warden' && w.alive && !w.isEnemy) ?? null;
       const damageUnit = (u: RaidUnitState, rawDmg: number): boolean => {
         if (!u.alive) return false;
         if ((u.invulnerableUntil ?? 0) > t) return false;
@@ -2424,12 +2626,19 @@ export function RaidView({
                   ? `Klan Liqası · TH ${template.thLevel}`
                   : campaignTarget
                   ? `Qoblin Kampaniyası · TH ${template.thLevel}`
+                  : capitalTarget
+                  ? `Klan Paytaxtı · ${template.difficultyLabel}`
                   : `TH ${template.thLevel} · ${template.difficultyLabel}`}
               </span>
             )}
           </div>
           <div className="flex items-center gap-3 text-xs tabular-nums text-neutral-300">
-            {!isDefenseMode ? (
+            {capitalTarget ? (
+              <span className="flex items-center gap-1 text-amber-300 font-semibold">
+                <Coins className="w-3.5 h-3.5" />
+                Paytaxt Qızılı hədəfi: {formatNumber(template.rewardGold)}
+              </span>
+            ) : !isDefenseMode ? (
               <>
                 <span className="flex items-center gap-1 text-amber-300 font-semibold">
                   <Coins className="w-3.5 h-3.5" />
@@ -2513,7 +2722,7 @@ export function RaidView({
 
           {phase === 'scout' ? (
             <div className="flex items-center gap-1.5">
-              {!warTarget && !campaignTarget && (
+              {!warTarget && !campaignTarget && !capitalTarget && (
                 <button
                   type="button"
                   onClick={switchNextTarget}
@@ -3209,36 +3418,76 @@ export function RaidView({
               {summary.enemyName} · {summary.destructionPct}% dağıntı
             </p>
 
-            <div className="grid grid-cols-3 gap-3 my-6 py-4 border-y border-white/10 tabular-nums">
-              <div>
-                <div className="text-xs text-neutral-400 mb-1">Qızıl</div>
-                <div className="font-display text-lg font-bold text-amber-300">
-                  +{formatNumber(summary.goldEarned)}
+            {summary.isCapitalRaid ? (
+              <div className="grid grid-cols-2 gap-3 my-6 py-4 border-y border-white/10 tabular-nums">
+                <div>
+                  <div className="text-xs text-neutral-400 mb-1">Paytaxt Qızılı</div>
+                  <div className="font-display text-lg font-bold text-amber-300">
+                    +{formatNumber(summary.capitalGoldEarned ?? 0)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-neutral-400 mb-1">Hücum Medalı</div>
+                  <div className="font-display text-lg font-bold text-sky-300">
+                    +{summary.raidMedalsEarned ?? 0}
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-neutral-400 mb-1">Eliksir</div>
-                <div className="font-display text-lg font-bold text-fuchsia-300">
-                  +{formatNumber(summary.elixirEarned)}
+            ) : (
+              <div className="grid grid-cols-3 gap-3 my-6 py-4 border-y border-white/10 tabular-nums">
+                <div>
+                  <div className="text-xs text-neutral-400 mb-1">Qızıl</div>
+                  <div className="font-display text-lg font-bold text-amber-300">
+                    +{formatNumber(summary.goldEarned)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-neutral-400 mb-1">Eliksir</div>
+                  <div className="font-display text-lg font-bold text-fuchsia-300">
+                    +{formatNumber(summary.elixirEarned)}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-xs text-neutral-400 mb-1">Kubok</div>
+                  <div className={`font-display text-lg font-bold ${summary.trophiesDelta >= 0 ? 'text-sky-300' : 'text-rose-400'}`}>
+                    {summary.trophiesDelta >= 0 ? '+' : ''}{summary.trophiesDelta}
+                  </div>
                 </div>
               </div>
-              <div>
-                <div className="text-xs text-neutral-400 mb-1">Kubok</div>
-                <div className={`font-display text-lg font-bold ${summary.trophiesDelta >= 0 ? 'text-sky-300' : 'text-rose-400'}`}>
-                  {summary.trophiesDelta >= 0 ? '+' : ''}{summary.trophiesDelta}
-                </div>
-              </div>
-            </div>
+            )}
 
-            <button
-              type="button"
-              onClick={() => onCompleteRaid(summary, remainingArmy, remainingSpells, replayRef.current)}
-              className="w-full px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm cursor-pointer"
-            >
-              Kəndə qayıt
-            </button>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              {replayRef.current && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playTap();
+                    setShowInstantReplay(true);
+                  }}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-100 font-bold text-sm cursor-pointer"
+                >
+                  <Play className="w-4 h-4" />
+                  Təkrarı izlə
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onCompleteRaid(summary, remainingArmy, remainingSpells, replayRef.current)}
+                className="flex-1 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm cursor-pointer"
+              >
+                {summary.isCapitalRaid ? 'Paytaxta qayıt' : 'Kəndə qayıt'}
+              </button>
+            </div>
           </div>
         </div>
+      )}
+
+      {showInstantReplay && replayRef.current && (
+        <ReplayModal
+          replay={replayRef.current}
+          isNight={isNight}
+          onClose={() => setShowInstantReplay(false)}
+        />
       )}
     </div>
   );

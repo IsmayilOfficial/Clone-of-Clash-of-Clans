@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import {
   Check,
   Coins,
@@ -19,6 +19,8 @@ import {
   createInitialSeasonPassState,
   formatNumber,
   getUnclaimedSeasonPassCount,
+  HERO_EQUIPMENT_DEFS,
+  HERO_PET_DEFS,
   SEASON_PASS_GOLD_COST_GEMS,
   SEASON_PASS_MAX_POINTS,
   SEASON_PASS_TIERS,
@@ -31,13 +33,32 @@ import type {
   SeasonPointSource,
 } from '../../game/types';
 
+export interface SeasonClaimResult {
+  label: string;
+  soundKind: 'gems' | 'magic_item' | 'skin' | 'resource';
+}
+
+export interface SeasonClaimAllResult {
+  count: number;
+  claimedKeys: string[];
+  labels: string[];
+}
+
 interface SeasonPassModalProps {
   state: GameState;
   onUnlockGoldPass: () => void;
-  onClaimReward: (tier: number, track: 'free' | 'gold') => void;
-  onClaimAll: () => void;
+  onClaimReward: (tier: number, track: 'free' | 'gold') => SeasonClaimResult | null;
+  onClaimAll: () => SeasonClaimAllResult | null;
   onClose: () => void;
 }
+
+const SPARKLE_OFFSETS = [
+  { tx: '-36px', ty: '-22px', color: 'bg-amber-300' },
+  { tx: '38px', ty: '-24px', color: 'bg-emerald-300' },
+  { tx: '-22px', ty: '20px', color: 'bg-sky-300' },
+  { tx: '24px', ty: '18px', color: 'bg-fuchsia-300' },
+  { tx: '0px', ty: '-28px', color: 'bg-yellow-200' },
+];
 
 export function SeasonPassModal({
   state,
@@ -47,23 +68,94 @@ export function SeasonPassModal({
   onClose,
 }: SeasonPassModalProps) {
   const [tab, setTab] = useState<'tiers' | 'sources'>('tiers');
+  const [recentlyClaimed, setRecentlyClaimed] = useState<Record<string, number>>({});
+  const [claimToast, setClaimToast] = useState<{
+    id: number;
+    title: string;
+    subtitle: string;
+    tone: 'emerald' | 'amber' | 'sky';
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   const pass = state.seasonPass ?? createInitialSeasonPassState();
   const unclaimedCount = getUnclaimedSeasonPassCount(pass);
   const progressPct = Math.min(100, Math.round((pass.points / SEASON_PASS_MAX_POINTS) * 100));
   const unlockedKing = state.unlockedKingSkins ?? ['classic'];
   const unlockedQueen = state.unlockedQueenSkins ?? ['classic'];
+  const totalMagicItems = Object.values(state.magicItems ?? {}).reduce(
+    (sum, qty) => sum + (qty || 0),
+    0
+  );
+
+  const showClaimToast = (
+    title: string,
+    subtitle: string,
+    tone: 'emerald' | 'amber' | 'sky'
+  ) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setClaimToast({ id, title, subtitle, tone });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setClaimToast((curr) => (curr && curr.id === id ? null : curr));
+    }, 2400);
+  };
+
+  const handleClaimClick = (tierNum: number, track: 'free' | 'gold') => {
+    const res = onClaimReward(tierNum, track);
+    if (!res) return;
+    const key = `${tierNum}-${track}`;
+    const tick = Date.now();
+    setRecentlyClaimed((prev) => ({ ...prev, [key]: tick }));
+    const tone =
+      res.soundKind === 'skin' || res.soundKind === 'gems'
+        ? 'amber'
+        : res.soundKind === 'magic_item'
+        ? 'sky'
+        : 'emerald';
+    showClaimToast(res.label, 'İnventara əlavə edildi', tone);
+  };
+
+  const handleClaimAllClick = () => {
+    const res = onClaimAll();
+    if (!res) return;
+    const tick = Date.now();
+    setRecentlyClaimed((prev) => {
+      const next = { ...prev };
+      for (const key of res.claimedKeys) {
+        next[key] = tick;
+      }
+      return next;
+    });
+    showClaimToast(
+      `${res.count} mükafat alındı!`,
+      res.labels.slice(0, 2).join(' · ') + (res.labels.length > 2 ? ' ...' : ''),
+      'amber'
+    );
+  };
 
   const pointsBySource: Record<SeasonPointSource, number> = {
     raids: pass.pointsBySource?.raids ?? 0,
     upgrades: pass.pointsBySource?.upgrades ?? 0,
     quests: pass.pointsBySource?.quests ?? 0,
     builder_base: pass.pointsBySource?.builder_base ?? 0,
+    clan_capital: pass.pointsBySource?.clan_capital ?? 0,
   };
   const totalTrackedPoints =
     pointsBySource.raids +
     pointsBySource.upgrades +
     pointsBySource.quests +
-    pointsBySource.builder_base;
+    pointsBySource.builder_base +
+    pointsBySource.clan_capital;
 
   const sourceCards: {
     id: SeasonPointSource;
@@ -110,6 +202,15 @@ export function SeasonPassModal({
       barClass: 'from-violet-400 to-fuchsia-400',
       icon: MoonStar,
     },
+    {
+      id: 'clan_capital',
+      title: 'Klan Paytaxtı',
+      rule: 'Rayon hücumu +25 (+10/★) · Dəmirçixana və töhfə +15',
+      points: pointsBySource.clan_capital,
+      accentClass: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/30',
+      barClass: 'from-cyan-400 to-sky-400',
+      icon: Crown,
+    },
   ];
 
   const renderRewardIcon = (reward: SeasonPassReward) => {
@@ -152,9 +253,16 @@ export function SeasonPassModal({
     const canClaim = unlockedByPoints && !lockedByPass && !isClaimed;
     const note = renderRewardNote(reward);
 
+    const cellKey = `${tierNum}-${track}`;
+    const burstTick = recentlyClaimed[cellKey];
+    const isFreshClaim = Boolean(burstTick);
+
     return (
       <div
-        className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition-colors min-w-0 ${
+        key={isFreshClaim ? `${cellKey}-${burstTick}` : cellKey}
+        className={`relative flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 transition-colors min-w-0 ${
+          isFreshClaim ? 'animate-reward-claim-burst' : ''
+        } ${
           isClaimed
             ? 'bg-emerald-500/12 border-emerald-400/35'
             : canClaim
@@ -176,21 +284,57 @@ export function SeasonPassModal({
           </div>
           <div className="min-w-0">
             <div className="text-[11px] font-bold text-white truncate">{reward.label}</div>
+            {(reward.bonusOre || reward.bonusEquipment || reward.bonusPet) && (
+              <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                {reward.bonusOre ? (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-cyan-500/20 border border-cyan-400/35 text-[9px] font-extrabold text-cyan-200">
+                    +{reward.bonusOre} Filiz
+                  </span>
+                ) : null}
+                {reward.bonusEquipment ? (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-extrabold text-amber-200">
+                    {HERO_EQUIPMENT_DEFS[reward.bonusEquipment].name}
+                  </span>
+                ) : null}
+                {reward.bonusPet ? (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded bg-fuchsia-500/20 border border-fuchsia-400/40 text-[9px] font-extrabold text-fuchsia-200">
+                    {HERO_PET_DEFS[reward.bonusPet].name}
+                  </span>
+                ) : null}
+              </div>
+            )}
             {note && <div className="text-[9px] text-emerald-300 truncate">{note}</div>}
           </div>
         </div>
 
         {isClaimed ? (
-          <span className="w-6 h-6 rounded-full bg-emerald-500/25 text-emerald-300 flex items-center justify-center shrink-0">
+          <span
+            className={`relative w-6 h-6 rounded-full bg-emerald-500/25 text-emerald-300 flex items-center justify-center shrink-0 ${
+              isFreshClaim ? 'animate-reward-check-pop' : ''
+            }`}
+          >
             <Check className="w-3.5 h-3.5" />
+            {isFreshClaim &&
+              SPARKLE_OFFSETS.map((s, idx) => (
+                <span
+                  key={idx}
+                  className={`pointer-events-none absolute w-1.5 h-1.5 rounded-full ${s.color} animate-claim-sparkle`}
+                  style={
+                    {
+                      '--tx': s.tx,
+                      '--ty': s.ty,
+                    } as CSSProperties
+                  }
+                />
+              ))}
           </span>
         ) : lockedByPass ? (
           <Lock className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
         ) : canClaim ? (
           <button
             type="button"
-            onClick={() => onClaimReward(tierNum, track)}
-            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold shrink-0 cursor-pointer transition-transform active:scale-95 ${
+            onClick={() => handleClaimClick(tierNum, track)}
+            className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 cursor-pointer shadow-sm transition-transform active:scale-90 ${
               isGold
                 ? 'bg-amber-400 hover:bg-amber-300 text-neutral-950'
                 : 'bg-sky-400 hover:bg-sky-300 text-neutral-950'
@@ -211,9 +355,29 @@ export function SeasonPassModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl bg-neutral-950 border border-amber-400/35 shadow-2xl overflow-hidden animate-pop-in"
+        className="relative w-full max-w-3xl max-h-[90vh] flex flex-col rounded-3xl bg-neutral-950 border border-amber-400/35 shadow-2xl overflow-hidden animate-pop-in"
         onClick={(e) => e.stopPropagation()}
       >
+        {claimToast && (
+          <div
+            key={claimToast.id}
+            className={`pointer-events-none absolute top-4 left-1/2 z-30 flex items-center gap-2.5 px-4 py-2 rounded-2xl border shadow-2xl backdrop-blur-md animate-claim-toast-pop ${
+              claimToast.tone === 'amber'
+                ? 'bg-amber-950/95 border-amber-300/60 text-amber-100'
+                : claimToast.tone === 'sky'
+                ? 'bg-sky-950/95 border-sky-300/60 text-sky-100'
+                : 'bg-emerald-950/95 border-emerald-300/60 text-emerald-100'
+            }`}
+          >
+            <div className="relative w-7 h-7 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-amber-300" />
+            </div>
+            <div className="leading-tight min-w-0">
+              <div className="text-xs font-extrabold whitespace-nowrap">{claimToast.title}</div>
+              <div className="text-[10px] opacity-85 whitespace-nowrap">{claimToast.subtitle}</div>
+            </div>
+          </div>
+        )}
         {/* Header */}
         <div className="relative px-4 sm:px-6 py-4 bg-gradient-to-r from-amber-950 via-neutral-900 to-indigo-950 border-b border-white/10 shrink-0">
           <div className="flex items-start justify-between gap-3">
@@ -278,7 +442,7 @@ export function SeasonPassModal({
               {unclaimedCount > 0 && (
                 <button
                   type="button"
-                  onClick={onClaimAll}
+                  onClick={handleClaimAllClick}
                   className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-neutral-950 text-xs font-extrabold cursor-pointer shadow transition-transform active:scale-95"
                 >
                   Hamısını al ({unclaimedCount})
@@ -325,11 +489,24 @@ export function SeasonPassModal({
             </button>
           </div>
 
-          <span className="text-[11px] font-bold text-neutral-400 tabular-nums hidden sm:inline">
-            {tab === 'tiers'
-              ? `${SEASON_PASS_TIERS.length} mərhələ · Pulsuz & Qızıl sıra`
-              : `İzlənən cəmi: ${formatNumber(totalTrackedPoints)} xal`}
-          </span>
+          <div className="flex items-center gap-2 text-[11px] font-bold tabular-nums">
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/12 border border-emerald-400/25 text-emerald-200">
+              <Gem className="w-3 h-3" />
+              {formatNumber(state.gems)}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/12 border border-sky-400/25 text-sky-200">
+              <Sparkles className="w-3 h-3" />
+              {totalMagicItems}
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/12 border border-cyan-400/25 text-cyan-200">
+              ✦ {formatNumber(state.heroOre ?? 0)}
+            </span>
+            <span className="text-neutral-400 hidden md:inline">
+              {tab === 'tiers'
+                ? `${SEASON_PASS_TIERS.length} mərhələ`
+                : `Cəmi: ${formatNumber(totalTrackedPoints)} xal`}
+            </span>
+          </div>
         </div>
 
         {tab === 'tiers' ? (

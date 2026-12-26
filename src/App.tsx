@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AndroidShell } from './components/android/AndroidShell';
 import { ClanSocialApp } from './components/android/ClanSocialApp';
+import type { LockScreenTimerItem } from './components/android/LockScreen';
 import { BuilderBaseView } from './components/game/BuilderBaseView';
 import { ClashGame } from './components/game/ClashGame';
 import { ReplayModal } from './components/game/ReplayModal';
@@ -732,6 +733,30 @@ export default function App() {
     resourceBoostEndsAt: gameState.magicBoosts?.resourceBoostEndsAt ?? null,
   };
 
+  const lockScreenTimers: LockScreenTimerItem[] = [];
+  for (const slot of gameState.clanCapital?.forgeSlots ?? []) {
+    lockScreenTimers.push({
+      id: `lock-forge-${slot.id}`,
+      kind: 'forge',
+      title: `+${formatNumber(slot.capitalGoldReward)} Paytaxt Qızılı`,
+      subtitle: 'Paytaxt Dəmirçixanası',
+      endsAt: slot.endsAt,
+      totalSec: Math.max(1, Math.round((slot.endsAt - slot.startedAt) / 1000)),
+    });
+  }
+  if (
+    gameState.builderBase?.clockTowerBoostEndsAt &&
+    gameState.builderBase.clockTowerBoostEndsAt > nowSnapshot
+  ) {
+    lockScreenTimers.push({
+      id: 'lock-clock-tower',
+      kind: 'boost',
+      title: 'Saat Qülləsi (10×)',
+      subtitle: 'Gecə Kəndi sürətlənib',
+      endsAt: gameState.builderBase.clockTowerBoostEndsAt,
+    });
+  }
+
   return (
     <AndroidShell
       screen={screen}
@@ -796,6 +821,27 @@ export default function App() {
         }));
       }}
       isNight={isNight}
+      nightFilter={prefs.nightFilter}
+      onToggleNightFilter={() => {
+        sound.playTap();
+        setPrefs((p) => ({ ...p, nightFilter: !p.nightFilter }));
+      }}
+      nightFilterIntensity={prefs.nightFilterIntensity}
+      onNightFilterIntensityChange={(nightFilterIntensity) =>
+        setPrefs((p) => ({ ...p, nightFilterIntensity }))
+      }
+      pinLockEnabled={prefs.pinLockEnabled}
+      onTogglePinLock={() => {
+        sound.playTap();
+        setPrefs((p) => ({ ...p, pinLockEnabled: !p.pinLockEnabled }));
+      }}
+      pinCode={prefs.pinCode}
+      onPinCodeChange={(pinCode) => {
+        sound.playTap();
+        setPrefs((p) => ({ ...p, pinCode }));
+        notify('Kilid ekranı PIN kodu yeniləndi.');
+      }}
+      lockScreenTimers={lockScreenTimers}
       brightness={prefs.brightness}
       onBrightnessChange={(brightness) => setPrefs((p) => ({ ...p, brightness }))}
       wallpaper={prefs.wallpaper}

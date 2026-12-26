@@ -7,6 +7,11 @@ import type {
   DailyQuestProgress,
   EnemyBaseTemplate,
   GameState,
+  HeroEquipmentDefinition,
+  HeroEquipmentId,
+  HeroId,
+  HeroPetDefinition,
+  HeroPetId,
   HeroSkinDefinition,
   KingSkinId,
   MagicBoostState,
@@ -29,6 +34,7 @@ import type {
   TroopType,
 } from './types';
 import { createInitialClanChat } from './campaign';
+import { createInitialClanCapitalState } from './clanCapital';
 import { createInitialWarLeagueState } from './warLeague';
 
 export const GRID_COLS = 12;
@@ -1309,62 +1315,62 @@ export const SEASON_PASS_TIERS: SeasonPassTierDef[] = [
   {
     tier: 1,
     requiredPoints: 50,
-    free: { kind: 'gold', amount: 1500, label: '1 500 Qızıl' },
-    gold: { kind: 'gems', amount: 15, label: '15 Daş' },
+    free: { kind: 'gold', amount: 1500, label: '1 500 Qızıl', bonusOre: 15 },
+    gold: { kind: 'gems', amount: 15, label: '15 Daş', bonusOre: 20 },
   },
   {
     tier: 2,
     requiredPoints: 120,
-    free: { kind: 'elixir', amount: 1500, label: '1 500 Eliksir' },
-    gold: { kind: 'magic_item', magicItem: 'training_potion', label: 'Məşq İksiri' },
+    free: { kind: 'elixir', amount: 1500, label: '1 500 Eliksir', bonusOre: 15 },
+    gold: { kind: 'magic_item', magicItem: 'training_potion', label: 'Məşq İksiri', bonusOre: 25 },
   },
   {
     tier: 3,
     requiredPoints: 200,
-    free: { kind: 'gems', amount: 15, label: '15 Daş' },
-    gold: { kind: 'gold', amount: 3000, label: '3 000 Qızıl' },
+    free: { kind: 'gems', amount: 15, label: '15 Daş', bonusOre: 20, bonusEquipment: 'frozen_arrow' },
+    gold: { kind: 'gold', amount: 3000, label: '3 000 Qızıl', bonusOre: 25 },
   },
   {
     tier: 4,
     requiredPoints: 290,
-    free: { kind: 'magic_item', magicItem: 'resource_potion', label: 'Resurs İksiri' },
-    gold: { kind: 'dark_elixir', amount: 250, label: '250 Qara Eliksir' },
+    free: { kind: 'magic_item', magicItem: 'resource_potion', label: 'Resurs İksiri', bonusOre: 20 },
+    gold: { kind: 'dark_elixir', amount: 250, label: '250 Qara Eliksir', bonusOre: 30 },
   },
   {
     tier: 5,
     requiredPoints: 390,
-    free: { kind: 'gems', amount: 25, label: '25 Daş' },
-    gold: { kind: 'king_skin', skinId: 'gladiator_king', fallbackGems: 55, label: 'Qladiator Kralı' },
+    free: { kind: 'gems', amount: 25, label: '25 Daş', bonusOre: 25 },
+    gold: { kind: 'king_skin', skinId: 'gladiator_king', fallbackGems: 55, label: 'Qladiator Kralı', bonusOre: 30 },
   },
   {
     tier: 6,
     requiredPoints: 500,
-    free: { kind: 'gold', amount: 3000, label: '3 000 Qızıl' },
-    gold: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı' },
+    free: { kind: 'gold', amount: 3000, label: '3 000 Qızıl', bonusOre: 25 },
+    gold: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı', bonusOre: 35 },
   },
   {
     tier: 7,
     requiredPoints: 620,
-    free: { kind: 'magic_item', magicItem: 'training_potion', label: 'Məşq İksiri' },
-    gold: { kind: 'gems', amount: 45, label: '45 Daş' },
+    free: { kind: 'magic_item', magicItem: 'training_potion', label: 'Məşq İksiri', bonusOre: 30 },
+    gold: { kind: 'gems', amount: 45, label: '45 Daş', bonusOre: 35, bonusEquipment: 'rage_gem' },
   },
   {
     tier: 8,
     requiredPoints: 750,
-    free: { kind: 'dark_elixir', amount: 350, label: '350 Qara Eliksir' },
-    gold: { kind: 'elixir', amount: 5000, label: '5 000 Eliksir' },
+    free: { kind: 'dark_elixir', amount: 350, label: '350 Qara Eliksir', bonusOre: 35, bonusPet: 'phoenix' },
+    gold: { kind: 'elixir', amount: 5000, label: '5 000 Eliksir', bonusOre: 40 },
   },
   {
     tier: 9,
     requiredPoints: 880,
-    free: { kind: 'gems', amount: 40, label: '40 Daş' },
-    gold: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı' },
+    free: { kind: 'gems', amount: 40, label: '40 Daş', bonusOre: 35 },
+    gold: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı', bonusOre: 45 },
   },
   {
     tier: 10,
     requiredPoints: 1000,
-    free: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı' },
-    gold: { kind: 'queen_skin', skinId: 'ice_queen', fallbackGems: 95, label: 'Buz Kraliçası' },
+    free: { kind: 'magic_item', magicItem: 'book_of_building', label: 'İnşaat Kitabı', bonusOre: 50 },
+    gold: { kind: 'queen_skin', skinId: 'ice_queen', fallbackGems: 95, label: 'Buz Kraliçası', bonusOre: 60 },
   },
 ];
 
@@ -1380,6 +1386,7 @@ export function createInitialSeasonPassState(): SeasonPassState {
       upgrades: 0,
       quests: 0,
       builder_base: 0,
+      clan_capital: 0,
     },
   };
 }
@@ -1398,6 +1405,7 @@ export function addSeasonPassPoints(
         upgrades: 0,
         quests: 0,
         builder_base: 0,
+        clan_capital: 0,
         ...(base.pointsBySource ?? {}),
         [source]: (base.pointsBySource?.[source] ?? 0) + delta,
       }
@@ -1593,6 +1601,236 @@ export function getWardenAbilityStats(level: number) {
     heal: 140 + (level - 1) * 30,
     durationSec: 4.0 + Math.min(2, (level - 1) * 0.25),
     auraRadius: 2.95,
+  };
+}
+
+export const MAX_EQUIPMENT_LEVEL = 5;
+
+export const HERO_EQUIPMENT_DEFS: Record<HeroEquipmentId, HeroEquipmentDefinition> = {
+  vampstache: {
+    id: 'vampstache',
+    hero: 'king',
+    name: 'Vampir Bığı',
+    shortDesc: 'Barbar Kralının hər zərbəsində can çəkməsini və sürətli bərpasını təmin edir.',
+    effectSummary: 'Hər zərbədə +18 HP (+5/sv) can çəkir',
+    sourceHint: 'Başlanğıc avadanlığı · Filizlə yüksəldilir',
+    unlockOreCost: 25,
+    baseHpBonus: 80,
+    hpPerLevel: 24,
+    baseDmgBonus: 12,
+    dmgPerLevel: 4,
+    accentColor: '#fb7185',
+  },
+  spiky_ball: {
+    id: 'spiky_ball',
+    hero: 'king',
+    name: 'Tikanlı Top',
+    shortDesc: 'Dəmir Yumruq işə düşəndə yaxın binalara güclü partlayış dalğası vurur.',
+    effectSummary: 'Bacarıqda 2.4× sahəyə 220 (+45/sv) zərər',
+    sourceHint: '3 Hücum Qələbəsi və ya 45 Filiz',
+    unlockOreCost: 45,
+    baseHpBonus: 120,
+    hpPerLevel: 32,
+    baseDmgBonus: 16,
+    dmgPerLevel: 5,
+    accentColor: '#f97316',
+  },
+  frozen_arrow: {
+    id: 'frozen_arrow',
+    hero: 'queen',
+    name: 'Buzlu Ox',
+    shortDesc: 'Oxçu Kraliçasının oxları düşmən müdafiə qüllələrini dondurub ləngidir.',
+    effectSummary: 'Hədəf qülləni 1.6s (+0.2s/sv) dondurur',
+    sourceHint: 'Mövsüm Bileti Mərhələ 3 və ya 45 Filiz',
+    unlockOreCost: 45,
+    baseHpBonus: 70,
+    hpPerLevel: 20,
+    baseDmgBonus: 14,
+    dmgPerLevel: 5,
+    accentColor: '#38bdf8',
+  },
+  healer_puppet: {
+    id: 'healer_puppet',
+    hero: 'queen',
+    name: 'Şəfa Kuklası',
+    shortDesc: 'Kraliçaya döyüş boyu davamlı can yenilənməsi və əlavə bacarıq şəfası verir.',
+    effectSummary: 'Saniyədə +14 HP (+4/sv) reqenerasiya',
+    sourceHint: 'Tapşırıq və ya 45 Filiz',
+    unlockOreCost: 45,
+    baseHpBonus: 95,
+    hpPerLevel: 26,
+    baseDmgBonus: 10,
+    dmgPerLevel: 3,
+    accentColor: '#34d399',
+  },
+  eternal_orb: {
+    id: 'eternal_orb',
+    hero: 'warden',
+    name: 'Əbədi Kürə',
+    shortDesc: 'Böyük Mühafizin qoruma aurasını genişləndirir və Əbədi Kitabı uzadır.',
+    effectSummary: '+0.45 Aura radiusu · +1.2s toxunulmazlıq',
+    sourceHint: '5 Hücum Qələbəsi və ya 50 Filiz',
+    unlockOreCost: 50,
+    baseHpBonus: 65,
+    hpPerLevel: 20,
+    baseDmgBonus: 12,
+    dmgPerLevel: 4,
+    accentColor: '#67e8f9',
+  },
+  rage_gem: {
+    id: 'rage_gem',
+    hero: 'warden',
+    name: 'Qəzəb Daşı',
+    shortDesc: 'Mühafiz aurasındakı bütün dost əsgərlərin hücum gücünü artırır.',
+    effectSummary: 'Aura daxilində +20% (+4%/sv) zərər bonusu',
+    sourceHint: 'Mövsüm Bileti Mərhələ 7 və ya 50 Filiz',
+    unlockOreCost: 50,
+    baseHpBonus: 55,
+    hpPerLevel: 18,
+    baseDmgBonus: 15,
+    dmgPerLevel: 5,
+    accentColor: '#e879f9',
+  },
+};
+
+export const HERO_EQUIPMENT_ORDER: HeroEquipmentId[] = [
+  'vampstache',
+  'spiky_ball',
+  'frozen_arrow',
+  'healer_puppet',
+  'eternal_orb',
+  'rage_gem',
+];
+
+export const HERO_PET_DEFS: Record<HeroPetId, HeroPetDefinition> = {
+  lassi: {
+    id: 'lassi',
+    unitType: 'pet_lassi',
+    name: 'L.A.S.S.I',
+    shortDesc: 'Divarların üstündən tullanan və müdafiə qüllələrinə sıçrayan mexaniki canavar.',
+    sourceHint: 'Ulduz Sandığı və ya 60 Filiz',
+    unlockOreCost: 60,
+    hp: 340,
+    damage: 42,
+    range: 0.85,
+    speed: 2.4,
+    attackInterval: 0.85,
+    isFlying: false,
+    canJumpWalls: true,
+    prefersDefense: true,
+    heroHpAuraBonus: 60,
+    accentColor: '#38bdf8',
+  },
+  electro_owl: {
+    id: 'electro_owl',
+    unitType: 'pet_owl',
+    name: 'Elektro Bayquş',
+    shortDesc: 'Qəhrəmanın yanında uçaraq uzaqdan yüksək gərginlikli elektrik zərbəsi vurur.',
+    sourceHint: '12 Hücum Ulduzu və ya 65 Filiz',
+    unlockOreCost: 65,
+    hp: 250,
+    damage: 48,
+    range: 2.9,
+    speed: 2.1,
+    attackInterval: 1.0,
+    isFlying: true,
+    canJumpWalls: true,
+    prefersDefense: false,
+    heroHpAuraBonus: 45,
+    accentColor: '#a78bfa',
+  },
+  phoenix: {
+    id: 'phoenix',
+    unitType: 'pet_phoenix',
+    name: 'Simurq Quşu',
+    shortDesc: 'Alovlu uçan əfsanəvi quş. Sahəvi od vurur və sahibinə böyük can bonusu qatır.',
+    sourceHint: 'Mövsüm Bileti Mərhələ 8 və ya 75 Filiz',
+    unlockOreCost: 75,
+    hp: 310,
+    damage: 54,
+    range: 2.1,
+    speed: 2.25,
+    attackInterval: 1.05,
+    isFlying: true,
+    canJumpWalls: true,
+    prefersDefense: false,
+    heroHpAuraBonus: 95,
+    splashRadius: 0.9,
+    accentColor: '#fb923c',
+  },
+};
+
+export const HERO_PET_ORDER: HeroPetId[] = ['lassi', 'electro_owl', 'phoenix'];
+
+export function getHeroEquipmentOreCost(currentLevel: number): number {
+  return 20 + Math.max(0, currentLevel - 1) * 18;
+}
+
+export function getHeroEquipmentStats(id: HeroEquipmentId, level = 1) {
+  const def = HERO_EQUIPMENT_DEFS[id];
+  const lv = Math.max(1, Math.min(MAX_EQUIPMENT_LEVEL, level));
+  return {
+    hpBonus: def.baseHpBonus + (lv - 1) * def.hpPerLevel,
+    dmgBonus: def.baseDmgBonus + (lv - 1) * def.dmgPerLevel,
+    lifestealPerHit: id === 'vampstache' ? 18 + (lv - 1) * 5 : 0,
+    spikyBurstDmg: id === 'spiky_ball' ? 220 + (lv - 1) * 45 : 0,
+    freezeOnHitSec: id === 'frozen_arrow' ? Number((1.6 + (lv - 1) * 0.2).toFixed(1)) : 0,
+    regenPerSec: id === 'healer_puppet' ? 14 + (lv - 1) * 4 : 0,
+    auraRadiusBonus: id === 'eternal_orb' ? Number((0.45 + (lv - 1) * 0.1).toFixed(2)) : 0,
+    abilityExtraSec: id === 'eternal_orb' ? Number((1.2 + (lv - 1) * 0.25).toFixed(2)) : 0,
+    auraDmgBonus: id === 'rage_gem' ? Number((0.2 + (lv - 1) * 0.04).toFixed(2)) : 0,
+    upgradeOreCost: getHeroEquipmentOreCost(lv),
+  };
+}
+
+export function getHeroPetStats(id: HeroPetId, level = 1) {
+  const def = HERO_PET_DEFS[id];
+  const lv = Math.max(1, Math.min(MAX_EQUIPMENT_LEVEL, level));
+  const mult = 1 + (lv - 1) * 0.18;
+  return {
+    hp: Math.round(def.hp * mult),
+    damage: Math.round(def.damage * mult),
+    heroHpAuraBonus: Math.round(def.heroHpAuraBonus * (1 + (lv - 1) * 0.15)),
+    upgradeOreCost: getHeroEquipmentOreCost(lv) + 10,
+  };
+}
+
+export function createInitialHeroGearState(): {
+  heroOre: number;
+  unlockedEquipment: HeroEquipmentId[];
+  equipmentLevels: Partial<Record<HeroEquipmentId, number>>;
+  equippedEquipment: Partial<Record<HeroId, HeroEquipmentId | null>>;
+  unlockedPets: HeroPetId[];
+  petLevels: Partial<Record<HeroPetId, number>>;
+  equippedPets: Partial<Record<HeroId, HeroPetId | null>>;
+} {
+  return {
+    heroOre: 35,
+    unlockedEquipment: ['vampstache'],
+    equipmentLevels: {
+      vampstache: 1,
+      spiky_ball: 1,
+      frozen_arrow: 1,
+      healer_puppet: 1,
+      eternal_orb: 1,
+      rage_gem: 1,
+    },
+    equippedEquipment: {
+      king: 'vampstache',
+      queen: null,
+      warden: null,
+    },
+    unlockedPets: [],
+    petLevels: {
+      lassi: 1,
+      electro_owl: 1,
+      phoenix: 1,
+    },
+    equippedPets: {
+      king: null,
+      queen: null,
+      warden: null,
+    },
   };
 }
 
@@ -2182,6 +2420,7 @@ export function createInitialGameState(): GameState {
     queenSkin: 'classic',
     unlockedKingSkins: ['classic'],
     unlockedQueenSkins: ['classic'],
+    ...createInitialHeroGearState(),
     autoCollectEnabled: false,
     spells: createInitialSpells(),
     trainingQueue: [],
@@ -2201,6 +2440,7 @@ export function createInitialGameState(): GameState {
     magicItems: createInitialMagicItems(),
     magicBoosts: createInitialMagicBoosts(),
     seasonPass: createInitialSeasonPassState(),
+    clanCapital: createInitialClanCapitalState(),
     clanCastleReinforcements: { troops: { archer: 5, giant: 1, wizard: 2 }, count: 15, maxCount: 15 },
     clanCastleLoot: { gold: 3500, elixir: 2800 },
     layouts: [

@@ -77,6 +77,53 @@ export interface HeroSkinDefinition<T extends string = string> {
   trailColor: string;
 }
 
+export type HeroId = 'king' | 'queen' | 'warden';
+
+export type HeroEquipmentId =
+  | 'vampstache'
+  | 'spiky_ball'
+  | 'frozen_arrow'
+  | 'healer_puppet'
+  | 'eternal_orb'
+  | 'rage_gem';
+
+export type HeroPetId = 'lassi' | 'electro_owl' | 'phoenix';
+
+export interface HeroEquipmentDefinition {
+  id: HeroEquipmentId;
+  hero: HeroId;
+  name: string;
+  shortDesc: string;
+  effectSummary: string;
+  sourceHint: string;
+  unlockOreCost: number;
+  baseHpBonus: number;
+  hpPerLevel: number;
+  baseDmgBonus: number;
+  dmgPerLevel: number;
+  accentColor: string;
+}
+
+export interface HeroPetDefinition {
+  id: HeroPetId;
+  unitType: 'pet_lassi' | 'pet_owl' | 'pet_phoenix';
+  name: string;
+  shortDesc: string;
+  sourceHint: string;
+  unlockOreCost: number;
+  hp: number;
+  damage: number;
+  range: number;
+  speed: number;
+  attackInterval: number;
+  isFlying: boolean;
+  canJumpWalls: boolean;
+  prefersDefense: boolean;
+  heroHpAuraBonus: number;
+  splashRadius?: number;
+  accentColor: string;
+}
+
 export type MagicItemType = 'book_of_building' | 'training_potion' | 'resource_potion';
 
 export interface MagicItemDefinition {
@@ -266,6 +313,7 @@ export type ActivityKind =
   | 'layout'
   | 'campaign'
   | 'clan'
+  | 'capital'
   | 'system';
 
 export interface ActivityLogEntry {
@@ -290,7 +338,17 @@ export interface BattleReplayBuilding {
 export interface BattleReplayEvent {
   t: number; // seconds from battle start
   kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
-  unitType?: TroopType | 'king' | 'queen' | 'warden' | 'skeleton' | 'bat' | 'battle_machine';
+  unitType?:
+    | TroopType
+    | 'king'
+    | 'queen'
+    | 'warden'
+    | 'skeleton'
+    | 'bat'
+    | 'battle_machine'
+    | 'pet_lassi'
+    | 'pet_owl'
+    | 'pet_phoenix';
   skinId?: KingSkinId | QueenSkinId;
   isSuper?: boolean;
   isEnemy?: boolean;
@@ -305,7 +363,7 @@ export interface BattleReplayEvent {
 export interface BattleReplay {
   id: string;
   title: string;
-  mode: 'raid' | 'defense' | 'war' | 'campaign';
+  mode: 'raid' | 'defense' | 'war' | 'campaign' | 'capital';
   stars: number;
   destructionPct: number;
   goldEarned: number;
@@ -379,6 +437,9 @@ export interface SeasonPassReward {
   magicItem?: MagicItemType;
   skinId?: KingSkinId | QueenSkinId;
   fallbackGems?: number;
+  bonusOre?: number;
+  bonusEquipment?: HeroEquipmentId;
+  bonusPet?: HeroPetId;
 }
 
 export interface SeasonPassTierDef {
@@ -388,7 +449,7 @@ export interface SeasonPassTierDef {
   gold: SeasonPassReward;
 }
 
-export type SeasonPointSource = 'raids' | 'upgrades' | 'quests' | 'builder_base';
+export type SeasonPointSource = 'raids' | 'upgrades' | 'quests' | 'builder_base' | 'clan_capital';
 
 export interface SeasonPassState {
   seasonNumber: number;
@@ -422,6 +483,13 @@ export interface GameState {
   queenSkin?: QueenSkinId;
   unlockedKingSkins?: KingSkinId[];
   unlockedQueenSkins?: QueenSkinId[];
+  heroOre?: number;
+  unlockedEquipment?: HeroEquipmentId[];
+  equipmentLevels?: Partial<Record<HeroEquipmentId, number>>;
+  equippedEquipment?: Partial<Record<HeroId, HeroEquipmentId | null>>;
+  unlockedPets?: HeroPetId[];
+  petLevels?: Partial<Record<HeroPetId, number>>;
+  equippedPets?: Partial<Record<HeroId, HeroPetId | null>>;
   autoCollectEnabled?: boolean;
   spells: SpellCounts;
   trainingQueue: TrainingItem[];
@@ -433,6 +501,7 @@ export interface GameState {
   magicItems: MagicItemCounts;
   magicBoosts: MagicBoostState;
   seasonPass?: SeasonPassState;
+  clanCapital?: ClanCapitalState;
   clanCastleReinforcements: { troops: Record<string, number>; count: number; maxCount: number };
   clanCastleLoot: { gold: number; elixir: number };
   layouts: LayoutSlot[];
@@ -545,7 +614,17 @@ export interface RaidBuildingState {
 
 export interface RaidUnitState {
   id: string;
-  type: TroopType | 'king' | 'queen' | 'warden' | 'skeleton' | 'bat' | 'battle_machine';
+  type:
+    | TroopType
+    | 'king'
+    | 'queen'
+    | 'warden'
+    | 'skeleton'
+    | 'bat'
+    | 'battle_machine'
+    | 'pet_lassi'
+    | 'pet_owl'
+    | 'pet_phoenix';
   skinId?: KingSkinId | QueenSkinId;
   heroLevel?: number;
   isSuper?: boolean;
@@ -566,6 +645,12 @@ export interface RaidUnitState {
   canJumpWalls?: boolean;
   lastJumpAt?: number;
   auraRadius?: number;
+  lifestealPerHit?: number;
+  regenPerSec?: number;
+  freezeOnHitSec?: number;
+  auraDmgBonus?: number;
+  wardenAbilityExtraSec?: number;
+  spikyBurstDmg?: number;
   facing: number;
   targetId: string | null;
   lastAttackAt: number;
@@ -633,7 +718,48 @@ export interface RaidSummary {
   warSlotId?: string;
   isCampaign?: boolean;
   campaignStageId?: string;
+  isCapitalRaid?: boolean;
+  capitalDistrictId?: ClanCapitalDistrictId;
+  capitalBuildingHpMap?: Record<string, number>;
+  capitalGoldEarned?: number;
+  raidMedalsEarned?: number;
   ccDeployed?: boolean;
+}
+
+export type ClanCapitalDistrictId = 'capital_peak' | 'barbarian_camp' | 'wizard_valley';
+
+export interface ClanCapitalForgeSlot {
+  id: string;
+  resource: 'gold' | 'elixir' | 'dark_elixir';
+  capitalGoldReward: number;
+  startedAt: number;
+  endsAt: number;
+}
+
+export interface ClanCapitalDistrictState {
+  id: ClanCapitalDistrictId;
+  name: string;
+  level: number;
+  upgradeProgressGold: number;
+  upgradeCostGold: number;
+  destructionPct: number;
+  starsEarned: number;
+  completed: boolean;
+  buildingHpMap: Record<string, number>;
+}
+
+export interface ClanCapitalState {
+  capitalGold: number;
+  raidMedals: number;
+  weekendNumber: number;
+  raidWeekendActive: boolean;
+  attacksLeft: number;
+  medalsEarnedThisWeekend: number;
+  capitalGoldEarnedThisWeekend: number;
+  lastFreeForgeAt: number | null;
+  forgeSlots: ClanCapitalForgeSlot[];
+  districts: Record<ClanCapitalDistrictId, ClanCapitalDistrictState>;
+  districtReplays: Partial<Record<ClanCapitalDistrictId, BattleReplay>>;
 }
 
 export interface RivalClanInfo {

@@ -273,6 +273,89 @@
   animation: reactionCounterPop 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+@keyframes rewardClaimBurst {
+  0% {
+    transform: scale(0.96);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.72);
+    filter: brightness(1.45);
+  }
+  42% {
+    transform: scale(1.035);
+    box-shadow: 0 0 22px 4px rgba(251, 191, 36, 0.45);
+    filter: brightness(1.22);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(52, 211, 153, 0);
+    filter: brightness(1);
+  }
+}
+
+@keyframes rewardCheckPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-28deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.28) rotate(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes claimToastPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.9);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.03);
+  }
+  24% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -2px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.95);
+  }
+}
+
+@keyframes claimSparkleOut {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 16px), var(--ty, -18px)) scale(0.2);
+  }
+}
+
+.animate-reward-claim-burst {
+  animation: rewardClaimBurst 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-reward-check-pop {
+  animation: rewardCheckPop 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-claim-toast-pop {
+  animation: claimToastPop 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-claim-sparkle {
+  animation: claimSparkleOut 0.65s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-bubble,
   .animate-bob-unit,
@@ -282,7 +365,11 @@
   .animate-hero-ready,
   .animate-hero-upgrade-burst,
   .animate-reaction-pop,
-  .animate-reaction-counter-pop {
+  .animate-reaction-counter-pop,
+  .animate-reward-claim-burst,
+  .animate-reward-check-pop,
+  .animate-claim-toast-pop,
+  .animate-claim-sparkle {
     animation: none !important;
   }
 }

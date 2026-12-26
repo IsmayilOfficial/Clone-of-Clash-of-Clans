@@ -182,6 +182,38 @@ class SoundEngine {
     this.tone(1318, 2093, 0.22, 'triangle', 0.07, 0.06);
   }
 
+  playRewardClaim(kind: 'gems' | 'magic_item' | 'skin' | 'resource' | 'bundle' = 'resource') {
+    if (kind === 'skin') {
+      this.tone(523.25, 523.25, 0.12, 'triangle', 0.08, 0);
+      this.tone(659.25, 659.25, 0.13, 'triangle', 0.08, 0.07);
+      this.tone(783.99, 783.99, 0.14, 'triangle', 0.085, 0.14);
+      this.tone(1046.5, 1318.5, 0.28, 'sine', 0.095, 0.21);
+      this.tone(1567.98, 2093, 0.26, 'sine', 0.06, 0.26);
+      return;
+    }
+    if (kind === 'magic_item') {
+      this.tone(659.25, 987.77, 0.14, 'sine', 0.075, 0);
+      this.tone(880, 1318.5, 0.16, 'triangle', 0.07, 0.06);
+      this.tone(1174.66, 1760, 0.24, 'sine', 0.065, 0.12);
+      return;
+    }
+    if (kind === 'bundle') {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      notes.forEach((n, idx) => {
+        this.tone(n, n * 1.01, idx === notes.length - 1 ? 0.42 : 0.14, idx % 2 === 0 ? 'triangle' : 'sine', 0.08, idx * 0.075);
+      });
+      return;
+    }
+    if (kind === 'gems') {
+      this.tone(1046.5, 1567.98, 0.13, 'sine', 0.085, 0);
+      this.tone(1318.5, 2093, 0.22, 'triangle', 0.075, 0.06);
+      this.tone(1567.98, 2637.02, 0.24, 'sine', 0.055, 0.11);
+      return;
+    }
+    this.tone(783.99, 1046.5, 0.12, 'triangle', 0.075, 0);
+    this.tone(1046.5, 1318.5, 0.18, 'sine', 0.07, 0.06);
+  }
+
   playBuild() {
     this.tone(150, 72, 0.12, 'square', 0.055);
     this.noise(0.09, 900, 0.05, 0.01);

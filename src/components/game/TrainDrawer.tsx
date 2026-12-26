@@ -28,6 +28,8 @@ import {
   getArmyCapacity,
   getArmyUsed,
   getGemCostForSeconds,
+  getHeroEquipmentStats,
+  getHeroPetStats,
   getHeroVisualTier,
   getKingStats,
   getQueenStats,
@@ -35,8 +37,13 @@ import {
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
   getWardenStats,
+  HERO_EQUIPMENT_DEFS,
+  HERO_EQUIPMENT_ORDER,
+  HERO_PET_DEFS,
+  HERO_PET_ORDER,
   isSuperTroopActive,
   KING_SKINS,
+  MAX_EQUIPMENT_LEVEL,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
   SPELL_DEFS,
@@ -49,6 +56,9 @@ import {
 import type {
   ArmyCounts,
   BuildingInstance,
+  HeroEquipmentId,
+  HeroId,
+  HeroPetId,
   KingSkinId,
   QueenSkinId,
   SpellCounts,
@@ -81,6 +91,13 @@ interface TrainDrawerProps {
   trainingBoostEndsAt: number | null;
   trainingPotionCount: number;
   nowMs: number;
+  heroOre?: number;
+  unlockedEquipment?: HeroEquipmentId[];
+  equipmentLevels?: Partial<Record<HeroEquipmentId, number>>;
+  equippedEquipment?: Partial<Record<HeroId, HeroEquipmentId | null>>;
+  unlockedPets?: HeroPetId[];
+  petLevels?: Partial<Record<HeroPetId, number>>;
+  equippedPets?: Partial<Record<HeroId, HeroPetId | null>>;
   onTrainTroop: (type: TroopType, count?: number) => void;
   onCancelQueued: (itemId: string) => void;
   onFinishQueueWithGems: () => void;
@@ -92,6 +109,12 @@ interface TrainDrawerProps {
   onUpgradeWarden: () => void;
   onSelectKingSkin: (skinId: KingSkinId) => void;
   onSelectQueenSkin: (skinId: QueenSkinId) => void;
+  onUnlockEquipment?: (id: HeroEquipmentId) => void;
+  onEquipEquipment?: (hero: HeroId, id: HeroEquipmentId | null) => void;
+  onUpgradeEquipment?: (id: HeroEquipmentId) => void;
+  onUnlockPet?: (id: HeroPetId) => void;
+  onAssignPet?: (hero: HeroId, id: HeroPetId | null) => void;
+  onUpgradePet?: (id: HeroPetId) => void;
   onClose: () => void;
 }
 
@@ -116,6 +139,13 @@ export function TrainDrawer({
   trainingBoostEndsAt,
   trainingPotionCount,
   nowMs,
+  heroOre = 0,
+  unlockedEquipment = ['vampstache'],
+  equipmentLevels = {},
+  equippedEquipment = {},
+  unlockedPets = [],
+  petLevels = {},
+  equippedPets = {},
   onTrainTroop,
   onCancelQueued,
   onFinishQueueWithGems,
@@ -127,9 +157,15 @@ export function TrainDrawer({
   onUpgradeWarden,
   onSelectKingSkin,
   onSelectQueenSkin,
+  onUnlockEquipment,
+  onEquipEquipment,
+  onUpgradeEquipment,
+  onUnlockPet,
+  onAssignPet,
+  onUpgradePet,
   onClose,
 }: TrainDrawerProps) {
-  const [tab, setTab] = useState<'army' | 'spells' | 'lab'>('army');
+  const [tab, setTab] = useState<'army' | 'spells' | 'lab' | 'gear'>('army');
   const [kingUpgradeBurst, setKingUpgradeBurst] = useState(false);
   const [queenUpgradeBurst, setQueenUpgradeBurst] = useState(false);
   const prevKingLvRef = useRef(kingLevel);
@@ -232,6 +268,16 @@ export function TrainDrawer({
           >
             <Crown className="w-3.5 h-3.5" />
             Qəhrəmanlar
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('gear')}
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer ${
+              tab === 'gear' ? 'bg-cyan-400 text-neutral-950' : 'bg-white/5 text-neutral-300 hover:bg-white/10'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Avadanlıq və Heyvanlar
           </button>
         </div>
 
@@ -808,6 +854,318 @@ export function TrainDrawer({
                   <FlaskConical className="w-4 h-4" />
                   Laboratoriyanı Aç
                 </button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'gear' && (
+            <div className="space-y-5">
+              {/* Star Ore Balance Banner */}
+              <div className="rounded-2xl bg-gradient-to-r from-cyan-950/90 via-neutral-900 to-indigo-950/80 border border-cyan-400/35 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-cyan-300" />
+                    <h3 className="font-display text-base font-bold text-white">Dəmirçi &amp; Heyvan Evi</h3>
+                  </div>
+                  <p className="text-xs text-neutral-300 mt-0.5">
+                    Ulduz Filizini hücumlardan, Mövsüm Biletindən və tapşırıqlardan toplayıb qəhrəmanlarını gücləndir.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/40 tabular-nums">
+                  <span className="text-xs text-cyan-200 font-semibold">Ulduz Filizi:</span>
+                  <span className="font-display text-lg font-extrabold text-cyan-300">
+                    ✦ {formatNumber(heroOre)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Active Hero Loadouts Summary */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {(['king', 'queen', 'warden'] as HeroId[]).map((heroId) => {
+                  const heroName =
+                    heroId === 'king'
+                      ? 'Barbar Kralı'
+                      : heroId === 'queen'
+                      ? 'Oxçu Kraliçası'
+                      : 'Böyük Mühafiz';
+                  const eqId = equippedEquipment[heroId] ?? null;
+                  const petId = equippedPets[heroId] ?? null;
+                  const eqDef = eqId ? HERO_EQUIPMENT_DEFS[eqId] : null;
+                  const petDef = petId ? HERO_PET_DEFS[petId] : null;
+                  const eqStats = eqId ? getHeroEquipmentStats(eqId, equipmentLevels[eqId] || 1) : null;
+                  const petStats = petId ? getHeroPetStats(petId, petLevels[petId] || 1) : null;
+                  const totalHpBonus = (eqStats?.hpBonus ?? 0) + (petStats?.heroHpAuraBonus ?? 0);
+                  const totalDmgBonus = eqStats?.dmgBonus ?? 0;
+
+                  return (
+                    <div
+                      key={heroId}
+                      className="rounded-xl bg-neutral-800/80 border border-white/10 p-3 flex items-center gap-3"
+                    >
+                      <div className="w-12 h-12 rounded-xl bg-neutral-950/75 border border-white/10 p-1 shrink-0">
+                        <TroopSprite
+                          type={heroId}
+                          skinId={heroId === 'king' ? kingSkin : heroId === 'queen' ? queenSkin : undefined}
+                          heroLevel={heroId === 'king' ? kingLevel : heroId === 'queen' ? queenLevel : 1}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-extrabold text-white truncate">{heroName}</div>
+                        <div className="text-[11px] text-amber-300 truncate mt-0.5">
+                          Avadanlıq: {eqDef ? eqDef.name : 'Yoxdur'}
+                        </div>
+                        <div className="text-[11px] text-fuchsia-300 truncate">
+                          Heyvan: {petDef ? petDef.name : 'Təyin edilməyib'}
+                        </div>
+                        {(totalHpBonus > 0 || totalDmgBonus > 0) && (
+                          <div className="text-[10px] font-bold text-emerald-300 tabular-nums mt-0.5">
+                            +{totalHpBonus} HP · +{totalDmgBonus} Zərər
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Hero Equipment Section */}
+              <div>
+                <div className="flex items-center justify-between mb-2.5">
+                  <h4 className="font-display text-sm font-bold text-white">Qəhrəman Avadanlıqları</h4>
+                  <span className="text-[11px] text-neutral-400">Hər qəhrəman 1 aktiv avadanlıq taxır</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {HERO_EQUIPMENT_ORDER.map((eqId) => {
+                    const def = HERO_EQUIPMENT_DEFS[eqId];
+                    const unlocked = unlockedEquipment.includes(eqId);
+                    const lv = equipmentLevels[eqId] || 1;
+                    const stats = getHeroEquipmentStats(eqId, lv);
+                    const equipped = equippedEquipment[def.hero] === eqId;
+                    const heroLabel =
+                      def.hero === 'king' ? 'Kral' : def.hero === 'queen' ? 'Kraliça' : 'Mühafiz';
+                    const canAffordUnlock = heroOre >= def.unlockOreCost;
+                    const canAffordUpgrade = lv < MAX_EQUIPMENT_LEVEL && heroOre >= stats.upgradeOreCost;
+
+                    return (
+                      <div
+                        key={eqId}
+                        className={`flex flex-col rounded-xl border p-3.5 transition-colors ${
+                          equipped
+                            ? 'bg-cyan-500/15 border-cyan-400/60'
+                            : unlocked
+                            ? 'bg-neutral-800/80 border-white/10'
+                            : 'bg-neutral-900/65 border-white/8 opacity-85'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-display text-sm font-bold text-white">{def.name}</span>
+                              {unlocked && (
+                                <span className="text-[10px] font-bold text-cyan-300 tabular-nums">
+                                  Sv.{lv}/{MAX_EQUIPMENT_LEVEL}
+                                </span>
+                              )}
+                            </div>
+                            <span
+                              className="inline-block mt-0.5 text-[10px] font-bold px-1.5 py-0.2 rounded bg-white/8 border border-white/10"
+                              style={{ color: def.accentColor }}
+                            >
+                              {heroLabel}
+                            </span>
+                          </div>
+                          {equipped && (
+                            <span className="px-2 py-0.5 rounded bg-cyan-400 text-neutral-950 text-[10px] font-extrabold">
+                              Taxılıb
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-[11px] text-neutral-300 leading-snug mb-2 flex-1">{def.shortDesc}</p>
+
+                        <div className="rounded-lg bg-neutral-950/60 border border-white/8 px-2.5 py-1.5 text-[11px] mb-2.5 space-y-0.5 tabular-nums">
+                          <div className="font-bold text-emerald-300">
+                            +{stats.hpBonus} HP · +{stats.dmgBonus} Zərər
+                          </div>
+                          <div className="text-[10px] text-amber-200">{def.effectSummary}</div>
+                        </div>
+
+                        {!unlocked ? (
+                          <div className="space-y-1.5">
+                            <div className="text-[10px] text-neutral-400 flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{def.sourceHint}</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canAffordUnlock}
+                              onClick={() => onUnlockEquipment?.(eqId)}
+                              className={`w-full py-2 rounded-xl text-xs font-extrabold tabular-nums ${
+                                canAffordUnlock
+                                  ? 'bg-cyan-400 hover:bg-cyan-300 text-neutral-950 cursor-pointer'
+                                  : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                              }`}
+                            >
+                              Filizlə aç (✦ {def.unlockOreCost})
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onEquipEquipment?.(def.hero, equipped ? null : eqId)}
+                              className={`flex-1 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                                equipped
+                                  ? 'bg-neutral-700 hover:bg-neutral-600 text-white'
+                                  : 'bg-amber-400 hover:bg-amber-300 text-neutral-950'
+                              }`}
+                            >
+                              {equipped ? 'Çıxar' : 'Tax'}
+                            </button>
+                            {lv < MAX_EQUIPMENT_LEVEL ? (
+                              <button
+                                type="button"
+                                disabled={!canAffordUpgrade}
+                                onClick={() => onUpgradeEquipment?.(eqId)}
+                                className={`px-3 py-2 rounded-xl text-xs font-extrabold tabular-nums ${
+                                  canAffordUpgrade
+                                    ? 'bg-cyan-400 hover:bg-cyan-300 text-neutral-950 cursor-pointer'
+                                    : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                                }`}
+                              >
+                                +Sv (✦ {stats.upgradeOreCost})
+                              </button>
+                            ) : (
+                              <span className="px-2 text-[10px] font-bold text-emerald-300">Maks</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Companion Pets Section */}
+              <div className="pt-3 border-t border-white/10">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h4 className="font-display text-sm font-bold text-white">Yoldaş Heyvanlar</h4>
+                  <span className="text-[11px] text-neutral-400">Döyüşdə qəhrəmanın yanında döyüşür</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  {HERO_PET_ORDER.map((petId) => {
+                    const def = HERO_PET_DEFS[petId];
+                    const unlocked = unlockedPets.includes(petId);
+                    const lv = petLevels[petId] || 1;
+                    const stats = getHeroPetStats(petId, lv);
+                    const assignedHero =
+                      (['king', 'queen', 'warden'] as HeroId[]).find((h) => equippedPets[h] === petId) ??
+                      null;
+                    const canAffordUnlock = heroOre >= def.unlockOreCost;
+                    const canAffordUpgrade = lv < MAX_EQUIPMENT_LEVEL && heroOre >= stats.upgradeOreCost;
+
+                    return (
+                      <div
+                        key={petId}
+                        className={`flex flex-col rounded-xl border p-3.5 ${
+                          assignedHero
+                            ? 'bg-fuchsia-500/12 border-fuchsia-400/55'
+                            : unlocked
+                            ? 'bg-neutral-800/80 border-white/10'
+                            : 'bg-neutral-900/65 border-white/8 opacity-85'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 mb-2">
+                          <div className="w-14 h-14 rounded-xl bg-neutral-950/75 border border-white/10 p-1 shrink-0">
+                            <TroopSprite type={def.unitType} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h5 className="font-display text-sm font-bold text-white truncate">
+                                {def.name}
+                              </h5>
+                              {unlocked && (
+                                <span className="text-[10px] font-bold text-fuchsia-300 tabular-nums">
+                                  Sv.{lv}/{MAX_EQUIPMENT_LEVEL}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-emerald-300 font-semibold tabular-nums mt-0.5">
+                              HP {stats.hp} · Zərər {stats.damage}
+                            </p>
+                            <p className="text-[10px] text-amber-200 tabular-nums">
+                              Qəhrəmana +{stats.heroHpAuraBonus} HP aurası
+                            </p>
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-neutral-300 leading-snug mb-2.5 flex-1">{def.shortDesc}</p>
+
+                        {!unlocked ? (
+                          <div className="space-y-1.5">
+                            <div className="text-[10px] text-neutral-400 flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span className="truncate">{def.sourceHint}</span>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={!canAffordUnlock}
+                              onClick={() => onUnlockPet?.(petId)}
+                              className={`w-full py-2 rounded-xl text-xs font-extrabold tabular-nums ${
+                                canAffordUnlock
+                                  ? 'bg-fuchsia-400 hover:bg-fuchsia-300 text-neutral-950 cursor-pointer'
+                                  : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                              }`}
+                            >
+                              Filizlə aç (✦ {def.unlockOreCost})
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1">
+                              {(['king', 'queen', 'warden'] as HeroId[]).map((h) => {
+                                const active = assignedHero === h;
+                                const hLabel = h === 'king' ? 'Kral' : h === 'queen' ? 'Kraliça' : 'Mühafiz';
+                                return (
+                                  <button
+                                    key={h}
+                                    type="button"
+                                    onClick={() => onAssignPet?.(h, active ? null : petId)}
+                                    className={`py-1.5 rounded-lg text-[10px] font-extrabold border transition-colors cursor-pointer ${
+                                      active
+                                        ? 'bg-fuchsia-400 border-fuchsia-200 text-neutral-950'
+                                        : 'bg-neutral-900/80 border-white/10 text-neutral-300 hover:bg-neutral-700'
+                                    }`}
+                                  >
+                                    {active ? `✓ ${hLabel}` : hLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {lv < MAX_EQUIPMENT_LEVEL ? (
+                              <button
+                                type="button"
+                                disabled={!canAffordUpgrade}
+                                onClick={() => onUpgradePet?.(petId)}
+                                className={`w-full py-1.5 rounded-xl text-xs font-extrabold tabular-nums ${
+                                  canAffordUpgrade
+                                    ? 'bg-cyan-400 hover:bg-cyan-300 text-neutral-950 cursor-pointer'
+                                    : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                                }`}
+                              >
+                                Yüksəlt (✦ {stats.upgradeOreCost})
+                              </button>
+                            ) : (
+                              <div className="text-center text-[10px] font-bold text-emerald-300">
+                                Maksimum səviyyə
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           )}
