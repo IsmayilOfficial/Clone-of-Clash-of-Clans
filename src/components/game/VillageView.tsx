@@ -50,10 +50,13 @@ import {
   getLaboratorySpeedMultiplier,
   getResourceCapacities,
   getTotalArmyCount,
+  getTotalSiegesCount,
   getTownHallLevel,
   GRID_COLS,
   GRID_ROWS,
   MAGIC_ITEM_ORDER,
+  MAX_SIEGE_CAPACITY,
+  SIEGE_DEFS,
   SPELL_DEFS,
   TROOP_DEFS,
 } from '../../game/config';
@@ -63,6 +66,7 @@ import type {
   FloatingText,
   GameState,
   ObstacleInstance,
+  SiegeMachineType,
 } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { ObstacleSprite } from '../sprites/ObstacleSprite';
@@ -105,6 +109,7 @@ interface VillageViewProps {
   onClearObstacle: (id: string) => void;
   onOpenBuildShop: () => void;
   onOpenTrainDrawer: () => void;
+  onOpenWorkshop?: () => void;
   onOpenLaboratory: () => void;
   onOpenMagicItems: () => void;
   onOpenQuests: () => void;
@@ -152,6 +157,7 @@ export function VillageView({
   onClearObstacle,
   onOpenBuildShop,
   onOpenTrainDrawer,
+  onOpenWorkshop,
   onOpenLaboratory,
   onOpenMagicItems,
   onOpenQuests,
@@ -379,16 +385,24 @@ export function VillageView({
         const resName =
           state.activeResearch.kind === 'troop'
             ? TROOP_DEFS[state.activeResearch.type as keyof typeof TROOP_DEFS]?.name
+            : state.activeResearch.kind === 'siege'
+            ? SIEGE_DEFS[state.activeResearch.type as SiegeMachineType]?.name
             : SPELL_DEFS[state.activeResearch.type as keyof typeof SPELL_DEFS]?.name;
         const targetLv =
           state.activeResearch.kind === 'troop'
             ? Math.min(5, (state.troopLevels[state.activeResearch.type as keyof typeof state.troopLevels] || 1) + 1)
+            : state.activeResearch.kind === 'siege'
+            ? Math.min(4, (state.siegeLevels?.[state.activeResearch.type as SiegeMachineType] || 1) + 1)
             : Math.min(5, (state.spellLevels?.[state.activeResearch.type as keyof typeof state.spellLevels] || 1) + 1);
         const rem = Math.max(0, (state.activeResearch.endsAt - nowMs) / 1000);
         return `Tədqiqat: ${resName} Sv.${targetLv} (${formatDuration(rem)})`;
       }
       const mult = getLaboratorySpeedMultiplier(state.buildings).toFixed(2);
-      return `Tədqiqat sürəti ×${mult} · Əsgər və iksirləri gücləndir`;
+      return `Tədqiqat sürəti ×${mult} · Əsgər, iksir və maşınları gücləndir`;
+    }
+    if (b.type === 'workshop') {
+      const totalSieges = getTotalSiegesCount(state.siegeMachines);
+      return `Hazır maşın: ${totalSieges}/${MAX_SIEGE_CAPACITY} · Sv.${b.level} Mühasirə Emalatxanası`;
     }
     if (b.type === 'eagle_artillery') {
       return `${getDefenseDamage(b.type, b.level)} zərər · xəritə boyu 3-lü artilleriya · sahəvi · hava+yer`;
@@ -1032,6 +1046,17 @@ export function VillageView({
                 >
                   <FlaskConical className="w-3.5 h-3.5" />
                   Tədqiqat
+                </button>
+              )}
+
+              {selectedBuilding.type === 'workshop' && !selectedBuilding.buildEndsAt && (
+                <button
+                  type="button"
+                  onClick={onOpenWorkshop ?? onOpenTrainDrawer}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-orange-400 hover:bg-orange-300 text-neutral-950 text-xs font-extrabold cursor-pointer"
+                >
+                  <Hammer className="w-3.5 h-3.5" />
+                  Emalatxana
                 </button>
               )}
 

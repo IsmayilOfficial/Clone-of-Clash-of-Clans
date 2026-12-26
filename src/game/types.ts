@@ -25,6 +25,7 @@ export type BuildingType =
   | 'inferno_tower'
   | 'x_bow'
   | 'laboratory'
+  | 'workshop'
   | 'eagle_artillery'
   | 'bomb_tower'
   | 'builder_hall'
@@ -235,6 +236,30 @@ export interface SpellDefinition {
   unlockTH: number;
 }
 
+export type SiegeMachineType = 'wall_wrecker' | 'battle_blimp' | 'log_launcher';
+
+export interface SiegeMachineDefinition {
+  type: SiegeMachineType;
+  name: string;
+  shortDesc: string;
+  roleLabel: string;
+  elixirCost: number;
+  hp: number;
+  damage: number;
+  range: number;
+  speed: number;
+  attackInterval: number;
+  wallDamageMultiplier?: number;
+  splashRadius?: number;
+  isFlying?: boolean;
+  unlockWorkshopLevel: number;
+  unlockTH: number;
+  accentColor: string;
+}
+
+export type SiegeCounts = Record<SiegeMachineType, number>;
+export type SiegeLevels = Record<SiegeMachineType, number>;
+
 export interface ObstacleInstance {
   id: string;
   type: ObstacleType;
@@ -271,8 +296,8 @@ export type SpellCounts = Record<SpellType, number>;
 export type SpellLevels = Record<SpellType, number>;
 
 export interface ResearchItem {
-  kind: 'troop' | 'spell';
-  type: TroopType | SpellType;
+  kind: 'troop' | 'spell' | 'siege';
+  type: TroopType | SpellType | SiegeMachineType;
   startedAt: number;
   endsAt: number;
 }
@@ -340,6 +365,7 @@ export interface BattleReplayEvent {
   kind: 'deploy' | 'spell' | 'ability' | 'trap' | 'destroy';
   unitType?:
     | TroopType
+    | SiegeMachineType
     | 'king'
     | 'queen'
     | 'warden'
@@ -370,10 +396,39 @@ export interface BattleReplay {
   elixirEarned: number;
   trophiesDelta: number;
   victory: boolean;
+  siegeUsed?: SiegeMachineType;
   createdAt: number;
   durationSec: number;
   buildings: BattleReplayBuilding[];
   events: BattleReplayEvent[];
+}
+
+export interface BattlePhotoBuildingSnapshot {
+  type: BuildingType;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  destroyed?: boolean;
+}
+
+export interface BattlePhotoCard {
+  id: string;
+  replayId?: string;
+  title: string;
+  mode: BattleReplay['mode'];
+  stars: number;
+  destructionPct: number;
+  goldEarned: number;
+  elixirEarned: number;
+  trophiesDelta: number;
+  victory: boolean;
+  siegeUsed?: SiegeMachineType;
+  weather?: BattleWeather;
+  createdAt: number;
+  favorite?: boolean;
+  buildings: BattlePhotoBuildingSnapshot[];
+  replaySnapshot?: BattleReplay;
 }
 
 export type ClanReactionType = 'thumbs_up' | 'heart' | 'laugh';
@@ -474,6 +529,8 @@ export interface GameState {
   army: ArmyCounts;
   troopLevels: TroopLevels;
   spellLevels: SpellLevels;
+  siegeMachines?: SiegeCounts;
+  siegeLevels?: SiegeLevels;
   activeResearch: ResearchItem | null;
   superTroopBoosts?: SuperTroopBoosts;
   kingLevel: number;
@@ -510,6 +567,7 @@ export interface GameState {
   campaignProgress: Record<string, number>;
   campaignClaimedChests: string[];
   battleReplays: BattleReplay[];
+  battleGallery?: BattlePhotoCard[];
   clanChat: ClanChatMessage[];
   wins: number;
   totalRaids: number;
@@ -544,7 +602,7 @@ export interface EnemyBaseTemplate {
   }>;
 }
 
-export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'recents';
+export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'gallery' | 'recents';
 
 export type LightingMode = 'auto' | 'day' | 'night';
 
@@ -616,6 +674,7 @@ export interface RaidUnitState {
   id: string;
   type:
     | TroopType
+    | SiegeMachineType
     | 'king'
     | 'queen'
     | 'warden'
@@ -628,6 +687,9 @@ export interface RaidUnitState {
   skinId?: KingSkinId | QueenSkinId;
   heroLevel?: number;
   isSuper?: boolean;
+  isSiege?: boolean;
+  siegePayloadDeployed?: boolean;
+  prefersTownHall?: boolean;
   isEnemy?: boolean;
   x: number;
   y: number;
@@ -682,7 +744,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop' | 'artillery_shell';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop' | 'artillery_shell' | 'log';
   fromX: number;
   fromY: number;
   toX: number;
@@ -724,6 +786,7 @@ export interface RaidSummary {
   capitalGoldEarned?: number;
   raidMedalsEarned?: number;
   ccDeployed?: boolean;
+  siegeUsed?: SiegeMachineType;
 }
 
 export type ClanCapitalDistrictId = 'capital_peak' | 'barbarian_camp' | 'wizard_valley';

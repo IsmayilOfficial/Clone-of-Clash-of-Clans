@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AndroidShell } from './components/android/AndroidShell';
 import { ClanSocialApp } from './components/android/ClanSocialApp';
 import type { LockScreenTimerItem } from './components/android/LockScreen';
+import { PhotoGalleryApp } from './components/android/PhotoGalleryApp';
 import { BuilderBaseView } from './components/game/BuilderBaseView';
 import { ClashGame } from './components/game/ClashGame';
 import { ReplayModal } from './components/game/ReplayModal';
 import { generateClanReply } from './game/campaign';
 import {
   BUILDING_DEFS,
+  createInitialSiegeLevels,
   formatNumber,
   generateAllianceDonation,
   getActiveSuperTroopTypes,
@@ -25,6 +27,7 @@ import {
   getTotalArmyCount,
   getTownHallLevel,
   RESOURCE_POTION_MULTIPLIER,
+  SIEGE_DEFS,
   SPELL_DEFS,
   SUPER_TROOP_DEFS,
   TROOP_DEFS,
@@ -44,11 +47,13 @@ import type {
   ActivityKind,
   AndroidNotification,
   AndroidScreen,
+  BattlePhotoCard,
   BattleReplay,
   ClanChatMessage,
   ClanReactionType,
   GameState,
   NotificationTone,
+  SiegeMachineType,
   SpellType,
   TroopType,
 } from './game/types';
@@ -68,12 +73,14 @@ export default function App() {
   const [gameRunning, setGameRunning] = useState(false);
   const [builderBaseRunning, setBuilderBaseRunning] = useState(false);
   const [clanRunning, setClanRunning] = useState(false);
+  const [galleryRunning, setGalleryRunning] = useState(false);
   const [gameMode, setGameMode] = useState<'village' | 'raid' | 'defense'>('village');
   const [backSignal, setBackSignal] = useState(0);
   const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | 'lab' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [notification, setNotification] = useState<AndroidNotification | null>(null);
   const [clanReplay, setClanReplay] = useState<BattleReplay | null>(null);
+  const [watchingGalleryReplay, setWatchingGalleryReplay] = useState<BattleReplay | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const notifTimerRef = useRef<number | null>(null);
   const clanReplyTimerRef = useRef<number | null>(null);
@@ -243,6 +250,7 @@ export default function App() {
 
         let nextTroopLevels = prev.troopLevels;
         let nextSpellLevels = prev.spellLevels;
+        let nextSiegeLevels = prev.siegeLevels ?? createInitialSiegeLevels();
         let nextActiveResearch = prev.activeResearch;
         if (prev.activeResearch && prev.activeResearch.endsAt <= current) {
           changed = true;
@@ -252,6 +260,12 @@ export default function App() {
             nextTroopLevels = {
               ...prev.troopLevels,
               [tKey]: Math.min(5, (prev.troopLevels[tKey] || 1) + 1),
+            };
+          } else if (done.kind === 'siege') {
+            const sgKey = done.type as SiegeMachineType;
+            nextSiegeLevels = {
+              ...nextSiegeLevels,
+              [sgKey]: Math.min(4, (nextSiegeLevels[sgKey] || 1) + 1),
             };
           } else {
             const sKey = done.type as SpellType;
@@ -271,6 +285,7 @@ export default function App() {
           trainingQueue: nextQueue,
           troopLevels: nextTroopLevels,
           spellLevels: nextSpellLevels,
+          siegeLevels: nextSiegeLevels,
           activeResearch: nextActiveResearch,
           dailyQuests: nextDaily,
           stats:
@@ -291,6 +306,8 @@ export default function App() {
         const resName =
           finishedResearch.kind === 'troop'
             ? TROOP_DEFS[finishedResearch.type as TroopType]?.name ?? 'Əsgər'
+            : finishedResearch.kind === 'siege'
+            ? SIEGE_DEFS[finishedResearch.type as SiegeMachineType]?.name ?? 'Mühasirə'
             : SPELL_DEFS[finishedResearch.type as SpellType]?.name ?? 'İksir';
         pushNotification('Tədqiqat bitdi!', `${resName} yeni səviyyəyə yüksəldi.`, 'village');
       }
@@ -433,11 +450,60 @@ export default function App() {
     setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
   };
 
+  const handleLaunchGallery = () => {
+    sound.playOpenApp();
+    setGalleryRunning(true);
+    setScreen('gallery');
+  };
+
+  const handleCloseGallery = () => {
+    sound.playTap();
+    setGalleryRunning(false);
+    setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
+  };
+
+  const handleSaveBattlePhoto = useCallback(
+    (card: BattlePhotoCard) => {
+      setGameState((prev) => {
+        const existing = prev.battleGallery || [];
+        const filtered = existing.filter((c) => c.id !== card.id && (!card.replayId || c.replayId !== card.replayId));
+        return {
+          ...prev,
+          battleGallery: [card, ...filtered].slice(0, 24),
+        };
+      });
+      notify('Döyüş şəkli Qalereyada saxlandı!');
+      logActivity('raid', 'Döyüş şəkli saxlandı', card.title);
+    },
+    [logActivity, notify]
+  );
+
+  const handleToggleGalleryFavorite = useCallback((id: string) => {
+    setGameState((prev) => ({
+      ...prev,
+      battleGallery: (prev.battleGallery || []).map((c) =>
+        c.id === id ? { ...c, favorite: !c.favorite } : c
+      ),
+    }));
+  }, []);
+
+  const handleDeleteGalleryCard = useCallback(
+    (id: string) => {
+      setGameState((prev) => ({
+        ...prev,
+        battleGallery: (prev.battleGallery || []).filter((c) => c.id !== id),
+      }));
+      notify('Şəkil qalereyadan silindi.');
+    },
+    [notify]
+  );
+
   const handleCloseAllApps = () => {
     sound.playTap();
     setGameRunning(false);
     setBuilderBaseRunning(false);
     setClanRunning(false);
+    setGalleryRunning(false);
     setGameMode('village');
     setScreen('home');
   };
@@ -675,12 +741,19 @@ export default function App() {
         name:
           gameState.activeResearch.kind === 'troop'
             ? TROOP_DEFS[gameState.activeResearch.type as keyof typeof TROOP_DEFS]?.name ?? 'Əsgər'
+            : gameState.activeResearch.kind === 'siege'
+            ? SIEGE_DEFS[gameState.activeResearch.type as SiegeMachineType]?.name ?? 'Mühasirə'
             : SPELL_DEFS[gameState.activeResearch.type as keyof typeof SPELL_DEFS]?.name ?? 'İksir',
         targetLevel:
           gameState.activeResearch.kind === 'troop'
             ? Math.min(
                 5,
                 (gameState.troopLevels[gameState.activeResearch.type as keyof typeof gameState.troopLevels] || 1) + 1
+              )
+            : gameState.activeResearch.kind === 'siege'
+            ? Math.min(
+                4,
+                ((gameState.siegeLevels ?? createInitialSiegeLevels())[gameState.activeResearch.type as SiegeMachineType] || 1) + 1
               )
             : Math.min(
                 5,
@@ -767,12 +840,16 @@ export default function App() {
       gameRunning={gameRunning}
       builderBaseRunning={builderBaseRunning}
       clanRunning={clanRunning}
+      galleryRunning={galleryRunning}
       onLaunchGame={handleLaunchGame}
       onLaunchAction={handleLaunchAction}
       onLaunchClan={handleLaunchClan}
+      onLaunchGallery={handleLaunchGallery}
       onCloseGame={handleCloseGame}
       onCloseBuilderBase={handleCloseBuilderBase}
       onCloseClan={handleCloseClan}
+      onCloseGallery={handleCloseGallery}
+      galleryCount={(gameState.battleGallery ?? []).length}
       onCloseAllApps={handleCloseAllApps}
       builderBaseSnapshot={{
         bhLevel: gameState.builderBase?.builderHallLevel ?? 3,
@@ -937,6 +1014,21 @@ export default function App() {
           }}
         />
       }
+      galleryContent={
+        <PhotoGalleryApp
+          cards={gameState.battleGallery ?? []}
+          onToggleFavorite={handleToggleGalleryFavorite}
+          onDeleteCard={handleDeleteGalleryCard}
+          onWatchReplay={(replay) => {
+            sound.playOpenApp();
+            setWatchingGalleryReplay(replay);
+          }}
+          onClose={() => {
+            sound.playTap();
+            setScreen('home');
+          }}
+        />
+      }
     >
       {gameRunning && (
         <ClashGame
@@ -951,6 +1043,7 @@ export default function App() {
           onPushNotification={pushNotification}
           onLogActivity={logActivity}
           onShareReplayToClan={handleShareReplayToClan}
+          onSaveBattlePhoto={handleSaveBattlePhoto}
           onNotify={notify}
         />
       )}
@@ -959,7 +1052,19 @@ export default function App() {
         <ReplayModal
           replay={clanReplay}
           isNight={isNight}
+          onSaveBattlePhoto={handleSaveBattlePhoto}
+          isSavedToGallery={(gameState.battleGallery ?? []).some((c) => c.replayId === clanReplay.id)}
           onClose={() => setClanReplay(null)}
+        />
+      )}
+
+      {watchingGalleryReplay && (
+        <ReplayModal
+          replay={watchingGalleryReplay}
+          isNight={isNight}
+          onSaveBattlePhoto={handleSaveBattlePhoto}
+          isSavedToGallery={(gameState.battleGallery ?? []).some((c) => c.replayId === watchingGalleryReplay.id)}
+          onClose={() => setWatchingGalleryReplay(null)}
         />
       )}
 

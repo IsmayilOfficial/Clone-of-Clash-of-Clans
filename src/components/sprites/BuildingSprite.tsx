@@ -829,5 +829,35 @@ export function BuildingSprite({
           <circle cx="66" cy="64" r="4" fill="#fbbf24" />
         </svg>
       );
+
+    case 'workshop':
+      return (
+        <svg viewBox="0 0 110 110" className={className} aria-hidden="true">
+          <ellipse cx="55" cy="90" rx="44" ry="15" fill="#0f172a" opacity="0.46" />
+          {/* Heavy stone & iron foundation */}
+          <rect x="14" y="64" width="82" height="26" rx="5" fill="#475569" stroke="#1e293b" strokeWidth="2.4" />
+          {/* Timber & steel hangar frame */}
+          <rect x="18" y="38" width="74" height="44" rx="4" fill="#78350f" stroke="#291202" strokeWidth="2.5" />
+          {/* Reinforced iron corner pillars */}
+          <rect x="16" y="38" width="10" height="46" rx="2" fill="#64748b" stroke="#0f172a" strokeWidth="2" />
+          <rect x="84" y="38" width="10" height="46" rx="2" fill="#64748b" stroke="#0f172a" strokeWidth="2" />
+          {/* Open bay door showing armored ram prow inside */}
+          <path d="M35 84 L35 56 Q55 46 75 56 L75 84 Z" fill="#1e293b" stroke="#0f172a" strokeWidth="2.4" />
+          {/* Visible siege ram prow & wheels inside bay */}
+          <polygon points="44,74 56,62 68,74 56,82" fill={level >= 2 ? '#fbbf24' : '#cbd5e1'} stroke="#0f172a" strokeWidth="1.8" />
+          <circle cx="43" cy="80" r="4.5" fill="#451a03" stroke="#d97706" strokeWidth="1.5" />
+          <circle cx="67" cy="80" r="4.5" fill="#451a03" stroke="#d97706" strokeWidth="1.5" />
+          {/* Pitched iron-plated roof */}
+          <polygon points="10,42 55,14 100,42" fill={level >= 3 ? '#b91c1c' : level >= 2 ? '#0369a1' : '#b45309'} stroke="#1e293b" strokeWidth="2.6" strokeLinejoin="round" />
+          <path d="M12 41 L55 16 L98 41" fill="none" stroke={trimGold} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+          {/* Overhead crane beam + gear badge */}
+          <rect x="52" y="8" width="6" height="12" rx="1.5" fill="#64748b" stroke="#0f172a" strokeWidth="1.6" />
+          <circle cx="55" cy="34" r="9" fill="#334155" stroke="#fbbf24" strokeWidth="2.2" />
+          <circle cx="55" cy="34" r="3.8" fill="#fbbf24" />
+          {/* Chimney & forge glow */}
+          <rect x="76" y="16" width="9" height="18" rx="2" fill="#334155" stroke="#0f172a" strokeWidth="2" />
+          <circle cx="80.5" cy="14" r="3.5" fill="#f97316" opacity="0.85" />
+        </svg>
+      );
   }
 }

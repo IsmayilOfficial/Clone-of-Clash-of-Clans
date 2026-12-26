@@ -6,6 +6,8 @@ import {
   createInitialGameState,
   createInitialHeroGearState,
   createInitialSeasonPassState,
+  createInitialSiegeLevels,
+  createInitialSieges,
   createInitialSpellLevels,
   createInitialSpells,
   createInitialTroopLevels,
@@ -237,6 +239,8 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         army,
         troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
         spellLevels: { ...createInitialSpellLevels(), ...(parsed.spellLevels ?? {}) },
+        siegeMachines: { ...createInitialSieges(), ...(parsed.siegeMachines ?? {}) },
+        siegeLevels: { ...createInitialSiegeLevels(), ...(parsed.siegeLevels ?? {}) },
         activeResearch:
           parsed.activeResearch && typeof parsed.activeResearch === 'object'
             ? parsed.activeResearch
@@ -366,6 +370,9 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         battleReplays: Array.isArray(parsed.battleReplays)
           ? parsed.battleReplays.slice(0, 10)
           : base.battleReplays,
+        battleGallery: Array.isArray(parsed.battleGallery)
+          ? parsed.battleGallery.slice(0, 24)
+          : base.battleGallery,
         clanChat:
           Array.isArray(parsed.clanChat) && parsed.clanChat.length > 0
             ? parsed.clanChat.slice(-60)
@@ -437,6 +444,8 @@ export function importSaveJson(raw: string): GameState | null {
       army: { ...createInitialArmy(), ...(parsed.army ?? {}) },
       troopLevels: { ...createInitialTroopLevels(), ...(parsed.troopLevels ?? {}) },
       spellLevels: { ...createInitialSpellLevels(), ...(parsed.spellLevels ?? {}) },
+      siegeMachines: { ...createInitialSieges(), ...(parsed.siegeMachines ?? {}) },
+      siegeLevels: { ...createInitialSiegeLevels(), ...(parsed.siegeLevels ?? {}) },
       activeResearch:
         parsed.activeResearch && typeof parsed.activeResearch === 'object'
           ? parsed.activeResearch
@@ -562,6 +571,9 @@ export function importSaveJson(raw: string): GameState | null {
       battleReplays: Array.isArray(parsed.battleReplays)
         ? parsed.battleReplays.slice(0, 10)
         : base.battleReplays,
+      battleGallery: Array.isArray(parsed.battleGallery)
+        ? parsed.battleGallery.slice(0, 24)
+        : base.battleGallery,
       clanChat:
         Array.isArray(parsed.clanChat) && parsed.clanChat.length > 0
           ? parsed.clanChat.slice(-60)

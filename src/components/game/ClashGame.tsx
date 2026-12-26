@@ -6,6 +6,8 @@ import {
   BUILDING_DEFS,
   canPlaceBuildingAt,
   createInitialSeasonPassState,
+  createInitialSiegeLevels,
+  createInitialSieges,
   DAILY_QUEST_DEFS,
   formatNumber,
   generateAllianceDonation,
@@ -28,13 +30,16 @@ import {
   getMaxBuildingsOfType,
   getQueenStats,
   getResourceCapacities,
+  getSiegeScaledStats,
   getSpellScaledStats,
+  getTotalSiegesCount,
   getTotalSpellsCount,
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
   getUnclaimedSeasonPassCount,
   getWardenStats,
+  getWorkshopLevel,
   GRID_COLS,
   GRID_ROWS,
   HERO_EQUIPMENT_DEFS,
@@ -46,12 +51,14 @@ import {
   MAX_ACTIVE_SUPER_TROOPS,
   MAX_EQUIPMENT_LEVEL,
   MAX_MAGIC_ITEM_STACK,
+  MAX_SIEGE_CAPACITY,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
   RESOURCE_POTION_DURATION_SEC,
   RESOURCE_POTION_MULTIPLIER,
   SEASON_PASS_GOLD_COST_GEMS,
   SEASON_PASS_TIERS,
+  SIEGE_DEFS,
   snapshotBuildingPositions,
   SPELL_DEFS,
   SUPER_TROOP_DEFS,
@@ -65,6 +72,7 @@ import { sound } from '../../game/sound';
 import type {
   ActivityKind,
   ArmyCounts,
+  BattlePhotoCard,
   BattleReplay,
   BuildingType,
   ClanCapitalDistrictId,
@@ -78,6 +86,7 @@ import type {
   MagicItemType,
   QueenSkinId,
   RaidSummary,
+  SiegeMachineType,
   SpellCounts,
   SpellType,
   TroopType,
@@ -138,6 +147,7 @@ interface ClashGameProps {
   onPushNotification: (title: string, body: string, action?: 'village' | 'quests' | 'army') => void;
   onLogActivity: (kind: ActivityKind, title: string, detail: string) => void;
   onShareReplayToClan: (replay: BattleReplay) => void;
+  onSaveBattlePhoto?: (card: BattlePhotoCard) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -153,6 +163,7 @@ export function ClashGame({
   onPushNotification,
   onLogActivity,
   onShareReplayToClan,
+  onSaveBattlePhoto,
   onNotify,
 }: ClashGameProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -162,6 +173,7 @@ export function ClashGame({
   const [movingBuildingId, setMovingBuildingId] = useState<string | null>(null);
   const [buildShopOpen, setBuildShopOpen] = useState(false);
   const [trainOpen, setTrainOpen] = useState(false);
+  const [trainInitialTab, setTrainInitialTab] = useState<'army' | 'spells' | 'siege' | 'lab' | 'gear'>('army');
   const [labOpen, setLabOpen] = useState(false);
   const [magicOpen, setMagicOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
@@ -364,6 +376,7 @@ export function ClashGame({
 
         let nextTroopLevels = prev.troopLevels;
         let nextSpellLevels = prev.spellLevels;
+        let nextSiegeLevels = prev.siegeLevels ?? createInitialSiegeLevels();
         let nextActiveResearch = prev.activeResearch;
         if (prev.activeResearch && prev.activeResearch.endsAt <= current) {
           changed = true;
@@ -373,6 +386,12 @@ export function ClashGame({
             nextTroopLevels = {
               ...prev.troopLevels,
               [tKey]: Math.min(5, (prev.troopLevels[tKey] || 1) + 1),
+            };
+          } else if (done.kind === 'siege') {
+            const sgKey = done.type as SiegeMachineType;
+            nextSiegeLevels = {
+              ...nextSiegeLevels,
+              [sgKey]: Math.min(4, (nextSiegeLevels[sgKey] || 1) + 1),
             };
           } else {
             const sKey = done.type as SpellType;
@@ -410,6 +429,7 @@ export function ClashGame({
           trainingQueue: nextQueue,
           troopLevels: nextTroopLevels,
           spellLevels: nextSpellLevels,
+          siegeLevels: nextSiegeLevels,
           activeResearch: nextActiveResearch,
           dailyQuests: nextDaily,
           warLeague: nextWarLeague,
@@ -424,10 +444,14 @@ export function ClashGame({
         const rName =
           finishedResearch.kind === 'troop'
             ? TROOP_DEFS[finishedResearch.type as TroopType].name
+            : finishedResearch.kind === 'siege'
+            ? SIEGE_DEFS[finishedResearch.type as SiegeMachineType].name
             : SPELL_DEFS[finishedResearch.type as SpellType].name;
         const rLevel =
           finishedResearch.kind === 'troop'
             ? Math.min(5, (snap.troopLevels[finishedResearch.type as TroopType] || 1) + 1)
+            : finishedResearch.kind === 'siege'
+            ? Math.min(4, (snap.siegeLevels?.[finishedResearch.type as SiegeMachineType] || 1) + 1)
             : Math.min(5, (snap.spellLevels?.[finishedResearch.type as SpellType] || 1) + 1);
         onPushNotification(
           'Tədqiqat tamamlandı!',
@@ -880,7 +904,55 @@ export function ClashGame({
     onNotify(`${def.name} hazırlandı!`);
   };
 
-  const handleStartResearch = (kind: 'troop' | 'spell', type: TroopType | SpellType) => {
+  const handleCraftSiege = (type: SiegeMachineType) => {
+    const prev = stateRef.current;
+    const def = SIEGE_DEFS[type];
+    const wsLv = getWorkshopLevel(prev.buildings);
+    const wsBuilding = prev.buildings.find((b) => b.type === 'workshop');
+    if (wsLv === 0 || wsBuilding?.buildEndsAt) {
+      sound.playError();
+      onNotify('Əvvəlcə Mühasirə Emalatxanasını tamamla!');
+      return;
+    }
+    if (wsLv < def.unlockWorkshopLevel) {
+      sound.playError();
+      onNotify(`${def.name} üçün Emalatxana Sv. ${def.unlockWorkshopLevel} lazımdır!`);
+      return;
+    }
+    const curSieges = prev.siegeMachines ?? createInitialSieges();
+    if (getTotalSiegesCount(curSieges) >= MAX_SIEGE_CAPACITY) {
+      sound.playError();
+      onNotify('Mühasirə anbarı doludur (maks. 3)!');
+      return;
+    }
+    if (prev.elixir < def.elixirCost) {
+      sound.playError();
+      onNotify('Eliksirin çatmır!');
+      return;
+    }
+    sound.playBuild();
+    setState((curr) => {
+      const baseSieges = curr.siegeMachines ?? createInitialSieges();
+      if (curr.elixir < def.elixirCost || getTotalSiegesCount(baseSieges) >= MAX_SIEGE_CAPACITY) {
+        return curr;
+      }
+      return {
+        ...curr,
+        elixir: curr.elixir - def.elixirCost,
+        siegeMachines: {
+          ...baseSieges,
+          [type]: (baseSieges[type] || 0) + 1,
+        },
+      };
+    });
+    onLogActivity('army', 'Mühasirə Maşını hazırlandı', `${def.name} döyüşə hazırdır.`);
+    onNotify(`${def.name} hazırlandı!`);
+  };
+
+  const handleStartResearch = (
+    kind: 'troop' | 'spell' | 'siege',
+    type: TroopType | SpellType | SiegeMachineType
+  ) => {
     const prev = stateRef.current;
     const labLevel = getLaboratoryLevel(prev.buildings);
     const labBuilding = prev.buildings.find((b) => b.type === 'laboratory');
@@ -933,6 +1005,33 @@ export function ClashGame({
       return;
     }
 
+    if (kind === 'siege') {
+      const siegeType = type as SiegeMachineType;
+      const lv = prev.siegeLevels?.[siegeType] || 1;
+      if (lv >= Math.min(4, maxUpgradeLv)) return;
+      const stats = getSiegeScaledStats(siegeType, lv);
+      if (prev.elixir < stats.upgradeCost) {
+        sound.playError();
+        onNotify('Eliksirin çatmır!');
+        return;
+      }
+      const durationMs = Math.max(4000, Math.round((stats.researchTimeSec / speedMult) * 1000));
+      const now = Date.now();
+      sound.playBuild();
+      setState((curr) => ({
+        ...curr,
+        elixir: curr.elixir - stats.upgradeCost,
+        activeResearch: {
+          kind: 'siege',
+          type: siegeType,
+          startedAt: now,
+          endsAt: now + durationMs,
+        },
+      }));
+      onNotify(`${SIEGE_DEFS[siegeType].name} Sv. ${lv + 1} tədqiqatı başladı!`);
+      return;
+    }
+
     const spellType = type as SpellType;
     const lv = prev.spellLevels?.[spellType] || 1;
     if (lv >= maxUpgradeLv) return;
@@ -972,11 +1071,14 @@ export function ClashGame({
     const nextLv =
       done.kind === 'troop'
         ? Math.min(5, (prev.troopLevels[done.type as TroopType] || 1) + 1)
+        : done.kind === 'siege'
+        ? Math.min(4, (prev.siegeLevels?.[done.type as SiegeMachineType] || 1) + 1)
         : Math.min(5, (prev.spellLevels?.[done.type as SpellType] || 1) + 1);
     sound.playGem();
     setState((curr) => {
       if (!curr.activeResearch) return curr;
       const d = curr.activeResearch;
+      const curSiegeLvs = curr.siegeLevels ?? createInitialSiegeLevels();
       return {
         ...curr,
         gems: curr.gems - gemCost,
@@ -988,12 +1090,18 @@ export function ClashGame({
           d.kind === 'spell'
             ? { ...curr.spellLevels, [d.type]: Math.min(5, (curr.spellLevels?.[d.type as SpellType] || 1) + 1) }
             : curr.spellLevels,
+        siegeLevels:
+          d.kind === 'siege'
+            ? { ...curSiegeLvs, [d.type]: Math.min(4, (curSiegeLvs[d.type as SiegeMachineType] || 1) + 1) }
+            : curSiegeLvs,
         activeResearch: null,
       };
     });
     const rName =
       done.kind === 'troop'
         ? TROOP_DEFS[done.type as TroopType].name
+        : done.kind === 'siege'
+        ? SIEGE_DEFS[done.type as SiegeMachineType].name
         : SPELL_DEFS[done.type as SpellType].name;
     onLogActivity('army', 'Tədqiqat sürətləndirildi', `${rName} Sv. ${nextLv}`);
     onNotify(`${rName} Sv. ${nextLv} tamamlandı!`);
@@ -2121,6 +2229,14 @@ export function ClashGame({
       unlockedGearNames.push(HERO_PET_DEFS.electro_owl.name);
     }
 
+    const nextSieges =
+      !summary.isDefense && !isCap && summary.siegeUsed
+        ? {
+            ...(prev.siegeMachines ?? createInitialSieges()),
+            [summary.siegeUsed]: Math.max(0, (prev.siegeMachines?.[summary.siegeUsed] || 0) - 1),
+          }
+        : prev.siegeMachines;
+
     const nextState: GameState = {
       ...prev,
       gold: Math.min(maxGold, prev.gold + summary.goldEarned),
@@ -2133,6 +2249,7 @@ export function ClashGame({
       trophies: Math.max(0, prev.trophies + summary.trophiesDelta),
       army: summary.isDefense || isCap ? prev.army : remainingArmy,
       spells: summary.isDefense || isCap ? prev.spells : remainingSpells,
+      siegeMachines: nextSieges,
       clanCastleReinforcements:
         !summary.isDefense && !isCap && summary.ccDeployed
           ? {
@@ -3187,6 +3304,8 @@ export function ClashGame({
         petLevels={state.petLevels}
         equippedPets={state.equippedPets}
         availableSpells={capLoadout ? capLoadout.spells : state.spells}
+        availableSieges={mode === 'raid' && !capLoadout ? state.siegeMachines : undefined}
+        siegeLevels={state.siegeLevels}
         clanCastleTroops={state.clanCastleReinforcements.troops}
         playerBuildings={mode === 'defense' ? state.buildings : undefined}
         isDefenseMode={mode === 'defense'}
@@ -3211,6 +3330,8 @@ export function ClashGame({
             : null
         }
         isNight={isNight}
+        onSaveBattlePhoto={onSaveBattlePhoto}
+        savedPhotoReplayIds={(state.battleGallery ?? []).map((c) => c.replayId).filter(Boolean) as string[]}
         onCompleteRaid={handleCompleteRaid}
         onExitWithoutAttack={() => {
           sound.playTap();
@@ -3281,6 +3402,13 @@ export function ClashGame({
         onOpenTrainDrawer={() => {
           sound.playTap();
           setWallPaintActive(false);
+          setTrainInitialTab('army');
+          setTrainOpen(true);
+        }}
+        onOpenWorkshop={() => {
+          sound.playTap();
+          setWallPaintActive(false);
+          setTrainInitialTab('siege');
           setTrainOpen(true);
         }}
         onOpenLaboratory={() => {
@@ -3400,11 +3528,15 @@ export function ClashGame({
           unlockedPets={state.unlockedPets ?? []}
           petLevels={state.petLevels ?? {}}
           equippedPets={state.equippedPets ?? {}}
+          siegeMachines={state.siegeMachines}
+          siegeLevels={state.siegeLevels}
+          initialTab={trainInitialTab}
           onTrainTroop={handleTrainTroop}
           onCancelQueued={handleCancelQueued}
           onFinishQueueWithGems={handleFinishQueueWithGems}
           onUseTrainingPotion={() => handleUseMagicItem('training_potion')}
           onCraftSpell={handleCraftSpell}
+          onCraftSiege={handleCraftSiege}
           onOpenLaboratory={() => {
             sound.playTap();
             setTrainOpen(false);
@@ -3430,6 +3562,7 @@ export function ClashGame({
           buildings={state.buildings}
           troopLevels={state.troopLevels}
           spellLevels={state.spellLevels}
+          siegeLevels={state.siegeLevels}
           army={state.army}
           activeResearch={state.activeResearch}
           superTroopBoosts={state.superTroopBoosts}
@@ -3578,6 +3711,8 @@ export function ClashGame({
         <ReplayModal
           replay={watchingReplay}
           isNight={isNight}
+          onSaveBattlePhoto={onSaveBattlePhoto}
+          isSavedToGallery={(state.battleGallery ?? []).some((c) => c.replayId === watchingReplay.id)}
           onClose={() => setWatchingReplay(null)}
         />
       )}

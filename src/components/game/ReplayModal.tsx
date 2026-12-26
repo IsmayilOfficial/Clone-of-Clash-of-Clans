@@ -1,23 +1,66 @@
 import { useEffect, useMemo, useState } from 'react';
-import { FastForward, Pause, Play, RotateCcw, Star, X } from 'lucide-react';
-import { GRID_COLS, GRID_ROWS, SPELL_DEFS, formatNumber } from '../../game/config';
-import type { BattleReplay } from '../../game/types';
+import { Camera, Check, FastForward, Pause, Play, RotateCcw, Star, X } from 'lucide-react';
+import { GRID_COLS, GRID_ROWS, SIEGE_DEFS, SPELL_DEFS, formatNumber } from '../../game/config';
+import { sound } from '../../game/sound';
+import type { BattlePhotoCard, BattleReplay } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { TroopSprite } from '../sprites/TroopSprite';
+
+export function createPhotoCardFromReplay(replay: BattleReplay): BattlePhotoCard {
+  const destroyedIds = new Set<string>();
+  for (const ev of replay.events) {
+    if ((ev.kind === 'destroy' || ev.kind === 'trap') && ev.buildingId) {
+      destroyedIds.add(ev.buildingId);
+    }
+  }
+  return {
+    id: `photo-${replay.id}-${Date.now()}`,
+    replayId: replay.id,
+    title: replay.title,
+    mode: replay.mode,
+    stars: replay.stars,
+    destructionPct: replay.destructionPct,
+    goldEarned: replay.goldEarned,
+    elixirEarned: replay.elixirEarned,
+    trophiesDelta: replay.trophiesDelta,
+    victory: replay.victory,
+    siegeUsed: replay.siegeUsed,
+    createdAt: replay.createdAt,
+    favorite: false,
+    buildings: replay.buildings.map((b) => ({
+      type: b.type,
+      x: b.x,
+      y: b.y,
+      width: b.width,
+      height: b.height,
+      destroyed: destroyedIds.has(b.id),
+    })),
+    replaySnapshot: replay,
+  };
+}
 
 interface ReplayModalProps {
   replay: BattleReplay;
   isNight: boolean;
   onClose: () => void;
+  onSaveBattlePhoto?: (card: BattlePhotoCard) => void;
+  isSavedToGallery?: boolean;
 }
 
 const RAID_BACKDROP_URL = '/src/assets/images/raid_meadow_backdrop_1797633741041.jpg';
 
-export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
+export function ReplayModal({
+  replay,
+  isNight,
+  onClose,
+  onSaveBattlePhoto,
+  isSavedToGallery = false,
+}: ReplayModalProps) {
   const duration = Math.max(2, replay.durationSec || 10);
   const [timeSec, setTimeSec] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<1 | 2 | 4>(2);
+  const [justSaved, setJustSaved] = useState(false);
 
   useEffect(() => {
     if (!playing) return;
@@ -181,16 +224,52 @@ export function ReplayModal({ replay, isNight, onClose }: ReplayModalProps) {
                   <span className="text-fuchsia-300">+{formatNumber(replay.elixirEarned)} eliksir</span>
                 </>
               )}
+              {replay.siegeUsed && (
+                <span className="hidden sm:inline text-amber-200">
+                  · {SIEGE_DEFS[replay.siegeUsed].name}
+                </span>
+              )}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer"
-            aria-label="Bağla"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onSaveBattlePhoto && (
+              <button
+                type="button"
+                disabled={isSavedToGallery || justSaved}
+                onClick={() => {
+                  if (isSavedToGallery || justSaved) return;
+                  sound.playUpgradeComplete();
+                  setJustSaved(true);
+                  onSaveBattlePhoto(createPhotoCardFromReplay(replay));
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                  isSavedToGallery || justSaved
+                    ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 cursor-default'
+                    : 'bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-100 cursor-pointer'
+                }`}
+              >
+                {isSavedToGallery || justSaved ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Qalereyadadır</span>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Qalereyaya saxla</span>
+                  </>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 rounded-xl hover:bg-white/10 text-neutral-300 hover:text-white cursor-pointer"
+              aria-label="Bağla"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Battlefield Grid */}

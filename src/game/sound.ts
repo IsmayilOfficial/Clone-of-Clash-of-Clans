@@ -227,6 +227,10 @@ class SoundEngine {
     this.tone(1046, 1046, 0.28, 'sine', 0.085, 0.28);
   }
 
+  playUpgradeDone() {
+    this.playUpgradeComplete();
+  }
+
   playTrain() {
     this.tone(330, 494, 0.1, 'triangle', 0.06);
   }

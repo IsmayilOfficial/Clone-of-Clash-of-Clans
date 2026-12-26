@@ -1,8 +1,9 @@
-import type { KingSkinId, QueenSkinId, TroopType } from '../../game/types';
+import type { KingSkinId, QueenSkinId, SiegeMachineType, TroopType } from '../../game/types';
 
 interface TroopSpriteProps {
   type:
     | TroopType
+    | SiegeMachineType
     | 'king'
     | 'queen'
     | 'warden'
@@ -758,6 +759,68 @@ export function TroopSprite({
           <circle cx="28" cy="25" r="2" fill="#fef08a" />
           <circle cx="36" cy="25" r="2" fill="#fef08a" />
           <polygon points="30,27 34,27 32,32" fill="#facc15" stroke="#78350f" strokeWidth="1.2" />
+        </svg>
+      );
+
+    case 'wall_wrecker':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="22" ry="6" fill="#0f172a" opacity="0.46" />
+          {/* Armored wooden hull */}
+          <rect x="10" y="25" width="34" height="22" rx="5" fill="#78350f" stroke="#291202" strokeWidth="2.4" />
+          <rect x="14" y="29" width="24" height="14" rx="2" fill="#92400e" />
+          {/* Iron armor bands */}
+          <rect x="18" y="24" width="5" height="24" fill="#64748b" stroke="#0f172a" strokeWidth="1.4" />
+          <rect x="31" y="24" width="5" height="24" fill="#64748b" stroke="#0f172a" strokeWidth="1.4" />
+          {/* Heavy golden-steel ram drill prow */}
+          <polygon points="41,23 59,36 41,49" fill="#cbd5e1" stroke="#0f172a" strokeWidth="2.4" strokeLinejoin="round" />
+          <polygon points="44,28 56,36 44,44" fill="#fbbf24" opacity="0.88" />
+          {/* Spiked wheels */}
+          <circle cx="17" cy="49" r="7" fill="#334155" stroke="#0f172a" strokeWidth="2.2" />
+          <circle cx="17" cy="49" r="2.8" fill="#fbbf24" />
+          <circle cx="37" cy="49" r="7" fill="#334155" stroke="#0f172a" strokeWidth="2.2" />
+          <circle cx="37" cy="49" r="2.8" fill="#fbbf24" />
+        </svg>
+      );
+
+    case 'battle_blimp':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="56" rx="18" ry="4.5" fill="#0f172a" opacity="0.34" />
+          {/* Tail fins */}
+          <polygon points="8,24 19,26 15,15" fill="#b91c1c" stroke="#450a0a" strokeWidth="1.8" />
+          <polygon points="8,36 19,34 15,44" fill="#b91c1c" stroke="#450a0a" strokeWidth="1.8" />
+          {/* Airship balloon envelope */}
+          <ellipse cx="33" cy="28" rx="22" ry="14" fill="#dc2626" stroke="#450a0a" strokeWidth="2.4" />
+          <path d="M16 24 Q33 17 50 24" fill="none" stroke="#fca5a5" strokeWidth="2.5" opacity="0.65" />
+          {/* Golden trim ribs */}
+          <line x1="25" y1="15" x2="25" y2="41" stroke="#fbbf24" strokeWidth="2.2" />
+          <line x1="40" y1="15" x2="40" y2="41" stroke="#fbbf24" strokeWidth="2.2" />
+          {/* Gondola */}
+          <line x1="24" y1="41" x2="26" y2="46" stroke="#94a3b8" strokeWidth="1.8" />
+          <line x1="40" y1="41" x2="38" y2="46" stroke="#94a3b8" strokeWidth="1.8" />
+          <rect x="22" y="45" width="20" height="8" rx="3" fill="#78350f" stroke="#291202" strokeWidth="2" />
+          <circle cx="32" cy="49" r="2.2" fill="#38bdf8" />
+        </svg>
+      );
+
+    case 'log_launcher':
+      return (
+        <svg viewBox="0 0 64 64" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="32" cy="54" rx="22" ry="6" fill="#0f172a" opacity="0.44" />
+          {/* Chassis */}
+          <rect x="12" y="34" width="38" height="14" rx="4" fill="#78350f" stroke="#291202" strokeWidth="2.4" />
+          {/* Loaded timber log barrel */}
+          <rect x="16" y="21" width="36" height="12" rx="5" fill="#b45309" stroke="#451a03" strokeWidth="2.2" />
+          <ellipse cx="51" cy="27" rx="3.5" ry="5.5" fill="#fde68a" stroke="#78350f" strokeWidth="1.5" />
+          {/* Steel rail & tension spring */}
+          <rect x="20" y="31" width="30" height="4" rx="1.5" fill="#94a3b8" stroke="#0f172a" strokeWidth="1.4" />
+          <rect x="14" y="20" width="8" height="15" rx="2" fill="#475569" stroke="#0f172a" strokeWidth="1.8" />
+          {/* Heavy wheels */}
+          <circle cx="20" cy="49" r="6.8" fill="#334155" stroke="#0f172a" strokeWidth="2.2" />
+          <circle cx="20" cy="49" r="2.6" fill="#fbbf24" />
+          <circle cx="42" cy="49" r="6.8" fill="#334155" stroke="#0f172a" strokeWidth="2.2" />
+          <circle cx="42" cy="49" r="2.6" fill="#fbbf24" />
         </svg>
       );
     }

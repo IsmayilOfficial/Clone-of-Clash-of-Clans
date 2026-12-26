@@ -23,6 +23,10 @@ import type {
   SeasonPassState,
   SeasonPassTierDef,
   SeasonPointSource,
+  SiegeCounts,
+  SiegeLevels,
+  SiegeMachineDefinition,
+  SiegeMachineType,
   SpellCounts,
   SpellDefinition,
   SpellLevels,
@@ -586,6 +590,23 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     maxLevel: 5,
     maxCountByTH: { 1: 0, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1 },
     unlockTH: 2,
+  },
+  workshop: {
+    type: 'workshop',
+    name: 'Mühasirə Emalatxanası',
+    shortDesc: 'Divarları və müdafiələri yaran ağır Mühasirə Maşınları istehsal edir. Səviyyəsi yeni maşınlar açır.',
+    category: 'army',
+    width: 2,
+    height: 2,
+    costResource: 'elixir',
+    baseCost: 2400,
+    costMultiplier: 1.55,
+    baseBuildTime: 10,
+    baseHp: 680,
+    hpPerLevel: 160,
+    maxLevel: 3,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 1, 7: 1, 8: 1 },
+    unlockTH: 5,
   },
   eagle_artillery: {
     type: 'eagle_artillery',
@@ -1251,6 +1272,67 @@ export const SPELL_ORDER: SpellType[] = [
   'bat_wave',
 ];
 
+export const MAX_SIEGE_CAPACITY = 3;
+
+export const SIEGE_DEFS: Record<SiegeMachineType, SiegeMachineDefinition> = {
+  wall_wrecker: {
+    type: 'wall_wrecker',
+    name: 'Divar Dağıdan',
+    shortDesc: 'Town Hall-a doğru irəliləyən zirehli ram. Yolundakı divarlara 12× zərər vurub dəstək qoşunlarını çıxarır.',
+    roleLabel: 'Zirehli Ram · Divar Qıran',
+    elixirCost: 650,
+    hp: 1550,
+    damage: 110,
+    range: 0.95,
+    speed: 0.86,
+    attackInterval: 1.15,
+    wallDamageMultiplier: 12,
+    unlockWorkshopLevel: 1,
+    unlockTH: 5,
+    accentColor: '#d97706',
+  },
+  battle_blimp: {
+    type: 'battle_blimp',
+    name: 'Hücum Dirijablı',
+    shortDesc: 'Divarların üstündən birbaşa Town Hall-a uçur, yol boyu bomba atır və hədəfdə dəstək qoşunlarını buraxır.',
+    roleLabel: 'Uçan Hava Gəmisi · Bombardmançı',
+    elixirCost: 820,
+    hp: 1180,
+    damage: 95,
+    range: 1.45,
+    speed: 1.28,
+    attackInterval: 1.1,
+    splashRadius: 1.35,
+    isFlying: true,
+    unlockWorkshopLevel: 2,
+    unlockTH: 5,
+    accentColor: '#ef4444',
+  },
+  log_launcher: {
+    type: 'log_launcher',
+    name: 'Log Atan',
+    shortDesc: 'Uzaqdan ağır tirlər ataraq Town Hall xəttindəki bütün divarları və binaları yarıb keçir.',
+    roleLabel: 'Ağır Katapult · Xətt Zərəri',
+    elixirCost: 950,
+    hp: 1320,
+    damage: 105,
+    range: 5.2,
+    speed: 0.65,
+    attackInterval: 1.7,
+    wallDamageMultiplier: 10,
+    splashRadius: 1.25,
+    unlockWorkshopLevel: 3,
+    unlockTH: 5,
+    accentColor: '#b45309',
+  },
+};
+
+export const SIEGE_ORDER: SiegeMachineType[] = [
+  'wall_wrecker',
+  'battle_blimp',
+  'log_launcher',
+];
+
 export const MAX_MAGIC_ITEM_STACK = 5;
 export const TRAINING_POTION_DURATION_SEC = 600; // 10 minutes
 export const RESOURCE_POTION_DURATION_SEC = 600; // 10 minutes
@@ -1911,6 +1993,33 @@ export function getSpellScaledStats(type: SpellType, level: number) {
   return { powerLabel: `${dps} zəhər/impuls`, powerValue: dps, duration: def.duration, upgradeCost, researchTimeSec };
 }
 
+export function getSiegeScaledStats(type: SiegeMachineType, level: number) {
+  const def = SIEGE_DEFS[type];
+  const lv = Math.max(1, level);
+  const mult = 1 + (lv - 1) * 0.22;
+  const upgradeCost = Math.round((1800 + def.elixirCost * 2.6) * Math.pow(1.48, lv - 1) / 50) * 50;
+  return {
+    hp: Math.round(def.hp * mult),
+    damage: Math.round(def.damage * mult),
+    speed: def.speed,
+    range: def.range,
+    splashRadius: def.splashRadius,
+    wallDamageMultiplier: def.wallDamageMultiplier,
+    upgradeCost,
+    researchTimeSec: Math.round(12 + lv * 5),
+  };
+}
+
+export function getWorkshopLevel(buildings: BuildingInstance[]): number {
+  const ws = buildings.find((b) => b.type === 'workshop' && !b.isNewBuild);
+  return ws ? ws.level : 0;
+}
+
+export function getTotalSiegesCount(sieges?: Partial<SiegeCounts>): number {
+  if (!sieges) return 0;
+  return SIEGE_ORDER.reduce((sum, s) => sum + (sieges[s] || 0), 0);
+}
+
 export function getLaboratoryLevel(buildings: BuildingInstance[]): number {
   const lab = buildings.find((b) => b.type === 'laboratory');
   return lab ? lab.level : 0;
@@ -2315,6 +2424,22 @@ export function createInitialSpells(): SpellCounts {
   };
 }
 
+export function createInitialSieges(): SiegeCounts {
+  return {
+    wall_wrecker: 0,
+    battle_blimp: 0,
+    log_launcher: 0,
+  };
+}
+
+export function createInitialSiegeLevels(): SiegeLevels {
+  return {
+    wall_wrecker: 1,
+    battle_blimp: 1,
+    log_launcher: 1,
+  };
+}
+
 export function snapshotBuildingPositions(
   buildings: BuildingInstance[]
 ): Record<string, { x: number; y: number }> {
@@ -2411,6 +2536,8 @@ export function createInitialGameState(): GameState {
     army: createInitialArmy(),
     troopLevels: createInitialTroopLevels(),
     spellLevels: createInitialSpellLevels(),
+    siegeMachines: createInitialSieges(),
+    siegeLevels: createInitialSiegeLevels(),
     activeResearch: null,
     superTroopBoosts: {},
     kingLevel: 1,
@@ -2461,6 +2588,7 @@ export function createInitialGameState(): GameState {
     campaignProgress: {},
     campaignClaimedChests: [],
     battleReplays: [],
+    battleGallery: [],
     clanChat: createInitialClanChat(),
     wins: 0,
     totalRaids: 0,

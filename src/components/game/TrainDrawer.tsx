@@ -9,6 +9,7 @@ import {
   Flame,
   FlaskConical,
   Gem,
+  Hammer,
   Heart,
   Lock,
   Minus,
@@ -33,10 +34,13 @@ import {
   getHeroVisualTier,
   getKingStats,
   getQueenStats,
+  getSiegeScaledStats,
+  getTotalSiegesCount,
   getTownHallLevel,
   getTrainingSpeedMultiplier,
   getTroopScaledStats,
   getWardenStats,
+  getWorkshopLevel,
   HERO_EQUIPMENT_DEFS,
   HERO_EQUIPMENT_ORDER,
   HERO_PET_DEFS,
@@ -44,8 +48,11 @@ import {
   isSuperTroopActive,
   KING_SKINS,
   MAX_EQUIPMENT_LEVEL,
+  MAX_SIEGE_CAPACITY,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
+  SIEGE_DEFS,
+  SIEGE_ORDER,
   SPELL_DEFS,
   SPELL_ORDER,
   SUPER_TROOP_DEFS,
@@ -61,6 +68,9 @@ import type {
   HeroPetId,
   KingSkinId,
   QueenSkinId,
+  SiegeCounts,
+  SiegeLevels,
+  SiegeMachineType,
   SpellCounts,
   SpellType,
   SuperTroopBoosts,
@@ -98,11 +108,15 @@ interface TrainDrawerProps {
   unlockedPets?: HeroPetId[];
   petLevels?: Partial<Record<HeroPetId, number>>;
   equippedPets?: Partial<Record<HeroId, HeroPetId | null>>;
+  siegeMachines?: SiegeCounts;
+  siegeLevels?: SiegeLevels;
+  initialTab?: 'army' | 'spells' | 'siege' | 'lab' | 'gear';
   onTrainTroop: (type: TroopType, count?: number) => void;
   onCancelQueued: (itemId: string) => void;
   onFinishQueueWithGems: () => void;
   onUseTrainingPotion: () => void;
   onCraftSpell: (type: SpellType) => void;
+  onCraftSiege?: (type: SiegeMachineType) => void;
   onOpenLaboratory: () => void;
   onUpgradeKing: () => void;
   onUpgradeQueen: () => void;
@@ -146,11 +160,15 @@ export function TrainDrawer({
   unlockedPets = [],
   petLevels = {},
   equippedPets = {},
+  siegeMachines,
+  siegeLevels,
+  initialTab = 'army',
   onTrainTroop,
   onCancelQueued,
   onFinishQueueWithGems,
   onUseTrainingPotion,
   onCraftSpell,
+  onCraftSiege,
   onOpenLaboratory,
   onUpgradeKing,
   onUpgradeQueen,
@@ -165,7 +183,7 @@ export function TrainDrawer({
   onUpgradePet,
   onClose,
 }: TrainDrawerProps) {
-  const [tab, setTab] = useState<'army' | 'spells' | 'lab' | 'gear'>('army');
+  const [tab, setTab] = useState<'army' | 'spells' | 'siege' | 'lab' | 'gear'>(initialTab);
   const [kingUpgradeBurst, setKingUpgradeBurst] = useState(false);
   const [queenUpgradeBurst, setQueenUpgradeBurst] = useState(false);
   const prevKingLvRef = useRef(kingLevel);
@@ -192,6 +210,10 @@ export function TrainDrawer({
   }, [queenLevel]);
 
   const thLevel = getTownHallLevel(buildings);
+  const workshopLevel = getWorkshopLevel(buildings);
+  const workshopBuilding = buildings.find((b) => b.type === 'workshop');
+  const workshopBuildingNow = Boolean(workshopBuilding?.buildEndsAt);
+  const totalSieges = getTotalSiegesCount(siegeMachines);
   const capacity = getArmyCapacity(buildings);
   const used = getArmyUsed(army, trainingQueue);
   const readyCount = TROOP_ORDER.reduce((sum, t) => sum + (army[t] || 0), 0);
@@ -222,9 +244,9 @@ export function TrainDrawer({
         {/* Header */}
         <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-white/10">
           <div>
-            <h2 className="font-display text-xl font-bold text-white">Ordu, İksirlər və Laboratoriya</h2>
+            <h2 className="font-display text-xl font-bold text-white">Ordu, İksirlər və Emalatxana</h2>
             <p className="text-xs text-neutral-400 mt-0.5 tabular-nums">
-              Tutum: {used}/{capacity} · Hazır: {readyCount} əsgər · İksir: {totalSpells}/{MAX_SPELLS_CAPACITY} · Sürət: ×{speedMult.toFixed(2)}
+              Tutum: {used}/{capacity} · Hazır: {readyCount} əsgər · İksir: {totalSpells}/{MAX_SPELLS_CAPACITY} · Mühasirə: {totalSieges}/{MAX_SIEGE_CAPACITY}
             </p>
           </div>
           <button
@@ -258,6 +280,16 @@ export function TrainDrawer({
           >
             <FlaskConical className="w-3.5 h-3.5" />
             İksirlər ({totalSpells}/{MAX_SPELLS_CAPACITY})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('siege')}
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer tabular-nums ${
+              tab === 'siege' ? 'bg-orange-400 text-neutral-950' : 'bg-white/5 text-neutral-300 hover:bg-white/10'
+            }`}
+          >
+            <Hammer className="w-3.5 h-3.5" />
+            Mühasirə ({totalSieges}/{MAX_SIEGE_CAPACITY})
           </button>
           <button
             type="button"
@@ -566,6 +598,125 @@ export function TrainDrawer({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {tab === 'siege' && (
+            <div className="space-y-4">
+              {/* Workshop Banner & Capacity */}
+              <div className="rounded-xl bg-gradient-to-r from-orange-500/15 via-neutral-800 to-amber-500/10 border border-orange-400/35 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-display text-base font-bold text-white">Mühasirə Emalatxanası</h3>
+                    <span className="text-xs font-bold text-orange-300 tabular-nums">
+                      {workshopLevel > 0 ? `Sv. ${workshopLevel}/3` : 'Tikilməyib'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-300 mt-0.5">
+                    Hər hücumda 1 Mühasirə Maşını yerləşdirib divarları dağıda və içindəki dəstək qoşunlarını Town Hall-a çıxara bilərsən.
+                  </p>
+                </div>
+                <div className="text-right tabular-nums">
+                  <div className="text-xs font-extrabold text-amber-300">
+                    Anbar: {totalSieges} / {MAX_SIEGE_CAPACITY}
+                  </div>
+                  <div className="text-[11px] text-neutral-400">
+                    {workshopBuildingNow ? 'Emalatxana tikilir...' : 'Eliksirlə dərhal hazır olur'}
+                  </div>
+                </div>
+              </div>
+
+              {workshopLevel === 0 ? (
+                <div className="rounded-2xl bg-neutral-800/70 border border-white/10 p-6 text-center space-y-2">
+                  <Hammer className="w-10 h-10 text-orange-400 mx-auto" />
+                  <h4 className="font-display text-base font-bold text-white">
+                    {workshopBuildingNow ? 'Mühasirə Emalatxanası inşa edilir' : 'Mühasirə Emalatxanası tikilməyib'}
+                  </h4>
+                  <p className="text-xs text-neutral-400 max-w-md mx-auto">
+                    {workshopBuildingNow
+                      ? 'Tikinti tamamlanan kimi Divar Dağıdan və digər Mühasirə Maşınlarını istehsal edə biləcəksən.'
+                      : 'Town Hall 5-dən etibarən İnşaat Dükanının Ordu bölməsindən Mühasirə Emalatxanası tikə bilərsən.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  {SIEGE_ORDER.map((sType) => {
+                    const def = SIEGE_DEFS[sType];
+                    const lv = siegeLevels?.[sType] || 1;
+                    const stats = getSiegeScaledStats(sType, lv);
+                    const owned = siegeMachines?.[sType] || 0;
+                    const wsLocked = workshopLevel < def.unlockWorkshopLevel;
+                    const full = totalSieges >= MAX_SIEGE_CAPACITY;
+                    const canCraft = !wsLocked && !workshopBuildingNow && !full && elixir >= def.elixirCost;
+
+                    return (
+                      <div
+                        key={sType}
+                        className={`flex flex-col rounded-xl border p-4 ${
+                          wsLocked
+                            ? 'bg-neutral-900/55 border-white/5 opacity-70'
+                            : 'bg-neutral-800/80 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 mb-3">
+                          <div className="w-14 h-14 rounded-2xl bg-neutral-950/75 border border-white/10 p-1.5 shrink-0">
+                            <TroopSprite type={sType} />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h4 className="font-display text-sm font-bold text-white truncate">{def.name}</h4>
+                              <span className="text-[10px] font-bold text-amber-300 tabular-nums">Sv.{lv}</span>
+                            </div>
+                            <p className="text-[11px] font-semibold text-orange-300 tabular-nums">
+                              Hazır: {owned} ədəd
+                            </p>
+                            <p className="text-[10px] text-neutral-400 truncate">{def.roleLabel}</p>
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-neutral-300 leading-snug mb-3 flex-1">{def.shortDesc}</p>
+
+                        <div className="flex items-center gap-3 text-[11px] text-neutral-300 tabular-nums mb-3 pt-2 border-t border-white/10">
+                          <span className="flex items-center gap-1">
+                            <Heart className="w-3 h-3 text-rose-400" />
+                            {stats.hp}
+                          </span>
+                          <span className="flex items-center gap-1">
+                            <Swords className="w-3 h-3 text-amber-400" />
+                            {stats.damage}
+                          </span>
+                          {def.wallDamageMultiplier && (
+                            <span className="text-[10px] font-bold text-orange-300">
+                              {def.wallDamageMultiplier}× Divar
+                            </span>
+                          )}
+                        </div>
+
+                        {wsLocked ? (
+                          <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-neutral-800 text-neutral-400 text-xs font-semibold">
+                            <Lock className="w-3.5 h-3.5" />
+                            Emalatxana Sv.{def.unlockWorkshopLevel} lazımdır
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!canCraft}
+                            onClick={() => onCraftSiege?.(sType)}
+                            className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold tabular-nums ${
+                              canCraft
+                                ? 'bg-orange-500 hover:bg-orange-400 text-neutral-950 cursor-pointer'
+                                : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                            }`}
+                          >
+                            <Droplet className="w-3.5 h-3.5" />
+                            {full ? 'Anbar doldu' : `Hazırla (${formatNumber(def.elixirCost)})`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

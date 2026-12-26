@@ -7,6 +7,7 @@ import {
   Flame,
   FlaskConical,
   Gem,
+  Hammer,
   Lock,
   Microscope,
   MoveUpRight,
@@ -25,11 +26,15 @@ import {
   getGemCostForSeconds,
   getLaboratoryLevel,
   getLaboratorySpeedMultiplier,
+  getSiegeScaledStats,
   getSpellScaledStats,
   getTownHallLevel,
   getTroopScaledStats,
+  getWorkshopLevel,
   isSuperTroopActive,
   MAX_ACTIVE_SUPER_TROOPS,
+  SIEGE_DEFS,
+  SIEGE_ORDER,
   SPELL_DEFS,
   SPELL_ORDER,
   SUPER_TROOP_DEFS,
@@ -41,6 +46,8 @@ import type {
   ArmyCounts,
   BuildingInstance,
   ResearchItem,
+  SiegeLevels,
+  SiegeMachineType,
   SpellLevels,
   SpellType,
   SuperTroopBoosts,
@@ -53,6 +60,7 @@ interface LaboratoryDrawerProps {
   buildings: BuildingInstance[];
   troopLevels: TroopLevels;
   spellLevels: SpellLevels;
+  siegeLevels?: SiegeLevels;
   army: ArmyCounts;
   activeResearch: ResearchItem | null;
   superTroopBoosts?: SuperTroopBoosts;
@@ -60,7 +68,7 @@ interface LaboratoryDrawerProps {
   darkElixir: number;
   gems: number;
   nowMs: number;
-  onStartResearch: (kind: 'troop' | 'spell', type: TroopType | SpellType) => void;
+  onStartResearch: (kind: 'troop' | 'spell' | 'siege', type: TroopType | SpellType | SiegeMachineType) => void;
   onFinishResearchWithGems: () => void;
   onActivateSuperTroop: (type: TroopType) => void;
   onDeactivateSuperTroop: (type: TroopType) => void;
@@ -71,6 +79,7 @@ export function LaboratoryDrawer({
   buildings,
   troopLevels,
   spellLevels,
+  siegeLevels,
   army,
   activeResearch,
   superTroopBoosts,
@@ -84,7 +93,8 @@ export function LaboratoryDrawer({
   onDeactivateSuperTroop,
   onClose,
 }: LaboratoryDrawerProps) {
-  const [tab, setTab] = useState<'troops' | 'spells' | 'super'>('troops');
+  const [tab, setTab] = useState<'troops' | 'spells' | 'siege' | 'super'>('troops');
+  const workshopLevel = getWorkshopLevel(buildings);
   const thLevel = getTownHallLevel(buildings);
   const labLevel = getLaboratoryLevel(buildings);
   const labBuilding = buildings.find((b) => b.type === 'laboratory');
@@ -151,6 +161,8 @@ export function LaboratoryDrawer({
                 <div className="w-11 h-11 rounded-xl bg-neutral-950/70 border border-sky-400/40 p-1 flex items-center justify-center shrink-0">
                   {activeResearch.kind === 'troop' ? (
                     <TroopSprite type={activeResearch.type as TroopType} />
+                  ) : activeResearch.kind === 'siege' ? (
+                    <TroopSprite type={activeResearch.type as SiegeMachineType} />
                   ) : activeResearch.type === 'jump' ? (
                     <MoveUpRight
                       className="w-6 h-6"
@@ -173,6 +185,8 @@ export function LaboratoryDrawer({
                   <div className="font-display text-sm font-bold text-white truncate tabular-nums">
                     {activeResearch.kind === 'troop'
                       ? `${TROOP_DEFS[activeResearch.type as TroopType].name} → Sv. ${(troopLevels[activeResearch.type as TroopType] || 1) + 1}`
+                      : activeResearch.kind === 'siege'
+                      ? `${SIEGE_DEFS[activeResearch.type as SiegeMachineType].name} → Sv. ${(siegeLevels?.[activeResearch.type as SiegeMachineType] || 1) + 1}`
                       : `${SPELL_DEFS[activeResearch.type as SpellType].name} → Sv. ${(spellLevels[activeResearch.type as SpellType] || 1) + 1}`}
                   </div>
                 </div>
@@ -263,6 +277,16 @@ export function LaboratoryDrawer({
           >
             <FlaskConical className="w-3.5 h-3.5" />
             İksirlər ({SPELL_ORDER.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('siege')}
+            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+              tab === 'siege' ? 'bg-orange-400 text-neutral-950' : 'bg-white/5 text-neutral-300 hover:bg-white/10'
+            }`}
+          >
+            <Hammer className="w-3.5 h-3.5" />
+            Mühasirə ({SIEGE_ORDER.length})
           </button>
           <button
             type="button"
@@ -462,6 +486,88 @@ export function LaboratoryDrawer({
                         className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold tabular-nums ${
                           canStart
                             ? 'bg-fuchsia-400 hover:bg-fuchsia-300 text-neutral-950 cursor-pointer'
+                            : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                        }`}
+                      >
+                        <ArrowUpCircle className="w-3.5 h-3.5" />
+                        <Droplet className="w-3 h-3" />
+                        {formatNumber(curr.upgradeCost)}
+                        <span className="opacity-75 flex items-center gap-0.5 ml-1">
+                          <Clock className="w-3 h-3" />
+                          {formatDuration(effectiveTime)}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : tab === 'siege' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {SIEGE_ORDER.map((type) => {
+                const def = SIEGE_DEFS[type];
+                const lv = siegeLevels?.[type] || 1;
+                const curr = getSiegeScaledStats(type, lv);
+                const next = getSiegeScaledStats(type, lv + 1);
+                const wsLocked = workshopLevel < def.unlockWorkshopLevel;
+                const maxed = lv >= 4;
+                const capBlocked = !maxed && lv >= Math.min(4, maxUpgradeLv);
+                const canAfford = elixir >= curr.upgradeCost;
+                const effectiveTime = Math.max(2, Math.round(curr.researchTimeSec / speedMult));
+                const isThisResearching = activeResearch?.kind === 'siege' && activeResearch.type === type;
+                const canStart =
+                  !wsLocked && !maxed && !capBlocked && !activeResearch && !labUnderConstruction && canAfford;
+
+                return (
+                  <div
+                    key={type}
+                    className={`rounded-xl border p-3.5 flex flex-col gap-2.5 ${
+                      isThisResearching
+                        ? 'bg-orange-500/15 border-orange-400/50'
+                        : wsLocked
+                        ? 'bg-neutral-900/50 border-white/5 opacity-60'
+                        : 'bg-neutral-800/75 border-white/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-neutral-950/75 border border-white/10 p-1 shrink-0">
+                        <TroopSprite type={type} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-display text-sm font-bold text-white truncate">{def.name}</span>
+                          <span className="text-[11px] font-bold text-orange-300 tabular-nums shrink-0">
+                            Sv. {lv}/4
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-300 tabular-nums mt-0.5">
+                          HP: {curr.hp} {!maxed && <span className="text-emerald-300 font-bold">→ {next.hp}</span>}
+                        </div>
+                        <div className="text-[11px] text-neutral-300 tabular-nums">
+                          Zərər: {curr.damage} {!maxed && <span className="text-amber-300 font-bold">→ {next.damage}</span>}
+                        </div>
+                      </div>
+                    </div>
+
+                    {wsLocked ? (
+                      <div className="flex items-center justify-center gap-1.5 py-2 rounded-xl bg-neutral-800 text-neutral-400 text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5" />
+                        Emalatxana Sv. {def.unlockWorkshopLevel} lazımdır
+                      </div>
+                    ) : maxed ? (
+                      <span className="text-xs font-bold text-emerald-300 text-center py-2">Maksimum səviyyə</span>
+                    ) : capBlocked ? (
+                      <span className="text-[11px] text-neutral-400 text-center py-2">
+                        Laboratoriya və ya TH səviyyəsini artır
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canStart}
+                        onClick={() => onStartResearch('siege', type)}
+                        className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold tabular-nums ${
+                          canStart
+                            ? 'bg-orange-400 hover:bg-orange-300 text-neutral-950 cursor-pointer'
                             : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
                         }`}
                       >

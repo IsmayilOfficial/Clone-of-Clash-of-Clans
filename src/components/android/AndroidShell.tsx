@@ -11,6 +11,7 @@ import {
   Download,
   Grid3x3,
   Hammer,
+  Images,
   Layers,
   Lock,
   MessageSquare,
@@ -181,6 +182,10 @@ interface AndroidShellProps {
     messageCount: number;
     lastMessage: string;
   };
+  galleryRunning: boolean;
+  onLaunchGallery: () => void;
+  onCloseGallery: () => void;
+  galleryCount: number;
   onBackPress: () => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -231,6 +236,7 @@ interface AndroidShellProps {
   onDeleteNotification: (id: string) => void;
   clanContent: ReactNode;
   builderBaseContent: ReactNode;
+  galleryContent: ReactNode;
   children: ReactNode;
 }
 
@@ -249,6 +255,10 @@ export function AndroidShell({
   onCloseAllApps,
   builderBaseSnapshot,
   clanSnapshot,
+  galleryRunning,
+  onLaunchGallery,
+  onCloseGallery,
+  galleryCount,
   onBackPress,
   muted,
   onToggleMute,
@@ -299,6 +309,7 @@ export function AndroidShell({
   onDeleteNotification,
   clanContent,
   builderBaseContent,
+  galleryContent,
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
@@ -358,7 +369,7 @@ export function AndroidShell({
       onScreenChange(gameRunning ? 'game' : 'home');
       return;
     }
-    if (screen === 'clan' || screen === 'builder_base') {
+    if (screen === 'clan' || screen === 'builder_base' || screen === 'gallery') {
       onScreenChange('home');
       return;
     }
@@ -427,6 +438,12 @@ export function AndroidShell({
             <>
               <span className="text-neutral-600" aria-hidden="true">·</span>
               <span className="text-indigo-300 font-medium truncate max-w-[140px]">Gecə Kəndi</span>
+            </>
+          )}
+          {screen === 'gallery' && (
+            <>
+              <span className="text-neutral-600" aria-hidden="true">·</span>
+              <span className="text-fuchsia-300 font-medium truncate max-w-[140px]">Qalereya</span>
             </>
           )}
         </div>
@@ -1238,16 +1255,34 @@ export function AndroidShell({
                     Klan
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchGallery}
+                  className="group flex flex-col items-center gap-2 cursor-pointer"
+                >
+                  <div className="relative w-18 h-18 sm:w-24 sm:h-24 rounded-[22px] sm:rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-fuchsia-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-fuchsia-600 via-purple-700 to-slate-900 flex items-center justify-center">
+                    <Images className="w-8 h-8 sm:w-11 sm:h-11 text-fuchsia-200 drop-shadow-md" />
+                    {galleryCount > 0 && (
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 min-w-5 h-5 rounded-full bg-amber-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center shadow tabular-nums">
+                        {galleryCount}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-xs sm:text-base font-bold text-white drop-shadow">
+                    Qalereya
+                  </span>
+                </button>
               </div>
               <p className="mt-2.5 text-xs text-white/80 drop-shadow text-center">
                 {snapshot.pendingLoot > 0
                   ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
-                  : 'Oyunu, Gecə Kəndini və ya Klan Söhbətini açmaq üçün toxun'}
+                  : 'Oyunu, Gecə Kəndini, Klanı və ya Döyüş Qalereyasını açmaq üçün toxun'}
               </p>
             </div>
 
             <div className="relative z-10 text-xs text-white/70">
-              Yüngül Android Emulator · Clash of Clans, Gecə Kəndi və Klan
+              Yüngül Android Emulator · Clash of Clans, Gecə Kəndi, Klan və Qalereya
             </div>
 
             {widgetEditorOpen && (
@@ -1279,7 +1314,7 @@ export function AndroidShell({
             <div className="relative z-10 flex flex-col items-center w-full max-w-3xl max-h-full animate-pop-in">
               <div className="w-full flex items-center justify-between mb-4 px-1">
                 <h2 className="font-display text-lg font-bold text-white">Son tətbiqlər</h2>
-                {(gameRunning || builderBaseRunning || clanRunning) && (
+                {(gameRunning || builderBaseRunning || clanRunning || galleryRunning) && (
                   <button
                     type="button"
                     onClick={onCloseAllApps}
@@ -1291,7 +1326,7 @@ export function AndroidShell({
                 )}
               </div>
 
-              {gameRunning || builderBaseRunning || clanRunning ? (
+              {gameRunning || builderBaseRunning || clanRunning || galleryRunning ? (
                 <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-3.5 overflow-y-auto thin-scroll pb-2">
                   {gameRunning && (
                     <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
@@ -1419,6 +1454,43 @@ export function AndroidShell({
                       </button>
                     </div>
                   )}
+
+                  {galleryRunning && (
+                    <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-fuchsia-400/30 shadow-2xl">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-fuchsia-600 to-purple-800 flex items-center justify-center">
+                            <Images className="w-3.5 h-3.5 text-white" />
+                          </div>
+                          <span className="text-sm font-semibold text-white">Qalereya</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onCloseGallery}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Bağla
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onLaunchGallery}
+                        className="w-full text-left p-4 bg-gradient-to-br from-fuchsia-950/90 via-purple-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                      >
+                        <div className="text-[11px] text-fuchsia-300 font-medium mb-1">
+                          {galleryCount} saxlanılan döyüş şəkli
+                        </div>
+                        <div className="font-display text-lg font-bold text-white mb-2">
+                          Döyüş Qalereyası
+                        </div>
+                        <p className="text-xs text-neutral-300 truncate">
+                          Xəritə görüntüləri, 3 ulduzlu hücumlar və təkrar arxivi
+                        </p>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="w-full max-w-md rounded-2xl bg-neutral-900/80 border border-white/10 p-8 text-center">
@@ -1445,6 +1517,13 @@ export function AndroidShell({
                     >
                       Klan
                     </button>
+                    <button
+                      type="button"
+                      onClick={onLaunchGallery}
+                      className="px-3.5 py-2 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-neutral-950 text-xs font-bold cursor-pointer"
+                    >
+                      Qalereya
+                    </button>
                   </div>
                 </div>
               )}
@@ -1461,6 +1540,12 @@ export function AndroidShell({
         {screen === 'builder_base' && (
           <div className="h-full w-full">
             {builderBaseContent}
+          </div>
+        )}
+
+        {screen === 'gallery' && (
+          <div className="h-full w-full">
+            {galleryContent}
           </div>
         )}
 

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
+  Check,
   CloudLightning,
   CloudRain,
   Coins,
@@ -26,6 +28,8 @@ import {
 } from 'lucide-react';
 import {
   BUILDING_DEFS,
+  createInitialSiegeLevels,
+  createInitialSieges,
   ENEMY_BASE_TEMPLATES,
   formatNumber,
   getBuildingMaxHp,
@@ -36,6 +40,7 @@ import {
   getKingStats,
   getQueenAbilityStats,
   getQueenStats,
+  getSiegeScaledStats,
   getSpellScaledStats,
   getTroopScaledStats,
   getWardenAbilityStats,
@@ -47,6 +52,8 @@ import {
   isSuperTroopActive,
   KING_SKINS,
   QUEEN_SKINS,
+  SIEGE_DEFS,
+  SIEGE_ORDER,
   SPELL_DEFS,
   SPELL_ORDER,
   SUPER_TROOP_DEFS,
@@ -57,6 +64,7 @@ import { sound } from '../../game/sound';
 import type {
   ActiveSpellState,
   ArmyCounts,
+  BattlePhotoCard,
   BattleReplay,
   BattleReplayEvent,
   BattleWeather,
@@ -74,6 +82,9 @@ import type {
   RaidBuildingState,
   RaidSummary,
   RaidUnitState,
+  SiegeCounts,
+  SiegeLevels,
+  SiegeMachineType,
   SpellCounts,
   SpellLevels,
   SpellType,
@@ -112,6 +123,8 @@ interface RaidViewProps {
   equippedPets?: Partial<Record<HeroId, HeroPetId | null>>;
   availableSpells: SpellCounts;
   spellLevels?: SpellLevels;
+  availableSieges?: SiegeCounts;
+  siegeLevels?: SiegeLevels;
   clanCastleTroops?: Record<string, number>;
   playerBuildings?: BuildingInstance[];
   isDefenseMode?: boolean;
@@ -124,6 +137,8 @@ interface RaidViewProps {
     initialBuildingHpMap?: Record<string, number>;
   } | null;
   isNight: boolean;
+  savedPhotoReplayIds?: string[];
+  onSaveBattlePhoto?: (card: BattlePhotoCard) => void;
   onCompleteRaid: (
     summary: RaidSummary,
     remainingArmy: ArmyCounts,
@@ -139,6 +154,7 @@ type DeploySelection =
   | { kind: 'queen' }
   | { kind: 'warden' }
   | { kind: 'cc' }
+  | { kind: 'siege'; type: SiegeMachineType }
   | { kind: 'spell'; type: SpellType };
 
 function buildBuildingsFromTemplate(
@@ -390,6 +406,41 @@ function makePetUnit(
   };
 }
 
+function makeSiegeUnit(
+  type: SiegeMachineType,
+  gx: number,
+  gy: number,
+  level: number
+): RaidUnitState {
+  const def = SIEGE_DEFS[type];
+  const scaled = getSiegeScaledStats(type, level);
+  return {
+    id: `siege-${type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    type,
+    isEnemy: false,
+    isSiege: true,
+    prefersTownHall: true,
+    siegePayloadDeployed: false,
+    x: gx,
+    y: gy,
+    hp: scaled.hp,
+    maxHp: scaled.hp,
+    damage: scaled.damage,
+    speed: scaled.speed,
+    range: scaled.range,
+    attackInterval: def.attackInterval,
+    splashRadius: scaled.splashRadius,
+    wallDamageMultiplier: scaled.wallDamageMultiplier,
+    isFlying: Boolean(def.isFlying),
+    facing: gx < GRID_COLS / 2 ? 1 : -1,
+    targetId: null,
+    lastAttackAt: 0,
+    lastHitAt: 0,
+    alive: true,
+    isAttacking: false,
+  };
+}
+
 export function RaidView({
   availableArmy,
   troopLevels,
@@ -405,6 +456,8 @@ export function RaidView({
   equippedPets = {},
   availableSpells,
   spellLevels = { heal: 1, rage: 1, lightning: 1, freeze: 1, poison: 1, jump: 1, haste: 1, skeleton_spell: 1, bat_wave: 1 },
+  availableSieges = createInitialSieges(),
+  siegeLevels = createInitialSiegeLevels(),
   clanCastleTroops,
   playerBuildings,
   isDefenseMode = false,
@@ -412,6 +465,8 @@ export function RaidView({
   campaignTarget = null,
   capitalTarget = null,
   isNight,
+  savedPhotoReplayIds = [],
+  onSaveBattlePhoto,
   onCompleteRaid,
   onExitWithoutAttack,
 }: RaidViewProps) {
@@ -423,6 +478,7 @@ export function RaidView({
     }
   }
   const hasCcTroops = ccTroopList.length > 0;
+  const hasAnySiege = !isDefenseMode && !capitalTarget && SIEGE_ORDER.some((s) => (availableSieges[s] || 0) > 0);
 
   const [baseIndex, setBaseIndex] = useState(() =>
     Math.floor(Math.random() * ENEMY_BASE_TEMPLATES.length)
@@ -443,10 +499,13 @@ export function RaidView({
   const [wardenDeployed, setWardenDeployed] = useState(false);
   const [wardenAbilityUsed, setWardenAbilityUsed] = useState(false);
   const [ccDeployed, setCcDeployed] = useState(false);
+  const [siegeDeployed, setSiegeDeployed] = useState<SiegeMachineType | null>(null);
   const [selection, setSelection] = useState<DeploySelection>(() => {
     if (availableArmy.giant > 0) return { kind: 'troop', type: 'giant' };
     const first = TROOP_ORDER.find((t) => availableArmy[t] > 0);
     if (first) return { kind: 'troop', type: first };
+    const firstSiege = !isDefenseMode && !capitalTarget ? SIEGE_ORDER.find((s) => (availableSieges[s] || 0) > 0) : undefined;
+    if (firstSiege) return { kind: 'siege', type: firstSiege };
     if (ccTroopList.length > 0) return { kind: 'cc' };
     return { kind: 'king' };
   });
@@ -454,6 +513,7 @@ export function RaidView({
   const [timeLeft, setTimeLeft] = useState(BATTLE_DURATION_SEC);
   const [summary, setSummary] = useState<RaidSummary | null>(null);
   const [showInstantReplay, setShowInstantReplay] = useState(false);
+  const [photoSaved, setPhotoSaved] = useState(false);
   const [shake, setShake] = useState(false);
   const [weather, setWeather] = useState<BattleWeather>(() => {
     if (isNight) return Math.random() < 0.5 ? 'night_storm' : 'rain';
@@ -486,11 +546,13 @@ export function RaidView({
   const floatsRef = useRef<FloatingText[]>([]);
   const replayEventsRef = useRef<BattleReplayEvent[]>([]);
   const replayRef = useRef<BattleReplay | undefined>(undefined);
+  const photoCardRef = useRef<BattlePhotoCard | null>(null);
   const goldEarnedRef = useRef(0);
   const elixirEarnedRef = useRef(0);
   const deployedCountRef = useRef(0);
   const deployedHousingRef = useRef(0);
   const ccDeployedRef = useRef(false);
+  const siegeDeployedRef = useRef<SiegeMachineType | null>(null);
   const spellsUsedRef = useRef(0);
   const simTimeRef = useRef(0);
   const battleOpenedAtRef = useRef(Date.now());
@@ -686,6 +748,42 @@ export function RaidView({
     }
   };
 
+  const deploySiegePayload = (siegeUnit: RaidUnitState) => {
+    if (siegeUnit.siegePayloadDeployed) return;
+    siegeUnit.siegePayloadDeployed = true;
+    const useCc = hasCcTroops && !ccDeployedRef.current;
+    const crew: TroopType[] = useCc ? ccTroopList : ['pekka', 'wizard', 'wizard'];
+    if (useCc) {
+      ccDeployedRef.current = true;
+      setCcDeployed(true);
+    }
+    const siegeLv = siegeUnit.isSiege
+      ? Math.max(1, siegeLevels[siegeUnit.type as SiegeMachineType] || 1)
+      : 1;
+    crew.forEach((tType, idx) => {
+      const ang = (idx * 2.05) % (Math.PI * 2);
+      const rad = Math.min(0.65, 0.2 + idx * 0.08);
+      const ux = Math.max(0.35, Math.min(GRID_COLS - 0.35, siegeUnit.x + Math.cos(ang) * rad));
+      const uy = Math.max(0.35, Math.min(GRID_ROWS - 0.35, siegeUnit.y + Math.sin(ang) * rad));
+      const crewLv = Math.max(siegeLv, troopLevels[tType] || 1);
+      const u = makeUnit(tType, ux, uy, crewLv, false);
+      unitsRef.current.push(u);
+      deployedCountRef.current += 1;
+      deployedHousingRef.current += TROOP_DEFS[tType].housing;
+      replayEventsRef.current.push({
+        t: simTimeRef.current,
+        kind: 'deploy',
+        unitType: tType,
+        x: ux,
+        y: uy,
+      });
+    });
+    sound.playClanCastlePop();
+    triggerShake();
+    pushExplosion(siegeUnit.x, siegeUnit.y, 108, '#fbbf24');
+    pushFloat(siegeUnit.x, siegeUnit.y - 0.55, 'Dəstək çıxdı!', '#fde047');
+  };
+
   const cycleWeather = () => {
     sound.playTap();
     setWeather((prev) => BATTLE_WEATHERS[(BATTLE_WEATHERS.indexOf(prev) + 1) % BATTLE_WEATHERS.length]);
@@ -758,6 +856,7 @@ export function RaidView({
       elixirEarned,
       trophiesDelta,
       victory,
+      siegeUsed: siegeDeployedRef.current ?? undefined,
       createdAt: Date.now(),
       durationSec: Math.max(2, simTimeRef.current),
       buildings: buildingsRef.current.map((b) => ({
@@ -772,6 +871,33 @@ export function RaidView({
       })),
       events: replayEventsRef.current.slice(0, 220),
     };
+
+    photoCardRef.current = {
+      id: `photo-${replayRef.current.id}`,
+      replayId: replayRef.current.id,
+      title: finalTitle,
+      mode: replayRef.current.mode,
+      stars: finalStars,
+      destructionPct,
+      goldEarned: capitalGoldEarned ?? goldEarned,
+      elixirEarned,
+      trophiesDelta,
+      victory,
+      siegeUsed: siegeDeployedRef.current ?? undefined,
+      weather,
+      createdAt: replayRef.current.createdAt,
+      favorite: false,
+      buildings: buildingsRef.current.map((b) => ({
+        type: b.type,
+        x: b.x,
+        y: b.y,
+        width: b.width,
+        height: b.height,
+        destroyed: b.destroyed,
+      })),
+      replaySnapshot: replayRef.current,
+    };
+    setPhotoSaved(false);
 
     setSummary({
       stars: finalStars,
@@ -795,6 +921,7 @@ export function RaidView({
       capitalGoldEarned,
       raidMedalsEarned,
       ccDeployed: ccDeployedRef.current,
+      siegeUsed: siegeDeployedRef.current ?? undefined,
     });
     setPhase('result');
     phaseRef.current = 'result';
@@ -815,6 +942,12 @@ export function RaidView({
     elixirEarnedRef.current = 0;
     deployedCountRef.current = 0;
     deployedHousingRef.current = 0;
+    ccDeployedRef.current = false;
+    setCcDeployed(false);
+    siegeDeployedRef.current = null;
+    setSiegeDeployed(null);
+    photoCardRef.current = null;
+    setPhotoSaved(false);
     spellsUsedRef.current = 0;
     simTimeRef.current = 0;
     finishedRef.current = false;
@@ -1246,6 +1379,49 @@ export function RaidView({
       return;
     }
 
+    if (selection.kind === 'siege') {
+      const sType = selection.type;
+      if (siegeDeployedRef.current || (availableSieges[sType] || 0) <= 0 || capitalTarget) {
+        sound.playError();
+        return;
+      }
+      if (phaseRef.current === 'scout') {
+        setPhase('battle');
+        phaseRef.current = 'battle';
+      }
+      const siegeUnit = makeSiegeUnit(
+        sType,
+        gridX + 0.5,
+        gridY + 0.5,
+        siegeLevels[sType] || 1
+      );
+      siegeDeployedRef.current = sType;
+      setSiegeDeployed(sType);
+      unitsRef.current.push(siegeUnit);
+      deployedCountRef.current += 1;
+      deployedHousingRef.current += 15;
+      replayEventsRef.current.push({
+        t: simTimeRef.current,
+        kind: 'deploy',
+        unitType: sType,
+        x: siegeUnit.x,
+        y: siegeUnit.y,
+      });
+      sound.playHammerSlam();
+      triggerShake();
+      pushExplosion(siegeUnit.x, siegeUnit.y, 96, SIEGE_DEFS[sType].accentColor);
+      pushFloat(siegeUnit.x, siegeUnit.y - 0.5, SIEGE_DEFS[sType].name, SIEGE_DEFS[sType].accentColor);
+
+      const nextTroop = TROOP_ORDER.find((t) => remainingArmyRef.current[t] > 0);
+      if (nextTroop) setSelection({ kind: 'troop', type: nextTroop });
+      else if (kingReady) setSelection({ kind: 'king' });
+      else if (queenReady) setSelection({ kind: 'queen' });
+      else if (wardenReady) setSelection({ kind: 'warden' });
+      else if (hasCcTroops && !ccDeployedRef.current) setSelection({ kind: 'cc' });
+      setTick((t) => t + 1);
+      return;
+    }
+
     const tType = selection.type;
     const available = remainingArmyRef.current[tType];
     if (available <= 0) {
@@ -1513,6 +1689,7 @@ export function RaidView({
           (!isDefenseMode && Boolean(u.isEnemy)) ||
           (!isDefenseMode &&
             !u.isEnemy &&
+            !u.isSiege &&
             !u.prefersWalls &&
             !u.prefersDefense &&
             units.some(
@@ -1630,7 +1807,15 @@ export function RaidView({
           if (intact.length === 0) break;
 
           let pool = intact;
-          if (u.prefersWalls) {
+          if (u.prefersTownHall) {
+            const th = intact.find((b) => b.type === 'town_hall');
+            if (th) {
+              pool = [th];
+            } else {
+              const nonWalls = intact.filter((b) => b.type !== 'wall');
+              pool = nonWalls.length > 0 ? nonWalls : intact;
+            }
+          } else if (u.prefersWalls) {
             const walls = intact.filter((b) => b.type === 'wall');
             pool = walls.length > 0 ? walls : intact;
           } else if (u.prefersDefense) {
@@ -1696,53 +1881,147 @@ export function RaidView({
         const dist = Math.hypot(dx, dy);
         u.facing = dx >= 0 ? 1 : -1;
 
+        const applyBuildingDmg = (b: RaidBuildingState, rawDmg: number) => {
+          const dmg =
+            b.type === 'wall' && u.wallDamageMultiplier
+              ? rawDmg * u.wallDamageMultiplier
+              : rawDmg;
+          b.hp -= dmg;
+          b.lastHitAt = now;
+          if (b.hp <= 0 && !b.destroyed) {
+            b.hp = 0;
+            b.destroyed = true;
+            replayEventsRef.current.push({ t: simTimeRef.current, kind: 'destroy', buildingId: b.id, x: b.x + b.width / 2, y: b.y + b.height / 2 });
+            if (!isDefenseMode) {
+              goldEarnedRef.current += b.goldShare;
+              elixirEarnedRef.current += b.elixirShare;
+            }
+            sound.playExplosion();
+            triggerShake();
+            if (b.type === 'town_hall' || u.type === 'pekka' || u.isSiege) {
+              triggerHitStop(b.type === 'town_hall' ? 68 : 42);
+            }
+            pushExplosion(
+              b.x + b.width / 2,
+              b.y + b.height / 2,
+              b.type === 'wall' ? 55 : b.width > 1 ? 115 : 75,
+              '#f97316'
+            );
+            if (b.goldShare > 0 && !isDefenseMode) {
+              pushFloat(b.x + b.width / 2, b.y + 0.2, `+${b.goldShare}`, '#fbbf24');
+            }
+            if (b.type === 'bomb_tower') {
+              triggerBombTowerDeathBomb(b);
+            }
+          }
+        };
+
         const effectiveRange = u.range + Math.max(target.width, target.height) * 0.35;
         if (dist > effectiveRange) {
           u.isAttacking = false;
           const move = Math.min(dist - effectiveRange * 0.72, spd * dt);
           u.x += (dx / Math.max(0.01, dist)) * move;
           u.y += (dy / Math.max(0.01, dist)) * move;
+
+          // Battle Blimp drops bombs along its flight path!
+          if (u.type === 'battle_blimp' && t - u.lastAttackAt >= effAttackInterval) {
+            const under = buildings.find((b) => {
+              if (b.destroyed || b.type === 'wall') return false;
+              const bc = getBuildingCenter(b);
+              return Math.hypot(bc.x - u.x, bc.y - u.y) <= 1.45;
+            });
+            if (under) {
+              const uc = getBuildingCenter(under);
+              u.lastAttackAt = t;
+              sound.playMortar();
+              projectilesRef.current.push({
+                id: `pbl-${Math.random().toString(36).slice(2, 8)}`,
+                kind: 'bomb_drop',
+                fromX: u.x,
+                fromY: u.y,
+                toX: uc.x,
+                toY: uc.y,
+                progress: 0,
+                speed: 3.4,
+                color: '#18181b',
+              });
+              pushExplosion(uc.x, uc.y, 84, '#f97316');
+              const splashR = u.splashRadius ?? 1.35;
+              for (const b of buildings) {
+                if (b.destroyed) continue;
+                const bc = getBuildingCenter(b);
+                if (Math.hypot(bc.x - uc.x, bc.y - uc.y) <= splashR) {
+                  applyBuildingDmg(b, Math.round(dmgBase * 0.72));
+                }
+              }
+            }
+          }
         } else {
           u.isAttacking = true;
+
+          // Battle Blimp bursts over Town Hall & deploys crew
+          if (u.type === 'battle_blimp' && target.type === 'town_hall') {
+            sound.playExplosion();
+            triggerShake();
+            triggerHitStop(65);
+            pushExplosion(tc.x, tc.y, 128, '#ef4444');
+            const splashR = u.splashRadius ?? 1.5;
+            for (const b of buildings) {
+              if (b.destroyed) continue;
+              const bc = getBuildingCenter(b);
+              if (Math.hypot(bc.x - tc.x, bc.y - tc.y) <= splashR) {
+                applyBuildingDmg(b, Math.round(dmgBase * 2.1));
+              }
+            }
+            deploySiegePayload(u);
+            u.hp = 0;
+            u.alive = false;
+            continue;
+          }
+
+          // Wall Wrecker releases crew upon reaching Town Hall
+          if (u.type === 'wall_wrecker' && target.type === 'town_hall' && !u.siegePayloadDeployed) {
+            deploySiegePayload(u);
+          }
+
           if (t - u.lastAttackAt >= effAttackInterval) {
             u.lastAttackAt = t;
 
-            const applyBuildingDmg = (b: RaidBuildingState, rawDmg: number) => {
-              const dmg =
-                b.type === 'wall' && u.wallDamageMultiplier
-                  ? rawDmg * u.wallDamageMultiplier
-                  : rawDmg;
-              b.hp -= dmg;
-              b.lastHitAt = now;
-              if (b.hp <= 0 && !b.destroyed) {
-                b.hp = 0;
-                b.destroyed = true;
-                replayEventsRef.current.push({ t: simTimeRef.current, kind: 'destroy', buildingId: b.id, x: b.x + b.width / 2, y: b.y + b.height / 2 });
-                if (!isDefenseMode) {
-                  goldEarnedRef.current += b.goldShare;
-                  elixirEarnedRef.current += b.elixirShare;
-                }
-                sound.playExplosion();
-                triggerShake();
-                if (b.type === 'town_hall' || u.type === 'pekka') {
-                  triggerHitStop(b.type === 'town_hall' ? 68 : 42);
-                }
-                pushExplosion(
-                  b.x + b.width / 2,
-                  b.y + b.height / 2,
-                  b.type === 'wall' ? 55 : b.width > 1 ? 115 : 75,
-                  '#f97316'
-                );
-                if (b.goldShare > 0 && !isDefenseMode) {
-                  pushFloat(b.x + b.width / 2, b.y + 0.2, `+${b.goldShare}`, '#fbbf24');
-                }
-                if (b.type === 'bomb_tower') {
-                  triggerBombTowerDeathBomb(b);
+            if (u.type === 'log_launcher') {
+              const len = Math.max(0.01, dist);
+              const ux = dx / len;
+              const uy = dy / len;
+              const endX = Math.max(0.25, Math.min(GRID_COLS - 0.25, u.x + ux * 6.4));
+              const endY = Math.max(0.25, Math.min(GRID_ROWS - 0.25, u.y + uy * 6.4));
+              sound.playCannon();
+              triggerShake();
+              projectilesRef.current.push({
+                id: `plog-${Math.random().toString(36).slice(2, 8)}`,
+                kind: 'log',
+                fromX: u.x,
+                fromY: u.y,
+                toX: endX,
+                toY: endY,
+                progress: 0,
+                speed: 2.1,
+                color: '#92400e',
+              });
+              const segDx = endX - u.x;
+              const segDy = endY - u.y;
+              const segLenSq = Math.max(0.001, segDx * segDx + segDy * segDy);
+              for (const b of buildings) {
+                if (b.destroyed) continue;
+                const bc = getBuildingCenter(b);
+                const proj = Math.max(0, Math.min(1, ((bc.x - u.x) * segDx + (bc.y - u.y) * segDy) / segLenSq));
+                const px = u.x + segDx * proj;
+                const py = u.y + segDy * proj;
+                const perpDist = Math.hypot(bc.x - px, bc.y - py);
+                if (perpDist <= 0.88 + Math.max(b.width, b.height) * 0.22) {
+                  applyBuildingDmg(b, dmgBase);
                 }
               }
-            };
-
-            if (u.type === 'archer' || u.type === 'queen') {
+              pushExplosion(tc.x, tc.y, 72, '#b45309');
+            } else if (u.type === 'archer' || u.type === 'queen') {
               sound.playArrow();
               const arrowColor =
                 u.type === 'queen'
@@ -1805,7 +2084,7 @@ export function RaidView({
                 speed: 3.4,
                 color: '#67e8f9',
               });
-            } else if (u.type === 'balloon') {
+            } else if (u.type === 'balloon' || u.type === 'battle_blimp') {
               sound.playMortar();
               projectilesRef.current.push({
                 id: `pb-${Math.random().toString(36).slice(2, 8)}`,
@@ -1822,7 +2101,7 @@ export function RaidView({
             } else if (u.type === 'valkyrie') {
               sound.playValkyrieSpin();
               pushExplosion(u.x, u.y, 82, '#fb923c');
-            } else if (u.type === 'pekka') {
+            } else if (u.type === 'pekka' || u.type === 'wall_wrecker') {
               sound.playPekkaSwing();
               triggerShake();
             } else {
@@ -1836,7 +2115,9 @@ export function RaidView({
               target.frozenUntil = Math.max(target.frozenUntil ?? 0, t + u.freezeOnHitSec!);
             }
 
-            if (u.type === 'valkyrie') {
+            if (u.type === 'log_launcher') {
+              // Damage already applied along line path above
+            } else if (u.type === 'valkyrie') {
               const spinRadius = u.splashRadius ?? 1.25;
               for (const b of buildings) {
                 if (b.destroyed) continue;
@@ -1905,6 +2186,9 @@ export function RaidView({
                 }
               }
             }
+          }
+          if (u.isSiege && !u.siegePayloadDeployed) {
+            deploySiegePayload(u);
           }
           return true;
         }
@@ -2544,7 +2828,8 @@ export function RaidView({
           kingReady ||
           queenReady ||
           wardenReady ||
-          (hasCcTroops && !ccDeployedRef.current));
+          (hasCcTroops && !ccDeployedRef.current) ||
+          (hasAnySiege && !siegeDeployedRef.current));
 
       setTick((prev) => prev + 1);
 
@@ -2567,12 +2852,14 @@ export function RaidView({
   const { stars, destructionPct } = calculateStars(buildingsRef.current);
   const totalRemainingTroops = TROOP_ORDER.reduce((s, t) => s + remainingArmy[t], 0);
   const ccRemainingCount = hasCcTroops && !ccDeployed ? ccTroopList.length : 0;
+  const siegeRemainingCount = hasAnySiege && !siegeDeployed ? 1 : 0;
   const totalRemainingAll =
     totalRemainingTroops +
     (kingReady ? 1 : 0) +
     (queenReady ? 1 : 0) +
     (wardenReady ? 1 : 0) +
-    ccRemainingCount;
+    ccRemainingCount +
+    siegeRemainingCount;
   const kingUnitAlive = unitsRef.current.find((u) => u.type === 'king' && u.alive);
   const queenUnitAlive = unitsRef.current.find((u) => u.type === 'queen' && u.alive);
   const wardenUnitAlive = unitsRef.current.find((u) => u.type === 'warden' && u.alive);
@@ -2923,18 +3210,19 @@ export function RaidView({
             const isInvuln = (u.invulnerableUntil ?? 0) > simTimeRef.current;
             const hpPct = Math.max(0, (u.hp / u.maxHp) * 100);
             const isJumping = Boolean(u.lastJumpAt && nowPerf - u.lastJumpAt < 380);
-            const sizeClass =
-              u.type === 'king' ||
-              u.type === 'queen' ||
-              u.type === 'warden' ||
-              u.type === 'dragon' ||
-              u.type === 'pekka'
-                ? 'w-12 h-12 sm:w-14 sm:h-14'
-                : u.type === 'giant' || u.type === 'hog_rider' || u.type === 'balloon'
-                ? 'w-10 h-10 sm:w-12 sm:h-12'
-                : u.type === 'valkyrie'
-                ? 'w-9 h-9 sm:w-10 sm:h-10'
-                : 'w-8 h-8 sm:w-9 sm:h-9';
+            const sizeClass = u.isSiege
+              ? 'w-14 h-14 sm:w-16 sm:h-16'
+              : u.type === 'king' ||
+                u.type === 'queen' ||
+                u.type === 'warden' ||
+                u.type === 'dragon' ||
+                u.type === 'pekka'
+              ? 'w-12 h-12 sm:w-14 sm:h-14'
+              : u.type === 'giant' || u.type === 'hog_rider' || u.type === 'balloon'
+              ? 'w-10 h-10 sm:w-12 sm:h-12'
+              : u.type === 'valkyrie'
+              ? 'w-9 h-9 sm:w-10 sm:h-10'
+              : 'w-8 h-8 sm:w-9 sm:h-9';
             return (
               <div
                 key={u.id}
@@ -3036,12 +3324,31 @@ export function RaidView({
                 ? 1.5
                 : p.kind === 'rocket'
                 ? 0.65
-                : p.kind === 'wind' || p.kind === 'xbow_bolt'
-                ? 0.18
+                : p.kind === 'wind' || p.kind === 'xbow_bolt' || p.kind === 'log'
+                ? 0.14
                 : p.kind === 'bomb_drop'
                 ? 0.12
                 : 0.45;
             const cy = p.fromY + (p.toY - p.fromY) * p.progress - Math.sin(p.progress * Math.PI) * arcHeight;
+            if (p.kind === 'log') {
+              const angleDeg = (Math.atan2(p.toY - p.fromY, p.toX - p.fromX) * 180) / Math.PI;
+              return (
+                <div
+                  key={p.id}
+                  className="absolute pointer-events-none z-30 -translate-x-1/2 -translate-y-1/2 rounded-md shadow-lg"
+                  style={{
+                    left: `${(cx / GRID_COLS) * 100}%`,
+                    top: `${(cy / GRID_ROWS) * 100}%`,
+                    width: 26,
+                    height: 11,
+                    transform: `translate(-50%, -50%) rotate(${angleDeg}deg)`,
+                    background: 'linear-gradient(180deg, #b45309 0%, #78350f 100%)',
+                    border: '1.5px solid #fde68a',
+                    boxShadow: '0 0 10px rgba(245,158,11,0.55)',
+                  }}
+                />
+              );
+            }
             const sizePx =
               p.kind === 'wind'
                 ? 24
@@ -3189,6 +3496,46 @@ export function RaidView({
               </button>
             );
           })}
+
+          {/* Siege Machines (max 1 per attack) */}
+          {hasAnySiege &&
+            SIEGE_ORDER.map((sType) => {
+              const cnt = availableSieges[sType] || 0;
+              if (cnt <= 0) return null;
+              const def = SIEGE_DEFS[sType];
+              const usedThis = siegeDeployed === sType;
+              const disabled = siegeDeployed !== null || phase === 'result';
+              const active = selection.kind === 'siege' && selection.type === sType && !disabled;
+              return (
+                <button
+                  key={sType}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    sound.playTap();
+                    setSelection({ kind: 'siege', type: sType });
+                  }}
+                  className={`flex flex-col items-center px-2 py-1 rounded-xl border min-w-[60px] shrink-0 transition-all tabular-nums ${
+                    active
+                      ? 'bg-amber-500/30 border-amber-300 scale-105 cursor-pointer shadow-md'
+                      : !disabled
+                      ? 'bg-stone-800/90 border-amber-400/45 hover:bg-stone-700 cursor-pointer'
+                      : 'bg-neutral-900/50 border-white/5 opacity-40 cursor-not-allowed'
+                  }`}
+                  title={def.shortDesc}
+                >
+                  <div className="w-7 h-7 sm:w-8 sm:h-8">
+                    <TroopSprite type={sType} />
+                  </div>
+                  <span className="text-[10px] font-bold text-amber-200 leading-tight whitespace-nowrap truncate max-w-[62px]">
+                    {def.name.split(' ')[0]}
+                  </span>
+                  <span className="text-[10px] font-extrabold text-amber-300 leading-tight">
+                    {usedThis ? 'Döyüşdə' : siegeDeployed ? 'Limit 1' : `×${cnt}`}
+                  </span>
+                </button>
+              );
+            })}
 
           <div className="w-px h-10 bg-white/15 mx-0.5 shrink-0" />
 
@@ -3417,6 +3764,11 @@ export function RaidView({
             <p className="text-sm text-neutral-300 mt-1 tabular-nums">
               {summary.enemyName} · {summary.destructionPct}% dağıntı
             </p>
+            {summary.siegeUsed && (
+              <p className="text-xs font-bold text-amber-300 mt-1">
+                Mühasirə: {SIEGE_DEFS[summary.siegeUsed].name}
+              </p>
+            )}
 
             {summary.isCapitalRaid ? (
               <div className="grid grid-cols-2 gap-3 my-6 py-4 border-y border-white/10 tabular-nums">
@@ -3456,24 +3808,60 @@ export function RaidView({
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              {replayRef.current && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sound.playTap();
-                    setShowInstantReplay(true);
-                  }}
-                  className="flex-1 flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-100 font-bold text-sm cursor-pointer"
-                >
-                  <Play className="w-4 h-4" />
-                  Təkrarı izlə
-                </button>
-              )}
+            <div className="flex flex-col gap-2.5">
+              <div className="flex flex-col sm:flex-row gap-2">
+                {replayRef.current && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playTap();
+                      setShowInstantReplay(true);
+                    }}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-100 font-bold text-xs sm:text-sm cursor-pointer"
+                  >
+                    <Play className="w-4 h-4" />
+                    Təkrarı izlə
+                  </button>
+                )}
+                {onSaveBattlePhoto && photoCardRef.current && (
+                  <button
+                    type="button"
+                    disabled={
+                      photoSaved ||
+                      Boolean(replayRef.current && savedPhotoReplayIds.includes(replayRef.current.id))
+                    }
+                    onClick={() => {
+                      if (!photoCardRef.current || photoSaved) return;
+                      sound.playUpgradeComplete();
+                      setPhotoSaved(true);
+                      onSaveBattlePhoto(photoCardRef.current);
+                    }}
+                    className={`flex-1 flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border font-bold text-xs sm:text-sm transition-colors ${
+                      photoSaved ||
+                      Boolean(replayRef.current && savedPhotoReplayIds.includes(replayRef.current.id))
+                        ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200 cursor-default'
+                        : 'bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border-fuchsia-400/45 text-fuchsia-100 cursor-pointer'
+                    }`}
+                  >
+                    {photoSaved ||
+                    Boolean(replayRef.current && savedPhotoReplayIds.includes(replayRef.current.id)) ? (
+                      <>
+                        <Check className="w-4 h-4" />
+                        Qalereyadadır
+                      </>
+                    ) : (
+                      <>
+                        <Camera className="w-4 h-4" />
+                        Qalereyaya saxla
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => onCompleteRaid(summary, remainingArmy, remainingSpells, replayRef.current)}
-                className="flex-1 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm cursor-pointer"
+                className="w-full px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-neutral-950 font-extrabold text-sm cursor-pointer"
               >
                 {summary.isCapitalRaid ? 'Paytaxta qayıt' : 'Kəndə qayıt'}
               </button>
@@ -3487,6 +3875,17 @@ export function RaidView({
           replay={replayRef.current}
           isNight={isNight}
           onClose={() => setShowInstantReplay(false)}
+          onSaveBattlePhoto={
+            onSaveBattlePhoto
+              ? (card) => {
+                  setPhotoSaved(true);
+                  onSaveBattlePhoto(card);
+                }
+              : undefined
+          }
+          isSavedToGallery={
+            photoSaved || Boolean(replayRef.current && savedPhotoReplayIds.includes(replayRef.current.id))
+          }
         />
       )}
     </div>
