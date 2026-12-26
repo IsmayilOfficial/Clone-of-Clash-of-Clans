@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Camera,
   Crown,
   Film,
   MessageSquare,
@@ -17,7 +18,10 @@ import {
   TOP_CLANS_PREVIEW,
 } from '../../game/campaign';
 import type { BattleReplay, ClanChatMessage, ClanReactionType, GameState } from '../../game/types';
-import { getTownHallLevel } from '../../game/config';
+import { GRID_COLS, GRID_ROWS, SIEGE_DEFS, getTownHallLevel } from '../../game/config';
+import { BuildingSprite } from '../sprites/BuildingSprite';
+
+const RAID_BACKDROP_URL = '/src/assets/images/raid_meadow_backdrop_1797633741041.jpg';
 
 const REACTION_OPTIONS: Array<{
   type: ClanReactionType;
@@ -250,6 +254,83 @@ export function ClanSocialApp({
                             İzlə
                           </button>
                         )}
+                      </div>
+                    )}
+
+                    {(msg.kind === 'screenshot' || msg.photoCard) && (
+                      <div className="mt-2 rounded-xl bg-neutral-950/85 border border-fuchsia-400/35 p-2.5 space-y-2">
+                        {msg.photoCard && msg.photoCard.buildings && msg.photoCard.buildings.length > 0 && (
+                          <div
+                            className="relative w-full aspect-[16/9] rounded-lg overflow-hidden border border-white/10 shadow-inner"
+                            style={{
+                              backgroundImage: `url(${RAID_BACKDROP_URL})`,
+                              backgroundSize: 'cover',
+                              backgroundPosition: 'center',
+                            }}
+                          >
+                            <div className="absolute inset-0 bg-black/25" />
+                            {msg.photoCard.buildings.slice(0, 24).map((b, idx) => (
+                              <div
+                                key={`chat-b-${idx}`}
+                                className={`absolute pointer-events-none ${
+                                  b.destroyed ? 'opacity-30 grayscale' : ''
+                                }`}
+                                style={{
+                                  left: `${(b.x / GRID_COLS) * 100}%`,
+                                  top: `${(b.y / GRID_ROWS) * 100}%`,
+                                  width: `${(b.width / GRID_COLS) * 100}%`,
+                                  height: `${(b.height / GRID_ROWS) * 100}%`,
+                                }}
+                              >
+                                <BuildingSprite type={b.type} level={1} destroyed={Boolean(b.destroyed)} />
+                              </div>
+                            ))}
+                            {msg.photoCard.siegeUsed && (
+                              <div className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-orange-400/50 text-[9px] font-bold text-amber-300">
+                                {SIEGE_DEFS[msg.photoCard.siegeUsed].name}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-bold text-fuchsia-300 flex items-center gap-1 truncate">
+                              <Camera className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">
+                                {msg.photoCard?.title ?? msg.replaySummary?.title ?? 'Döyüş Skrinşotu'}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-[11px] text-neutral-300 mt-0.5 tabular-nums">
+                              <span className="flex items-center gap-0.5">
+                                {[1, 2, 3].map((n) => (
+                                  <Star
+                                    key={n}
+                                    className={`w-3 h-3 ${
+                                      (msg.photoCard?.stars ?? msg.replaySummary?.stars ?? 0) >= n
+                                        ? 'text-amber-400 fill-amber-400'
+                                        : 'text-neutral-700'
+                                    }`}
+                                  />
+                                ))}
+                              </span>
+                              <span>
+                                {msg.photoCard?.destructionPct ?? msg.replaySummary?.destructionPct ?? 0}% dağıntı
+                              </span>
+                            </div>
+                          </div>
+
+                          {(linkedReplay || msg.photoCard?.replaySnapshot) && (
+                            <button
+                              type="button"
+                              onClick={() => onWatchReplay(linkedReplay || msg.photoCard!.replaySnapshot!)}
+                              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-neutral-950 text-[11px] font-extrabold cursor-pointer shrink-0 transition-colors"
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              Təkrar
+                            </button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>

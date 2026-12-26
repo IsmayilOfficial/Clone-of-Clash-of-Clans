@@ -346,6 +346,14 @@ export function generateClanReply(
       role: 'lider',
       text: 'Gözəl döyüş idi! Təkrarı izlədim, taktika superdir.',
     };
+  } else if (kind === 'screenshot') {
+    const screenshotReplies = [
+      { sender: 'Kamran', role: 'lider' as const, text: 'Vau, skrinşota baxdım! Bazanı tam darmadağın etmisən, əla hücumdur!' },
+      { sender: 'Aysel', role: 'vitse' as const, text: 'Möhtəşəm skrinşotdur! Dağıntı faizi və planlaşdırma çox səliqəlidir.' },
+      { sender: 'Elvin', role: 'vitse' as const, text: 'Bu bazanı dağıtmaq asan deyildi, təbriklər! Müdafiə xəttini əla yardın.' },
+      { sender: 'Rəşad', role: 'üzv' as const, text: 'Super görüntü! Mühasirə maşını və ordu yerləşdirmən dərslik kimidir.' },
+    ];
+    picked = screenshotReplies[Math.floor(Math.random() * screenshotReplies.length)];
   } else if (lower.includes('salam') || lower.includes('necə')) {
     picked = {
       sender: 'Aysel',

@@ -439,13 +439,15 @@ export interface ClanChatMessage {
   role: 'lider' | 'vitse' | 'üzv' | 'sən';
   isMe?: boolean;
   text: string;
-  kind: 'text' | 'request' | 'replay';
+  kind: 'text' | 'request' | 'replay' | 'screenshot';
   replayId?: string;
   replaySummary?: {
     title: string;
     stars: number;
     destructionPct: number;
   };
+  photoCardId?: string;
+  photoCard?: BattlePhotoCard;
   reactions?: Partial<Record<ClanReactionType, number>>;
   createdAt: number;
 }

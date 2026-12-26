@@ -412,6 +412,52 @@ export default function App() {
     [handleSendClanMessage, notify]
   );
 
+  const handleSharePhotoToClan = useCallback(
+    (card: BattlePhotoCard) => {
+      sound.playTap();
+      const myMsg: ClanChatMessage = {
+        id: `chat-photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        sender: 'Sən',
+        role: 'sən',
+        isMe: true,
+        text: `${card.title} - ${card.stars} ulduz, ${card.destructionPct}% dağıntı skrinşotu.`,
+        kind: 'screenshot',
+        photoCardId: card.id,
+        photoCard: card,
+        replayId: card.replaySnapshot?.id,
+        replaySummary: card.replaySnapshot
+          ? {
+              title: card.replaySnapshot.title,
+              stars: card.replaySnapshot.stars,
+              destructionPct: card.replaySnapshot.destructionPct,
+            }
+          : {
+              title: card.title,
+              stars: card.stars,
+              destructionPct: card.destructionPct,
+            },
+        createdAt: Date.now(),
+      };
+      setGameState((prev) => ({
+        ...prev,
+        clanChat: [...(prev.clanChat || []), myMsg].slice(-60),
+      }));
+      logActivity('clan', 'Döyüş skrinşotu paylaşıldı', card.title);
+      notify('Skrinşot klan söhbətində paylaşıldı!');
+
+      if (clanReplyTimerRef.current) window.clearTimeout(clanReplyTimerRef.current);
+      clanReplyTimerRef.current = window.setTimeout(() => {
+        const reply = generateClanReply(card.title, 'screenshot');
+        setGameState((prev) => ({
+          ...prev,
+          clanChat: [...(prev.clanChat || []), reply].slice(-60),
+        }));
+        sound.playNotification();
+      }, 1200);
+    },
+    [logActivity, notify]
+  );
+
   const handleClanRequestReinforcements = useCallback(() => {
     window.setTimeout(() => {
       setGameState((prev) => {
@@ -1022,6 +1068,11 @@ export default function App() {
           onWatchReplay={(replay) => {
             sound.playOpenApp();
             setWatchingGalleryReplay(replay);
+          }}
+          onShareToClan={handleSharePhotoToClan}
+          onOpenClanChat={() => {
+            sound.playOpenApp();
+            setScreen('clan');
           }}
           onClose={() => {
             sound.playTap();

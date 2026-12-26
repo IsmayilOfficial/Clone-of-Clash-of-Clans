@@ -6,6 +6,7 @@ import {
   Droplet,
   Heart,
   Images,
+  MessageSquare,
   Play,
   Search,
   Shield,
@@ -25,6 +26,8 @@ interface PhotoGalleryAppProps {
   onToggleFavorite: (id: string) => void;
   onDeleteCard: (id: string) => void;
   onWatchReplay?: (replay: BattleReplay) => void;
+  onShareToClan?: (card: BattlePhotoCard) => void;
+  onOpenClanChat?: () => void;
   onClose: () => void;
 }
 
@@ -35,11 +38,14 @@ export function PhotoGalleryApp({
   onToggleFavorite,
   onDeleteCard,
   onWatchReplay,
+  onShareToClan,
+  onOpenClanChat,
   onClose,
 }: PhotoGalleryAppProps) {
   const [activeTab, setActiveTab] = useState<'all' | 'favorites' | 'three_stars' | 'siege'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCard, setSelectedCard] = useState<BattlePhotoCard | null>(null);
+  const [sharedCardIds, setSharedCardIds] = useState<string[]>([]);
 
   const favoriteCount = cards.filter((c) => c.favorite).length;
   const threeStarCount = cards.filter((c) => c.stars === 3).length;
@@ -465,8 +471,31 @@ export function PhotoGalleryApp({
               </div>
             )}
 
+            {/* Share feedback banner if shared */}
+            {selectedCard && sharedCardIds.includes(selectedCard.id) && (
+              <div className="flex items-center justify-between p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-xs text-emerald-200 animate-pop-in">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  Bu döyüş skrinşotu klan söhbətində paylaşıldı!
+                </span>
+                {onOpenClanChat && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCard(null);
+                      sound.playOpenApp();
+                      onOpenClanChat();
+                    }}
+                    className="text-xs font-bold text-sky-300 hover:text-sky-200 underline cursor-pointer"
+                  >
+                    Klan söhbətinə bax →
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Bottom Actions */}
-            <div className="flex items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => {
@@ -474,7 +503,7 @@ export function PhotoGalleryApp({
                   onToggleFavorite(selectedCard.id);
                   setSelectedCard((prev) => (prev ? { ...prev, favorite: !prev.favorite } : null));
                 }}
-                className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
                   selectedCard.favorite
                     ? 'bg-rose-500/20 border-rose-400/50 text-rose-200'
                     : 'bg-white/5 border-white/10 hover:bg-white/10 text-neutral-300'
@@ -484,7 +513,31 @@ export function PhotoGalleryApp({
                 {selectedCard.favorite ? 'Sevimli' : 'Sevimlilərə qat'}
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {onShareToClan && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playElixir();
+                      onShareToClan(selectedCard);
+                      if (!sharedCardIds.includes(selectedCard.id)) {
+                        setSharedCardIds((prev) => [...prev, selectedCard.id]);
+                      }
+                    }}
+                    className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                      sharedCardIds.includes(selectedCard.id)
+                        ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200'
+                        : 'bg-sky-500/20 hover:bg-sky-500/30 border-sky-400/40 text-sky-200 hover:text-white'
+                    }`}
+                    title="Bu döyüş skrinşotunu birbaşa Klan söhbətinə göndər"
+                  >
+                    <MessageSquare className="w-4 h-4 shrink-0" />
+                    <span>
+                      {sharedCardIds.includes(selectedCard.id) ? 'Klana Paylaşıldı ✓' : 'Klana Paylaş'}
+                    </span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -492,7 +545,7 @@ export function PhotoGalleryApp({
                     onDeleteCard(selectedCard.id);
                     setSelectedCard(null);
                   }}
-                  className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 text-rose-200 text-xs font-bold transition-colors cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
                   Sil
@@ -507,7 +560,7 @@ export function PhotoGalleryApp({
                       sound.playOpenApp();
                       onWatchReplay(rep);
                     }}
-                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold cursor-pointer transition-colors"
+                    className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 text-xs font-extrabold cursor-pointer transition-colors shadow-sm"
                   >
                     <Play className="w-4 h-4 fill-current" />
                     Təkrarı izlə
