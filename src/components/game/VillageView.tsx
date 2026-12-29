@@ -51,6 +51,7 @@ import {
   getResourceCapacities,
   getTotalArmyCount,
   getTotalSiegesCount,
+  getTownHallGigaStats,
   getTownHallLevel,
   GRID_COLS,
   GRID_ROWS,
@@ -404,6 +405,13 @@ export function VillageView({
       const totalSieges = getTotalSiegesCount(state.siegeMachines);
       return `Hazır maşın: ${totalSieges}/${MAX_SIEGE_CAPACITY} · Sv.${b.level} Mühasirə Emalatxanası`;
     }
+    if (b.type === 'town_hall') {
+      const giga = getTownHallGigaStats(b.level);
+      if (giga.active) {
+        return `Giga Cəhənnəm: ${giga.beams} şüa · ${giga.damagePerTick} zərər · məsafə ${giga.range} xanə`;
+      }
+      return `HP ${formatNumber(getBuildingMaxHp(b.type, b.level))} · TH 6-da Giga Cəhənnəm açılır`;
+    }
     if (b.type === 'eagle_artillery') {
       return `${getDefenseDamage(b.type, b.level)} zərər · xəritə boyu 3-lü artilleriya · sahəvi · hava+yer`;
     }
@@ -412,7 +420,8 @@ export function VillageView({
       b.type === 'archer_tower' ||
       b.type === 'mortar' ||
       b.type === 'air_defense' ||
-      b.type === 'wizard_tower'
+      b.type === 'wizard_tower' ||
+      b.type === 'scattershot'
     ) {
       const airLabel = def.onlyAir ? ' · yalnız hava' : def.canTargetAir ? ' · hava+yer' : '';
       return `${getDefenseDamage(b.type, b.level)} zərər · məsafə ${def.range} xanə${def.splashRadius ? ' · sahəvi' : ''}${airLabel}`;
@@ -442,7 +451,9 @@ export function VillageView({
       : null;
   const selectedRangeRadius =
     selectedBuilding && selectedRangeDef
-      ? selectedBuilding.type === 'x_bow'
+      ? selectedBuilding.type === 'town_hall' && selectedBuilding.level >= 6
+        ? getTownHallGigaStats(selectedBuilding.level).range
+        : selectedBuilding.type === 'x_bow'
         ? (selectedBuilding.xbowMode ?? 'air_ground') === 'ground'
           ? 5.2
           : 3.8

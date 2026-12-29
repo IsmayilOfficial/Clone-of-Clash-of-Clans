@@ -253,6 +253,7 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
         kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
         queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
         wardenLevel: typeof parsed.wardenLevel === 'number' ? Math.max(1, parsed.wardenLevel) : 1,
+        championLevel: typeof parsed.championLevel === 'number' ? Math.max(1, parsed.championLevel) : 1,
         kingSkin: parsed.kingSkin ?? 'classic',
         queenSkin: parsed.queenSkin ?? 'classic',
         unlockedKingSkins:
@@ -458,6 +459,7 @@ export function importSaveJson(raw: string): GameState | null {
       kingLevel: typeof parsed.kingLevel === 'number' ? Math.max(1, parsed.kingLevel) : 1,
       queenLevel: typeof parsed.queenLevel === 'number' ? Math.max(1, parsed.queenLevel) : 1,
       wardenLevel: typeof parsed.wardenLevel === 'number' ? Math.max(1, parsed.wardenLevel) : 1,
+      championLevel: typeof parsed.championLevel === 'number' ? Math.max(1, parsed.championLevel) : 1,
       kingSkin: parsed.kingSkin ?? 'classic',
       queenSkin: parsed.queenSkin ?? 'classic',
       unlockedKingSkins:

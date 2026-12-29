@@ -3,6 +3,7 @@ import { AndroidShell } from './components/android/AndroidShell';
 import { ClanSocialApp } from './components/android/ClanSocialApp';
 import type { LockScreenTimerItem } from './components/android/LockScreen';
 import { PhotoGalleryApp } from './components/android/PhotoGalleryApp';
+import { StrategyWikiApp } from './components/android/StrategyWikiApp';
 import { BuilderBaseView } from './components/game/BuilderBaseView';
 import { ClashGame } from './components/game/ClashGame';
 import { ReplayModal } from './components/game/ReplayModal';
@@ -74,6 +75,7 @@ export default function App() {
   const [builderBaseRunning, setBuilderBaseRunning] = useState(false);
   const [clanRunning, setClanRunning] = useState(false);
   const [galleryRunning, setGalleryRunning] = useState(false);
+  const [wikiRunning, setWikiRunning] = useState(false);
   const [gameMode, setGameMode] = useState<'village' | 'raid' | 'defense'>('village');
   const [backSignal, setBackSignal] = useState(0);
   const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | 'lab' | null>(null);
@@ -508,6 +510,18 @@ export default function App() {
     setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
   };
 
+  const handleLaunchWiki = () => {
+    sound.playOpenApp();
+    setWikiRunning(true);
+    setScreen('wiki');
+  };
+
+  const handleCloseWiki = () => {
+    sound.playTap();
+    setWikiRunning(false);
+    setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
+  };
+
   const handleSaveBattlePhoto = useCallback(
     (card: BattlePhotoCard) => {
       setGameState((prev) => {
@@ -550,6 +564,7 @@ export default function App() {
     setBuilderBaseRunning(false);
     setClanRunning(false);
     setGalleryRunning(false);
+    setWikiRunning(false);
     setGameMode('village');
     setScreen('home');
   };
@@ -887,14 +902,17 @@ export default function App() {
       builderBaseRunning={builderBaseRunning}
       clanRunning={clanRunning}
       galleryRunning={galleryRunning}
+      wikiRunning={wikiRunning}
       onLaunchGame={handleLaunchGame}
       onLaunchAction={handleLaunchAction}
       onLaunchClan={handleLaunchClan}
       onLaunchGallery={handleLaunchGallery}
+      onLaunchWiki={handleLaunchWiki}
       onCloseGame={handleCloseGame}
       onCloseBuilderBase={handleCloseBuilderBase}
       onCloseClan={handleCloseClan}
       onCloseGallery={handleCloseGallery}
+      onCloseWiki={handleCloseWiki}
       galleryCount={(gameState.battleGallery ?? []).length}
       onCloseAllApps={handleCloseAllApps}
       builderBaseSnapshot={{
@@ -1074,6 +1092,16 @@ export default function App() {
             sound.playOpenApp();
             setScreen('clan');
           }}
+          onClose={() => {
+            sound.playTap();
+            setScreen('home');
+          }}
+        />
+      }
+      wikiContent={
+        <StrategyWikiApp
+          state={gameState}
+          onOpenArmyDrawer={() => handleLaunchAction('army')}
           onClose={() => {
             sound.playTap();
             setScreen('home');

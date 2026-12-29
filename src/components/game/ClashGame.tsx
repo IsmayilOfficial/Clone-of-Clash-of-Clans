@@ -17,6 +17,7 @@ import {
   getBuilderCapacity,
   getBuildingBuildTime,
   getBuildingUpgradeCost,
+  getChampionStats,
   getClanCastleCapacity,
   getClanCastleHousingUsed,
   getClanCastleLevel,
@@ -56,6 +57,7 @@ import {
   QUEEN_SKINS,
   RESOURCE_POTION_DURATION_SEC,
   RESOURCE_POTION_MULTIPLIER,
+  ROYAL_CHAMPION_UNLOCK_TH,
   SEASON_PASS_GOLD_COST_GEMS,
   SEASON_PASS_TIERS,
   SIEGE_DEFS,
@@ -1325,6 +1327,32 @@ export function ClashGame({
     }));
     onLogActivity('army', 'Böyük Mühafiz gücləndi', `Yeni səviyyə: Sv. ${currentLv + 1}`);
     onNotify(`Böyük Mühafiz Sv. ${currentLv + 1} oldu!`);
+  };
+
+  const handleUpgradeChampion = () => {
+    const prev = stateRef.current;
+    const thLevel = getTownHallLevel(prev.buildings);
+    if (thLevel < ROYAL_CHAMPION_UNLOCK_TH) {
+      sound.playError();
+      onNotify(`Kral Çempionu üçün Town Hall ${ROYAL_CHAMPION_UNLOCK_TH} lazımdır!`);
+      return;
+    }
+    const currentLv = prev.championLevel || 1;
+    if (currentLv >= 8) return;
+    const cost = getChampionStats(currentLv).upgradeDarkElixir;
+    if (prev.darkElixir < cost) {
+      sound.playError();
+      onNotify('Qara Eliksirin çatmır!');
+      return;
+    }
+    sound.playChampionAbility();
+    setState((curr) => ({
+      ...curr,
+      darkElixir: curr.darkElixir - cost,
+      championLevel: (curr.championLevel || 1) + 1,
+    }));
+    onLogActivity('army', 'Kral Çempionu gücləndi', `Yeni səviyyə: Sv. ${currentLv + 1}`);
+    onNotify(`Kral Çempionu Sv. ${currentLv + 1} oldu!`);
   };
 
   const handleUnlockEquipment = (eqId: HeroEquipmentId) => {
@@ -3297,6 +3325,8 @@ export function ClashGame({
         kingLevel={state.kingLevel}
         queenLevel={state.queenLevel}
         wardenLevel={state.wardenLevel || 1}
+        championLevel={state.championLevel || 1}
+        townHallLevel={getTownHallLevel(state.buildings)}
         kingSkin={state.kingSkin || 'classic'}
         queenSkin={state.queenSkin || 'classic'}
         equipmentLevels={state.equipmentLevels}
@@ -3508,6 +3538,7 @@ export function ClashGame({
           kingLevel={state.kingLevel}
           queenLevel={state.queenLevel}
           wardenLevel={state.wardenLevel || 1}
+          championLevel={state.championLevel || 1}
           kingSkin={state.kingSkin || 'classic'}
           queenSkin={state.queenSkin || 'classic'}
           unlockedKingSkins={state.unlockedKingSkins || ['classic']}
@@ -3545,6 +3576,7 @@ export function ClashGame({
           onUpgradeKing={handleUpgradeKing}
           onUpgradeQueen={handleUpgradeQueen}
           onUpgradeWarden={handleUpgradeWarden}
+          onUpgradeChampion={handleUpgradeChampion}
           onSelectKingSkin={handleSelectKingSkin}
           onSelectQueenSkin={handleSelectQueenSkin}
           onUnlockEquipment={handleUnlockEquipment}

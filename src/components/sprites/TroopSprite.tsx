@@ -7,6 +7,7 @@ interface TroopSpriteProps {
     | 'king'
     | 'queen'
     | 'warden'
+    | 'champion'
     | 'skeleton'
     | 'bat'
     | 'battle_machine'
@@ -589,6 +590,44 @@ export function TroopSprite({
           <polygon points="30,10 36,2 42,10" fill="#facc15" stroke="#78350f" strokeWidth="1.4" />
           <circle cx="32.5" cy="20" r="1.7" fill="#0f172a" />
           <circle cx="39.5" cy="20" r="1.7" fill="#0f172a" />
+        </svg>
+      );
+
+    case 'champion':
+      return (
+        <svg viewBox="0 0 72 72" className={className} style={{ transform }} aria-hidden="true">
+          <ellipse cx="36" cy="63" rx="18" ry="6" fill="#0f172a" opacity="0.38" />
+          {(abilityActive || heroLevel >= 4) && (
+            <ellipse
+              cx="36"
+              cy="59"
+              rx="23"
+              ry="7.5"
+              fill="none"
+              stroke={abilityActive ? '#38bdf8' : '#fbbf24'}
+              strokeWidth="2.4"
+              opacity="0.88"
+            />
+          )}
+          {/* Flowing Turquoise Royal Cape */}
+          <path d="M18 57 L24 27 L48 27 L54 57 Z" fill="#0f766e" stroke="#042f2e" strokeWidth="2.2" strokeLinejoin="round" />
+          {/* Royal Armor Tunic */}
+          <path d="M25 56 L27 29 L45 29 L47 56 Z" fill="#1d4ed8" stroke="#1e1b4b" strokeWidth="2.2" />
+          <rect x="30" y="31" width="12" height="22" rx="2" fill="#f59e0b" opacity="0.9" />
+          {/* Glowing Electric Spear */}
+          <line x1="56" y1="58" x2="58" y2="11" stroke="#78350f" strokeWidth="3.8" strokeLinecap="round" />
+          <polygon points="58,2 52,16 64,16" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.6" />
+          {/* Seeking Royal Shield */}
+          <circle cx="17" cy="41" r="11.5" fill="#0284c7" stroke="#fbbf24" strokeWidth="3" />
+          <circle cx="17" cy="41" r="6" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.5" />
+          <polygon points="17,35 20,41 17,47 14,41" fill="#fef08a" />
+          {/* Face & Braids */}
+          <circle cx="36" cy="22" r="9.5" fill="#b45309" stroke="#451a03" strokeWidth="2" />
+          {/* Plumed Cobalt & Gold Helm */}
+          <path d="M25 19 Q28 7 36 7 Q44 7 47 19 L43 22 L29 22 Z" fill="#1e40af" stroke="#fbbf24" strokeWidth="2" />
+          <path d="M36 7 Q42 0 48 5 Q44 11 36 10 Z" fill="#38bdf8" stroke="#0284c7" strokeWidth="1.4" />
+          <circle cx="33" cy="22" r="1.6" fill="#ffffff" />
+          <circle cx="39" cy="22" r="1.6" fill="#ffffff" />
         </svg>
       );
 

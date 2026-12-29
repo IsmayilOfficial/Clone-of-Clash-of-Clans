@@ -77,6 +77,16 @@ export function BuildingSprite({
               <polygon points="87,54 96,36 105,54" fill={trimGold} stroke="#1f2937" strokeWidth="2" />
             </>
           )}
+          {/* Giga Inferno Weaponized Spire for TH >= 6 */}
+          {level >= 6 && (
+            <g>
+              <rect x="44" y="13" width="32" height="12" rx="4" fill="#1e293b" stroke="#fbbf24" strokeWidth="2" />
+              <polygon points="48,14 60,1 72,14" fill="#f59e0b" stroke="#451a03" strokeWidth="1.8" />
+              <circle cx="60" cy="14" r="7" fill="#ef4444" opacity="0.4" />
+              <circle cx="60" cy="14" r="4.5" fill="#fef08a" stroke="#dc2626" strokeWidth="2" />
+              <circle cx="60" cy="14" r="2" fill="#ffffff" />
+            </g>
+          )}
         </svg>
       );
 
@@ -710,6 +720,37 @@ export function BuildingSprite({
           <polygon points="46,35 54,35 50,44" fill="#f59e0b" stroke="#451a03" strokeWidth="1.5" />
           <circle cx="45" cy="33" r="1.8" fill="#0284c7" />
           <circle cx="55" cy="33" r="1.8" fill="#0284c7" />
+        </svg>
+      );
+
+    case 'scattershot':
+      return (
+        <svg viewBox="0 0 100 100" className={className} aria-hidden="true">
+          <ellipse cx="50" cy="84" rx="40" ry="12" fill="#102112" opacity="0.54" />
+          {/* Heavy reinforced base */}
+          <polygon
+            points="14,76 22,50 78,50 86,76 74,84 26,84"
+            fill="#334155"
+            stroke="#0f172a"
+            strokeWidth="2.6"
+            strokeLinejoin="round"
+          />
+          <rect x="20" y="64" width="60" height="11" rx="3" fill="#1e293b" stroke="#f59e0b" strokeWidth="1.6" />
+          {/* Corner crimson armor plates */}
+          <polygon points="14,74 22,56 30,74" fill="#991b1b" stroke="#0f172a" strokeWidth="1.8" />
+          <polygon points="86,74 78,56 70,74" fill="#991b1b" stroke="#0f172a" strokeWidth="1.8" />
+          {/* Molten stone magazine */}
+          <ellipse cx="50" cy="54" rx="22" ry="12" fill="#451a03" stroke="#d97706" strokeWidth="2.2" />
+          <circle cx="41" cy="52" r="5.5" fill="#f97316" stroke="#451a03" strokeWidth="1.6" />
+          <circle cx="59" cy="52" r="5.5" fill="#f97316" stroke="#451a03" strokeWidth="1.6" />
+          <circle cx="50" cy="48" r="6" fill="#fef08a" stroke="#ea580c" strokeWidth="1.8" />
+          {/* Rotating heavy catapult launcher */}
+          <g transform={`rotate(${aimAngle * 0.25} 50 44)`}>
+            <rect x="34" y="20" width="32" height="28" rx="6" fill="#1e293b" stroke="#0f172a" strokeWidth="2.4" />
+            <rect x="38" y="12" width="24" height="16" rx="4" fill="#b91c1c" stroke="#450a0a" strokeWidth="2" />
+            <rect x="43" y="16" width="14" height="22" rx="3" fill="#f59e0b" opacity="0.85" />
+            <circle cx="50" cy="24" r="5.5" fill="#fef08a" stroke="#dc2626" strokeWidth="2" />
+          </g>
         </svg>
       );
 

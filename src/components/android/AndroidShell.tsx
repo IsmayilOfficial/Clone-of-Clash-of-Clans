@@ -4,6 +4,8 @@ import {
   BatteryCharging,
   BatteryFull,
   Bell,
+  BookOpen,
+  Calculator,
   ChevronDown,
   ChevronLeft,
   Circle,
@@ -186,6 +188,9 @@ interface AndroidShellProps {
   onLaunchGallery: () => void;
   onCloseGallery: () => void;
   galleryCount: number;
+  wikiRunning: boolean;
+  onLaunchWiki: () => void;
+  onCloseWiki: () => void;
   onBackPress: () => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -237,6 +242,7 @@ interface AndroidShellProps {
   clanContent: ReactNode;
   builderBaseContent: ReactNode;
   galleryContent: ReactNode;
+  wikiContent: ReactNode;
   children: ReactNode;
 }
 
@@ -259,6 +265,9 @@ export function AndroidShell({
   onLaunchGallery,
   onCloseGallery,
   galleryCount,
+  wikiRunning,
+  onLaunchWiki,
+  onCloseWiki,
   onBackPress,
   muted,
   onToggleMute,
@@ -310,6 +319,7 @@ export function AndroidShell({
   clanContent,
   builderBaseContent,
   galleryContent,
+  wikiContent,
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
@@ -369,7 +379,7 @@ export function AndroidShell({
       onScreenChange(gameRunning ? 'game' : 'home');
       return;
     }
-    if (screen === 'clan' || screen === 'builder_base' || screen === 'gallery') {
+    if (screen === 'clan' || screen === 'builder_base' || screen === 'gallery' || screen === 'wiki') {
       onScreenChange('home');
       return;
     }
@@ -444,6 +454,12 @@ export function AndroidShell({
             <>
               <span className="text-neutral-600" aria-hidden="true">·</span>
               <span className="text-fuchsia-300 font-medium truncate max-w-[140px]">Qalereya</span>
+            </>
+          )}
+          {screen === 'wiki' && (
+            <>
+              <span className="text-neutral-600" aria-hidden="true">·</span>
+              <span className="text-cyan-300 font-medium truncate max-w-[160px]">Taktika &amp; Bələdçi</span>
             </>
           )}
         </div>
@@ -1192,8 +1208,8 @@ export function AndroidShell({
               />
             </div>
 
-            <div className="relative z-10 flex flex-col items-center my-auto pt-3">
-              <div className="flex items-start justify-center gap-5 sm:gap-10">
+            <div className="relative z-10 flex flex-col items-center my-auto pt-3 w-full">
+              <div className="flex flex-wrap items-start justify-center gap-4 sm:gap-8">
                 <button
                   type="button"
                   onClick={onLaunchGame}
@@ -1273,16 +1289,32 @@ export function AndroidShell({
                     Qalereya
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchWiki}
+                  className="group flex flex-col items-center gap-2 cursor-pointer"
+                >
+                  <div className="relative w-18 h-18 sm:w-24 sm:h-24 rounded-[22px] sm:rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-cyan-300/35 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-cyan-500 via-sky-700 to-slate-900 flex items-center justify-center">
+                    <BookOpen className="w-8 h-8 sm:w-11 sm:h-11 text-cyan-100 drop-shadow-md" />
+                    <span className="absolute bottom-1.5 right-1.5 w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-amber-400 text-neutral-950 flex items-center justify-center shadow">
+                      <Calculator className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    </span>
+                  </div>
+                  <span className="font-display text-xs sm:text-base font-bold text-white drop-shadow">
+                    Bələdçi
+                  </span>
+                </button>
               </div>
               <p className="mt-2.5 text-xs text-white/80 drop-shadow text-center">
                 {snapshot.pendingLoot > 0
                   ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
-                  : 'Oyunu, Gecə Kəndini, Klanı və ya Döyüş Qalereyasını açmaq üçün toxun'}
+                  : 'Oyunu, Gecə Kəndini, Klanı, Qalereyanı və ya Bələdçini açmaq üçün toxun'}
               </p>
             </div>
 
             <div className="relative z-10 text-xs text-white/70">
-              Yüngül Android Emulator · Clash of Clans, Gecə Kəndi, Klan və Qalereya
+              Yüngül Android Emulator · Clash of Clans, Gecə Kəndi, Klan, Qalereya və Bələdçi
             </div>
 
             {widgetEditorOpen && (
@@ -1314,7 +1346,7 @@ export function AndroidShell({
             <div className="relative z-10 flex flex-col items-center w-full max-w-3xl max-h-full animate-pop-in">
               <div className="w-full flex items-center justify-between mb-4 px-1">
                 <h2 className="font-display text-lg font-bold text-white">Son tətbiqlər</h2>
-                {(gameRunning || builderBaseRunning || clanRunning || galleryRunning) && (
+                {(gameRunning || builderBaseRunning || clanRunning || galleryRunning || wikiRunning) && (
                   <button
                     type="button"
                     onClick={onCloseAllApps}
@@ -1326,7 +1358,7 @@ export function AndroidShell({
                 )}
               </div>
 
-              {gameRunning || builderBaseRunning || clanRunning || galleryRunning ? (
+              {gameRunning || builderBaseRunning || clanRunning || galleryRunning || wikiRunning ? (
                 <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-3.5 overflow-y-auto thin-scroll pb-2">
                   {gameRunning && (
                     <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
@@ -1491,6 +1523,43 @@ export function AndroidShell({
                       </button>
                     </div>
                   )}
+
+                  {wikiRunning && (
+                    <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-cyan-400/30 shadow-2xl">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-cyan-500 to-sky-700 flex items-center justify-center">
+                            <BookOpen className="w-3.5 h-3.5 text-white" />
+                          </div>
+                          <span className="text-sm font-semibold text-white">Taktika &amp; Bələdçi</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onCloseWiki}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Bağla
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onLaunchWiki}
+                        className="w-full text-left p-4 bg-gradient-to-br from-cyan-950/90 via-sky-950 to-neutral-900 hover:brightness-110 transition-all cursor-pointer"
+                      >
+                        <div className="text-[11px] text-cyan-300 font-medium mb-1 tabular-nums">
+                          Town Hall {snapshot.thLevel} · Ordu &amp; Zərər Analizi
+                        </div>
+                        <div className="font-display text-lg font-bold text-white mb-2">
+                          Bələdçi &amp; Kalkulyator
+                        </div>
+                        <p className="text-xs text-neutral-300 truncate">
+                          Əsgər statistikası, İldırım hesabı və ordu gücü planlayıcısı
+                        </p>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="w-full max-w-md rounded-2xl bg-neutral-900/80 border border-white/10 p-8 text-center">
@@ -1524,6 +1593,13 @@ export function AndroidShell({
                     >
                       Qalereya
                     </button>
+                    <button
+                      type="button"
+                      onClick={onLaunchWiki}
+                      className="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-neutral-950 text-xs font-bold cursor-pointer"
+                    >
+                      Bələdçi
+                    </button>
                   </div>
                 </div>
               )}
@@ -1546,6 +1622,12 @@ export function AndroidShell({
         {screen === 'gallery' && (
           <div className="h-full w-full">
             {galleryContent}
+          </div>
+        )}
+
+        {screen === 'wiki' && (
+          <div className="h-full w-full">
+            {wikiContent}
           </div>
         )}
 

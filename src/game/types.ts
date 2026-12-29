@@ -28,6 +28,7 @@ export type BuildingType =
   | 'workshop'
   | 'eagle_artillery'
   | 'bomb_tower'
+  | 'scattershot'
   | 'builder_hall'
   | 'double_cannon'
   | 'multi_mortar'
@@ -78,7 +79,7 @@ export interface HeroSkinDefinition<T extends string = string> {
   trailColor: string;
 }
 
-export type HeroId = 'king' | 'queen' | 'warden';
+export type HeroId = 'king' | 'queen' | 'warden' | 'champion';
 
 export type HeroEquipmentId =
   | 'vampstache'
@@ -86,7 +87,9 @@ export type HeroEquipmentId =
   | 'frozen_arrow'
   | 'healer_puppet'
   | 'eternal_orb'
-  | 'rage_gem';
+  | 'rage_gem'
+  | 'royal_gem'
+  | 'haste_vial';
 
 export type HeroPetId = 'lassi' | 'electro_owl' | 'phoenix';
 
@@ -369,6 +372,7 @@ export interface BattleReplayEvent {
     | 'king'
     | 'queen'
     | 'warden'
+    | 'champion'
     | 'skeleton'
     | 'bat'
     | 'battle_machine'
@@ -538,6 +542,7 @@ export interface GameState {
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
+  championLevel?: number;
   kingSkin?: KingSkinId;
   queenSkin?: QueenSkinId;
   unlockedKingSkins?: KingSkinId[];
@@ -604,7 +609,7 @@ export interface EnemyBaseTemplate {
   }>;
 }
 
-export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'gallery' | 'recents';
+export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'gallery' | 'wiki' | 'recents';
 
 export type LightingMode = 'auto' | 'day' | 'night';
 
@@ -680,6 +685,7 @@ export interface RaidUnitState {
     | 'king'
     | 'queen'
     | 'warden'
+    | 'champion'
     | 'skeleton'
     | 'bat'
     | 'battle_machine'
@@ -746,7 +752,7 @@ export interface ActiveSpellState {
 
 export interface ProjectileState {
   id: string;
-  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop' | 'artillery_shell' | 'log';
+  kind: 'cannonball' | 'arrow' | 'mortar' | 'fireball' | 'flame' | 'rocket' | 'arcane' | 'tesla' | 'warden_orb' | 'wind' | 'xbow_bolt' | 'bomb_drop' | 'artillery_shell' | 'log' | 'scatter_stone' | 'seeking_shield';
   fromX: number;
   fromY: number;
   toX: number;
@@ -764,6 +770,13 @@ export interface ExplosionState {
   size: number;
   color: string;
   createdAt: number;
+}
+
+export interface RaidDamageBreakdownItem {
+  category: 'troops' | 'heroes' | 'siege' | 'spells';
+  label: string;
+  damage: number;
+  color: string;
 }
 
 export interface RaidSummary {
@@ -789,6 +802,7 @@ export interface RaidSummary {
   raidMedalsEarned?: number;
   ccDeployed?: boolean;
   siegeUsed?: SiegeMachineType;
+  damageBreakdown?: RaidDamageBreakdownItem[];
 }
 
 export type ClanCapitalDistrictId = 'capital_peak' | 'barbarian_camp' | 'wizard_valley';

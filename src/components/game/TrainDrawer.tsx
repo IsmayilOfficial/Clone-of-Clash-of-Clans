@@ -28,6 +28,7 @@ import {
   formatNumber,
   getArmyCapacity,
   getArmyUsed,
+  getChampionStats,
   getGemCostForSeconds,
   getHeroEquipmentStats,
   getHeroPetStats,
@@ -51,6 +52,7 @@ import {
   MAX_SIEGE_CAPACITY,
   MAX_SPELLS_CAPACITY,
   QUEEN_SKINS,
+  ROYAL_CHAMPION_UNLOCK_TH,
   SIEGE_DEFS,
   SIEGE_ORDER,
   SPELL_DEFS,
@@ -88,6 +90,7 @@ interface TrainDrawerProps {
   kingLevel: number;
   queenLevel: number;
   wardenLevel: number;
+  championLevel?: number;
   kingSkin: KingSkinId;
   queenSkin: QueenSkinId;
   unlockedKingSkins: KingSkinId[];
@@ -121,6 +124,7 @@ interface TrainDrawerProps {
   onUpgradeKing: () => void;
   onUpgradeQueen: () => void;
   onUpgradeWarden: () => void;
+  onUpgradeChampion?: () => void;
   onSelectKingSkin: (skinId: KingSkinId) => void;
   onSelectQueenSkin: (skinId: QueenSkinId) => void;
   onUnlockEquipment?: (id: HeroEquipmentId) => void;
@@ -140,6 +144,7 @@ export function TrainDrawer({
   kingLevel,
   queenLevel,
   wardenLevel,
+  championLevel = 1,
   kingSkin,
   queenSkin,
   unlockedKingSkins,
@@ -173,6 +178,7 @@ export function TrainDrawer({
   onUpgradeKing,
   onUpgradeQueen,
   onUpgradeWarden,
+  onUpgradeChampion,
   onSelectKingSkin,
   onSelectQueenSkin,
   onUnlockEquipment,
@@ -227,6 +233,8 @@ export function TrainDrawer({
   const kingStats = getKingStats(kingLevel);
   const queenStats = getQueenStats(queenLevel);
   const wardenStats = getWardenStats(wardenLevel);
+  const championStats = getChampionStats(championLevel);
+  const championUnlocked = thLevel >= ROYAL_CHAMPION_UNLOCK_TH;
   const kingTier = getHeroVisualTier(kingLevel);
   const queenTier = getHeroVisualTier(queenLevel);
   const activeKingSkinDef = KING_SKINS.find((s) => s.id === kingSkin) ?? KING_SKINS[0];
@@ -986,6 +994,58 @@ export function TrainDrawer({
                 )}
               </div>
 
+              {/* Royal Champion Hero Card */}
+              <div className="rounded-xl bg-gradient-to-r from-sky-500/20 via-neutral-800 to-teal-500/15 border border-sky-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="w-16 h-16 rounded-2xl bg-neutral-950/60 border border-sky-300/40 p-1 shrink-0 relative">
+                    <TroopSprite type="champion" heroLevel={championLevel} />
+                    {!championUnlocked && (
+                      <div className="absolute inset-0 rounded-2xl bg-neutral-950/65 flex items-center justify-center">
+                        <Lock className="w-5 h-5 text-sky-300" />
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-display text-lg font-bold text-white">Kral Çempionu</h3>
+                      <span className="text-xs font-bold text-sky-300 tabular-nums">
+                        {championUnlocked ? `Sv. ${championLevel}/8` : `TH ${ROYAL_CHAMPION_UNLOCK_TH} tələb olunur`}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-300 mt-0.5 tabular-nums">
+                      HP {championStats.hp} · Zərər {championStats.damage} · Bacarıq: Axan Qalxan
+                    </p>
+                    <p className="text-[11px] text-neutral-400 mt-1">
+                      Divarlardan tullanır və birbaşa müdafiə qüllələrini hədəfləyir; Axan Qalxan 4 qülləyə zərər vurub dondurur.
+                    </p>
+                  </div>
+                </div>
+
+                {!championUnlocked ? (
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-neutral-950/70 border border-white/10 text-xs font-bold text-neutral-400">
+                    <Lock className="w-3.5 h-3.5" />
+                    Town Hall {ROYAL_CHAMPION_UNLOCK_TH}+
+                  </span>
+                ) : championLevel < 8 ? (
+                  <button
+                    type="button"
+                    disabled={darkElixir < championStats.upgradeDarkElixir || !onUpgradeChampion}
+                    onClick={onUpgradeChampion}
+                    className={`flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold tabular-nums ${
+                      darkElixir >= championStats.upgradeDarkElixir
+                        ? 'bg-sky-400 hover:bg-sky-300 text-neutral-950 cursor-pointer'
+                        : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <ArrowUpCircle className="w-4 h-4" />
+                    <Flame className="w-3.5 h-3.5" />
+                    {formatNumber(championStats.upgradeDarkElixir)}
+                  </button>
+                ) : (
+                  <span className="text-xs font-bold text-emerald-300">Maksimum səviyyə</span>
+                )}
+              </div>
+
               {/* Laboratory Quick Launch Banner */}
               <div className="rounded-xl bg-gradient-to-r from-sky-500/20 via-neutral-800 to-fuchsia-500/15 border border-sky-400/35 p-4 flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -1031,14 +1091,16 @@ export function TrainDrawer({
               </div>
 
               {/* Active Hero Loadouts Summary */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {(['king', 'queen', 'warden'] as HeroId[]).map((heroId) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                {(['king', 'queen', 'warden', 'champion'] as HeroId[]).map((heroId) => {
                   const heroName =
                     heroId === 'king'
                       ? 'Barbar Kralı'
                       : heroId === 'queen'
                       ? 'Oxçu Kraliçası'
-                      : 'Böyük Mühafiz';
+                      : heroId === 'warden'
+                      ? 'Böyük Mühafiz'
+                      : 'Kral Çempionu';
                   const eqId = equippedEquipment[heroId] ?? null;
                   const petId = equippedPets[heroId] ?? null;
                   const eqDef = eqId ? HERO_EQUIPMENT_DEFS[eqId] : null;
@@ -1057,7 +1119,15 @@ export function TrainDrawer({
                         <TroopSprite
                           type={heroId}
                           skinId={heroId === 'king' ? kingSkin : heroId === 'queen' ? queenSkin : undefined}
-                          heroLevel={heroId === 'king' ? kingLevel : heroId === 'queen' ? queenLevel : 1}
+                          heroLevel={
+                            heroId === 'king'
+                              ? kingLevel
+                              : heroId === 'queen'
+                              ? queenLevel
+                              : heroId === 'champion'
+                              ? championLevel
+                              : wardenLevel
+                          }
                         />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1093,7 +1163,13 @@ export function TrainDrawer({
                     const stats = getHeroEquipmentStats(eqId, lv);
                     const equipped = equippedEquipment[def.hero] === eqId;
                     const heroLabel =
-                      def.hero === 'king' ? 'Kral' : def.hero === 'queen' ? 'Kraliça' : 'Mühafiz';
+                      def.hero === 'king'
+                        ? 'Kral'
+                        : def.hero === 'queen'
+                        ? 'Kraliça'
+                        : def.hero === 'warden'
+                        ? 'Mühafiz'
+                        : 'Çempion';
                     const canAffordUnlock = heroOre >= def.unlockOreCost;
                     const canAffordUpgrade = lv < MAX_EQUIPMENT_LEVEL && heroOre >= stats.upgradeOreCost;
 
@@ -1210,7 +1286,7 @@ export function TrainDrawer({
                     const lv = petLevels[petId] || 1;
                     const stats = getHeroPetStats(petId, lv);
                     const assignedHero =
-                      (['king', 'queen', 'warden'] as HeroId[]).find((h) => equippedPets[h] === petId) ??
+                      (['king', 'queen', 'warden', 'champion'] as HeroId[]).find((h) => equippedPets[h] === petId) ??
                       null;
                     const canAffordUnlock = heroOre >= def.unlockOreCost;
                     const canAffordUpgrade = lv < MAX_EQUIPMENT_LEVEL && heroOre >= stats.upgradeOreCost;
@@ -1273,10 +1349,17 @@ export function TrainDrawer({
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            <div className="grid grid-cols-3 gap-1">
-                              {(['king', 'queen', 'warden'] as HeroId[]).map((h) => {
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1">
+                              {(['king', 'queen', 'warden', 'champion'] as HeroId[]).map((h) => {
                                 const active = assignedHero === h;
-                                const hLabel = h === 'king' ? 'Kral' : h === 'queen' ? 'Kraliça' : 'Mühafiz';
+                                const hLabel =
+                                  h === 'king'
+                                    ? 'Kral'
+                                    : h === 'queen'
+                                    ? 'Kraliça'
+                                    : h === 'warden'
+                                    ? 'Mühafiz'
+                                    : 'Çempion';
                                 return (
                                   <button
                                     key={h}

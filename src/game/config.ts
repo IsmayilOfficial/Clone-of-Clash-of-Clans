@@ -57,7 +57,7 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
   town_hall: {
     type: 'town_hall',
     name: 'Town Hall',
-    shortDesc: 'Kəndin ürəyi. Səviyyəsi yeni binalar, əsgərlər və güclü müdafiə açır.',
+    shortDesc: 'Kəndin ürəyi. TH 6+ səviyyəsində Giga Cəhənnəm silahı ilə müdafiə olunur.',
     category: 'core',
     width: 2,
     height: 2,
@@ -629,6 +629,28 @@ export const BUILDING_DEFS: Record<BuildingType, BuildingDefinition> = {
     splashRadius: 1.4,
     canTargetAir: true,
     unlockTH: 5,
+  },
+  scattershot: {
+    type: 'scattershot',
+    name: 'Daşatan Qüllə',
+    shortDesc: 'Hava və yer qoşunlarına parçalanan ağır qaya mərmiləri atan son səviyyə müdafiəsi.',
+    category: 'defense',
+    width: 2,
+    height: 2,
+    costResource: 'gold',
+    baseCost: 4200,
+    costMultiplier: 1.55,
+    baseBuildTime: 13,
+    baseHp: 940,
+    hpPerLevel: 210,
+    maxLevel: 5,
+    maxCountByTH: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 1, 7: 2, 8: 2 },
+    damage: 88,
+    range: 4.8,
+    fireInterval: 2.45,
+    splashRadius: 1.65,
+    canTargetAir: true,
+    unlockTH: 6,
   },
   builder_hall: {
     type: 'builder_hall',
@@ -1686,6 +1708,44 @@ export function getWardenAbilityStats(level: number) {
   };
 }
 
+export const ROYAL_CHAMPION_UNLOCK_TH = 6;
+
+export function getChampionStats(level: number) {
+  return {
+    hp: 540 + (level - 1) * 115,
+    damage: 64 + (level - 1) * 16,
+    range: 2.25,
+    speed: 1.55,
+    attackInterval: 0.85,
+    upgradeDarkElixir: Math.round((450 * Math.pow(1.44, level - 1)) / 25) * 25,
+  };
+}
+
+export function getChampionAbilityStats(level: number) {
+  return {
+    name: 'Axan Qalxan',
+    shieldDamage: 240 + (level - 1) * 55,
+    maxTargets: 4,
+    heal: 185 + (level - 1) * 40,
+    stunSec: 1.1,
+  };
+}
+
+export function getTownHallGigaStats(thLevel: number) {
+  if (thLevel < 6) {
+    return { active: false, beams: 0, damagePerTick: 0, range: 0, deathBurstDamage: 0, deathBurstRadius: 0 };
+  }
+  const tier = thLevel - 5; // 1 for TH6, 2 for TH7, 3 for TH8
+  return {
+    active: true,
+    beams: tier >= 2 ? 4 : 3,
+    damagePerTick: 34 + (tier - 1) * 14,
+    range: 4.2 + (tier - 1) * 0.25,
+    deathBurstDamage: 210 + (tier - 1) * 85,
+    deathBurstRadius: 2.45,
+  };
+}
+
 export const MAX_EQUIPMENT_LEVEL = 5;
 
 export const HERO_EQUIPMENT_DEFS: Record<HeroEquipmentId, HeroEquipmentDefinition> = {
@@ -1773,6 +1833,34 @@ export const HERO_EQUIPMENT_DEFS: Record<HeroEquipmentId, HeroEquipmentDefinitio
     dmgPerLevel: 5,
     accentColor: '#e879f9',
   },
+  royal_gem: {
+    id: 'royal_gem',
+    hero: 'champion',
+    name: 'Kral Cəvahiri',
+    shortDesc: 'Kral Çempionunun canını kəskin artırır və bacarıq şəfasını gücləndirir.',
+    effectSummary: '+150 HP (+40/sv) · Hər zərbədə +14 HP şəfa',
+    sourceHint: 'TH 6+ və ya 50 Filiz',
+    unlockOreCost: 50,
+    baseHpBonus: 150,
+    hpPerLevel: 40,
+    baseDmgBonus: 14,
+    dmgPerLevel: 5,
+    accentColor: '#38bdf8',
+  },
+  haste_vial: {
+    id: 'haste_vial',
+    hero: 'champion',
+    name: 'Sürət Şüşəsi',
+    shortDesc: 'Çempionun nizə atış sürətini və hərəkət çevikliyini artırır.',
+    effectSummary: 'Axan Qalxan sonrası +35% hücum sürəti',
+    sourceHint: 'TH 6+ və ya 55 Filiz',
+    unlockOreCost: 55,
+    baseHpBonus: 85,
+    hpPerLevel: 24,
+    baseDmgBonus: 22,
+    dmgPerLevel: 7,
+    accentColor: '#fb7185',
+  },
 };
 
 export const HERO_EQUIPMENT_ORDER: HeroEquipmentId[] = [
@@ -1782,6 +1870,8 @@ export const HERO_EQUIPMENT_ORDER: HeroEquipmentId[] = [
   'healer_puppet',
   'eternal_orb',
   'rage_gem',
+  'royal_gem',
+  'haste_vial',
 ];
 
 export const HERO_PET_DEFS: Record<HeroPetId, HeroPetDefinition> = {
@@ -1854,7 +1944,12 @@ export function getHeroEquipmentStats(id: HeroEquipmentId, level = 1) {
   return {
     hpBonus: def.baseHpBonus + (lv - 1) * def.hpPerLevel,
     dmgBonus: def.baseDmgBonus + (lv - 1) * def.dmgPerLevel,
-    lifestealPerHit: id === 'vampstache' ? 18 + (lv - 1) * 5 : 0,
+    lifestealPerHit:
+      id === 'vampstache'
+        ? 18 + (lv - 1) * 5
+        : id === 'royal_gem'
+        ? 14 + (lv - 1) * 4
+        : 0,
     spikyBurstDmg: id === 'spiky_ball' ? 220 + (lv - 1) * 45 : 0,
     freezeOnHitSec: id === 'frozen_arrow' ? Number((1.6 + (lv - 1) * 0.2).toFixed(1)) : 0,
     regenPerSec: id === 'healer_puppet' ? 14 + (lv - 1) * 4 : 0,
@@ -1896,11 +1991,14 @@ export function createInitialHeroGearState(): {
       healer_puppet: 1,
       eternal_orb: 1,
       rage_gem: 1,
+      royal_gem: 1,
+      haste_vial: 1,
     },
     equippedEquipment: {
       king: 'vampstache',
       queen: null,
       warden: null,
+      champion: null,
     },
     unlockedPets: [],
     petLevels: {
@@ -1912,6 +2010,7 @@ export function createInitialHeroGearState(): {
       king: null,
       queen: null,
       warden: null,
+      champion: null,
     },
   };
 }
@@ -2543,6 +2642,7 @@ export function createInitialGameState(): GameState {
     kingLevel: 1,
     queenLevel: 1,
     wardenLevel: 1,
+    championLevel: 1,
     kingSkin: 'classic',
     queenSkin: 'classic',
     unlockedKingSkins: ['classic'],
@@ -2721,6 +2821,47 @@ export const ENEMY_BASE_TEMPLATES: EnemyBaseTemplate[] = [
       { type: 'wall', level: 4, x: 7, y: 4 },
       { type: 'wall', level: 4, x: 5, y: 2 },
       { type: 'wall', level: 4, x: 6, y: 2 },
+    ],
+  },
+  {
+    id: 'obsidian_throne',
+    name: 'Obsidian Taxtı',
+    thLevel: 7,
+    difficultyLabel: 'Əfsanə',
+    rewardGold: 5200,
+    rewardElixir: 4400,
+    rewardTrophies: 54,
+    buildings: [
+      { type: 'town_hall', level: 7, x: 5, y: 3 },
+      { type: 'scattershot', level: 2, x: 3, y: 3 },
+      { type: 'eagle_artillery', level: 2, x: 8, y: 3 },
+      { type: 'clan_castle', level: 4, x: 5, y: 1 },
+      { type: 'inferno_tower', level: 2, x: 4, y: 5, infernoMode: 'multi' },
+      { type: 'inferno_tower', level: 2, x: 7, y: 5, infernoMode: 'single' },
+      { type: 'x_bow', level: 2, x: 3, y: 2, xbowMode: 'air_ground' },
+      { type: 'x_bow', level: 2, x: 8, y: 2, xbowMode: 'ground' },
+      { type: 'air_defense', level: 3, x: 4, y: 1 },
+      { type: 'air_defense', level: 3, x: 7, y: 1 },
+      { type: 'wizard_tower', level: 3, x: 2, y: 5 },
+      { type: 'bomb_tower', level: 2, x: 9, y: 5 },
+      { type: 'cannon', level: 5, x: 2, y: 3 },
+      { type: 'archer_tower', level: 4, x: 9, y: 2 },
+      { type: 'air_sweeper', level: 2, x: 7, y: 3 },
+      { type: 'hidden_tesla', level: 3, x: 5, y: 5 },
+      { type: 'hidden_tesla', level: 3, x: 6, y: 5 },
+      { type: 'seeking_air_mine', level: 2, x: 3, y: 1 },
+      { type: 'gold_storage', level: 5, x: 2, y: 2 },
+      { type: 'elixir_storage', level: 5, x: 9, y: 4 },
+      { type: 'gold_mine', level: 5, x: 1, y: 4 },
+      { type: 'elixir_collector', level: 5, x: 10, y: 3 },
+      { type: 'wall', level: 5, x: 4, y: 2 },
+      { type: 'wall', level: 5, x: 5, y: 2 },
+      { type: 'wall', level: 5, x: 6, y: 2 },
+      { type: 'wall', level: 5, x: 7, y: 2 },
+      { type: 'wall', level: 5, x: 4, y: 3 },
+      { type: 'wall', level: 5, x: 4, y: 4 },
+      { type: 'wall', level: 5, x: 7, y: 4 },
+      { type: 'wall', level: 5, x: 5, y: 5 },
     ],
   },
 ];

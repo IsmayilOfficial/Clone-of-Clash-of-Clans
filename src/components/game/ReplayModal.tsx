@@ -345,7 +345,10 @@ export function ReplayModal({
                 style={{
                   left: `${(u.x / GRID_COLS) * 100}%`,
                   top: `${(u.y / GRID_ROWS) * 100}%`,
-                  width: u.type === 'king' || u.type === 'queen' ? '6.4%' : '4.4%',
+                  width:
+                    u.type === 'king' || u.type === 'queen' || u.type === 'warden' || u.type === 'champion'
+                      ? '6.4%'
+                      : '4.4%',
                   aspectRatio: '1 / 1',
                 }}
               >

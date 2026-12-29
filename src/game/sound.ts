@@ -365,6 +365,19 @@ class SoundEngine {
     this.tone(659.25, 1046.5, 0.5, 'sine', 0.06, 0.12);
   }
 
+  playChampionAbility() {
+    this.tone(440, 880, 0.16, 'triangle', 0.08, 0);
+    this.tone(659.25, 1318.5, 0.22, 'sine', 0.075, 0.07);
+    this.tone(987.77, 1567.98, 0.26, 'triangle', 0.065, 0.15);
+    this.noise(0.14, 2400, 0.05, 0.04);
+  }
+
+  playScattershot() {
+    this.tone(135, 42, 0.28, 'sawtooth', 0.095);
+    this.noise(0.24, 520, 0.09, 0.02);
+    this.tone(380, 180, 0.16, 'triangle', 0.05, 0.04);
+  }
+
   playExplosion() {
     this.noise(0.28, 300, 0.1);
     this.tone(110, 38, 0.3, 'sawtooth', 0.06);
