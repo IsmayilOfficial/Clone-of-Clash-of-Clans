@@ -3,11 +3,13 @@ import { AndroidShell } from './components/android/AndroidShell';
 import { ClanSocialApp } from './components/android/ClanSocialApp';
 import type { LockScreenTimerItem } from './components/android/LockScreen';
 import { PhotoGalleryApp } from './components/android/PhotoGalleryApp';
+import { ProfileLeagueApp } from './components/android/ProfileLeagueApp';
 import { StrategyWikiApp } from './components/android/StrategyWikiApp';
 import { BuilderBaseView } from './components/game/BuilderBaseView';
 import { ClashGame } from './components/game/ClashGame';
 import { ReplayModal } from './components/game/ReplayModal';
 import { generateClanReply } from './game/campaign';
+import { getUnclaimedLeagueRewardCount, TROPHY_LEAGUES } from './game/clanGames';
 import {
   BUILDING_DEFS,
   createInitialSiegeLevels,
@@ -27,6 +29,8 @@ import {
   getResourceCapacities,
   getTotalArmyCount,
   getTownHallLevel,
+  MAX_MAGIC_ITEM_STACK,
+  MAGIC_ITEM_DEFS,
   RESOURCE_POTION_MULTIPLIER,
   SIEGE_DEFS,
   SPELL_DEFS,
@@ -76,6 +80,7 @@ export default function App() {
   const [clanRunning, setClanRunning] = useState(false);
   const [galleryRunning, setGalleryRunning] = useState(false);
   const [wikiRunning, setWikiRunning] = useState(false);
+  const [profileRunning, setProfileRunning] = useState(false);
   const [gameMode, setGameMode] = useState<'village' | 'raid' | 'defense'>('village');
   const [backSignal, setBackSignal] = useState(0);
   const [openDrawerSignal, setOpenDrawerSignal] = useState<'quests' | 'army' | 'lab' | null>(null);
@@ -522,6 +527,76 @@ export default function App() {
     setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
   };
 
+  const handleLaunchProfile = () => {
+    sound.playOpenApp();
+    setProfileRunning(true);
+    setScreen('profile');
+  };
+
+  const handleCloseProfile = () => {
+    sound.playTap();
+    setProfileRunning(false);
+    setScreen((prev) => (prev === 'recents' ? 'recents' : 'home'));
+  };
+
+  const handleUpdateChiefName = useCallback(
+    (name: string) => {
+      sound.playTap();
+      setGameState((prev) => ({ ...prev, chiefName: name }));
+      notify('Başçı adı yeniləndi!');
+      logActivity('system', 'Başçı adı dəyişdirildi', name);
+    },
+    [logActivity, notify]
+  );
+
+  const handleClaimLeagueReward = useCallback(
+    (leagueId: string) => {
+      const prev = gameStateRef.current;
+      const league = TROPHY_LEAGUES.find((l) => l.id === leagueId);
+      if (!league || prev.trophies < league.minTrophies) return;
+      if ((prev.claimedLeagueRewards ?? []).includes(leagueId)) return;
+
+      sound.playVictory();
+      setGameState((curr) => {
+        const curClaimed = curr.claimedLeagueRewards ?? [];
+        if (curClaimed.includes(leagueId)) return curr;
+
+        const next: GameState = {
+          ...curr,
+          claimedLeagueRewards: [...curClaimed, leagueId],
+        };
+
+        if (league.rewardKind === 'gems') {
+          next.gems = curr.gems + (league.rewardAmount ?? 0);
+        } else if (league.rewardKind === 'ore') {
+          next.heroOre = (curr.heroOre ?? 0) + (league.rewardAmount ?? 0);
+        } else if (league.rewardKind === 'magic_item' && league.rewardMagicItem) {
+          const cap = MAGIC_ITEM_DEFS[league.rewardMagicItem]?.maxStack ?? MAX_MAGIC_ITEM_STACK;
+          next.magicItems = {
+            ...curr.magicItems,
+            [league.rewardMagicItem]: Math.min(
+              cap,
+              (curr.magicItems[league.rewardMagicItem] || 0) + (league.rewardMagicQty ?? 1)
+            ),
+          };
+        }
+        return next;
+      });
+
+      logActivity('magic', `${league.name} Mükafatı`, `${league.rewardLabel} alındı.`);
+      notify(`${league.name} mükafatı alındı: ${league.rewardLabel}!`);
+    },
+    [logActivity, notify]
+  );
+
+  const handleShareProfileToClan = useCallback(
+    (summaryText: string) => {
+      handleSendClanMessage(summaryText, 'text');
+      notify('Profil klan söhbətində paylaşıldı!');
+    },
+    [handleSendClanMessage, notify]
+  );
+
   const handleSaveBattlePhoto = useCallback(
     (card: BattlePhotoCard) => {
       setGameState((prev) => {
@@ -565,6 +640,7 @@ export default function App() {
     setClanRunning(false);
     setGalleryRunning(false);
     setWikiRunning(false);
+    setProfileRunning(false);
     setGameMode('village');
     setScreen('home');
   };
@@ -903,16 +979,20 @@ export default function App() {
       clanRunning={clanRunning}
       galleryRunning={galleryRunning}
       wikiRunning={wikiRunning}
+      profileRunning={profileRunning}
       onLaunchGame={handleLaunchGame}
       onLaunchAction={handleLaunchAction}
       onLaunchClan={handleLaunchClan}
       onLaunchGallery={handleLaunchGallery}
       onLaunchWiki={handleLaunchWiki}
+      onLaunchProfile={handleLaunchProfile}
       onCloseGame={handleCloseGame}
       onCloseBuilderBase={handleCloseBuilderBase}
       onCloseClan={handleCloseClan}
       onCloseGallery={handleCloseGallery}
       onCloseWiki={handleCloseWiki}
+      onCloseProfile={handleCloseProfile}
+      unclaimedLeagueRewardsCount={getUnclaimedLeagueRewardCount(gameState)}
       galleryCount={(gameState.battleGallery ?? []).length}
       onCloseAllApps={handleCloseAllApps}
       builderBaseSnapshot={{
@@ -1102,6 +1182,22 @@ export default function App() {
         <StrategyWikiApp
           state={gameState}
           onOpenArmyDrawer={() => handleLaunchAction('army')}
+          onClose={() => {
+            sound.playTap();
+            setScreen('home');
+          }}
+        />
+      }
+      profileContent={
+        <ProfileLeagueApp
+          state={gameState}
+          onUpdateChiefName={handleUpdateChiefName}
+          onClaimLeagueReward={handleClaimLeagueReward}
+          onShareProfileToClan={handleShareProfileToClan}
+          onOpenClanChat={() => {
+            sound.playOpenApp();
+            setScreen('clan');
+          }}
           onClose={() => {
             sound.playTap();
             setScreen('home');

@@ -128,7 +128,14 @@ export interface HeroPetDefinition {
   accentColor: string;
 }
 
-export type MagicItemType = 'book_of_building' | 'training_potion' | 'resource_potion';
+export type MagicItemType =
+  | 'book_of_building'
+  | 'book_of_heroes'
+  | 'training_potion'
+  | 'resource_potion'
+  | 'rune_of_gold'
+  | 'rune_of_elixir'
+  | 'wall_ring';
 
 export interface MagicItemDefinition {
   type: MagicItemType;
@@ -521,14 +528,48 @@ export interface SeasonPassState {
   pointsBySource?: Partial<Record<SeasonPointSource, number>>;
 }
 
+export type ClanGameMetric =
+  | 'stars'
+  | 'raids_won'
+  | 'spells_cast'
+  | 'upgrades'
+  | 'gold_loot'
+  | 'elixir_loot'
+  | 'troops_trained'
+  | 'obstacles';
+
+export interface ClanGameActiveChallenge {
+  id: string;
+  progress: number;
+  target: number;
+  completed: boolean;
+  startedAt: number;
+}
+
+export interface ClanGamesState {
+  seasonNumber: number;
+  personalPoints: number;
+  teamBonusPoints: number;
+  boardIds: string[];
+  activeChallenge: ClanGameActiveChallenge | null;
+  completedCount: number;
+  selectedTierRewards: Record<number, string>;
+  claimedTiers: number[];
+  bonusPickTier: number | null;
+  bonusPickRewardId: string | null;
+}
+
 export interface GameState {
   version: number;
+  chiefName?: string;
   gold: number;
   elixir: number;
   darkElixir: number;
   gems: number;
   warMedals: number;
   trophies: number;
+  bestDestructionPct?: number;
+  claimedLeagueRewards?: string[];
   buildings: BuildingInstance[];
   builderBase?: BuilderBaseState;
   obstacles: ObstacleInstance[];
@@ -566,6 +607,7 @@ export interface GameState {
   magicBoosts: MagicBoostState;
   seasonPass?: SeasonPassState;
   clanCapital?: ClanCapitalState;
+  clanGames?: ClanGamesState;
   clanCastleReinforcements: { troops: Record<string, number>; count: number; maxCount: number };
   clanCastleLoot: { gold: number; elixir: number };
   layouts: LayoutSlot[];
@@ -609,7 +651,7 @@ export interface EnemyBaseTemplate {
   }>;
 }
 
-export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'gallery' | 'wiki' | 'recents';
+export type AndroidScreen = 'home' | 'game' | 'clan' | 'builder_base' | 'gallery' | 'wiki' | 'profile' | 'recents';
 
 export type LightingMode = 'auto' | 'day' | 'night';
 

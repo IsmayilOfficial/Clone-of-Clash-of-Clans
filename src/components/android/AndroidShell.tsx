@@ -26,6 +26,7 @@ import {
   Sun,
   Swords,
   Trash2,
+  Trophy,
   Upload,
   Volume2,
   VolumeX,
@@ -191,6 +192,10 @@ interface AndroidShellProps {
   wikiRunning: boolean;
   onLaunchWiki: () => void;
   onCloseWiki: () => void;
+  profileRunning?: boolean;
+  onLaunchProfile?: () => void;
+  onCloseProfile?: () => void;
+  unclaimedLeagueRewardsCount?: number;
   onBackPress: () => void;
   muted: boolean;
   onToggleMute: () => void;
@@ -243,6 +248,7 @@ interface AndroidShellProps {
   builderBaseContent: ReactNode;
   galleryContent: ReactNode;
   wikiContent: ReactNode;
+  profileContent?: ReactNode;
   children: ReactNode;
 }
 
@@ -268,6 +274,10 @@ export function AndroidShell({
   wikiRunning,
   onLaunchWiki,
   onCloseWiki,
+  profileRunning = false,
+  onLaunchProfile,
+  onCloseProfile,
+  unclaimedLeagueRewardsCount = 0,
   onBackPress,
   muted,
   onToggleMute,
@@ -320,6 +330,7 @@ export function AndroidShell({
   builderBaseContent,
   galleryContent,
   wikiContent,
+  profileContent,
   children,
 }: AndroidShellProps) {
   const [now, setNow] = useState(() => new Date());
@@ -379,7 +390,7 @@ export function AndroidShell({
       onScreenChange(gameRunning ? 'game' : 'home');
       return;
     }
-    if (screen === 'clan' || screen === 'builder_base' || screen === 'gallery' || screen === 'wiki') {
+    if (screen === 'clan' || screen === 'builder_base' || screen === 'gallery' || screen === 'wiki' || screen === 'profile') {
       onScreenChange('home');
       return;
     }
@@ -460,6 +471,12 @@ export function AndroidShell({
             <>
               <span className="text-neutral-600" aria-hidden="true">·</span>
               <span className="text-cyan-300 font-medium truncate max-w-[160px]">Taktika &amp; Bələdçi</span>
+            </>
+          )}
+          {screen === 'profile' && (
+            <>
+              <span className="text-neutral-600" aria-hidden="true">·</span>
+              <span className="text-amber-300 font-medium truncate max-w-[160px]">Profil &amp; Kubok Liqası</span>
             </>
           )}
         </div>
@@ -1305,16 +1322,34 @@ export function AndroidShell({
                     Bələdçi
                   </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={onLaunchProfile}
+                  className="group flex flex-col items-center gap-2 cursor-pointer"
+                >
+                  <div className="relative w-18 h-18 sm:w-24 sm:h-24 rounded-[22px] sm:rounded-[24px] overflow-hidden shadow-2xl ring-2 ring-amber-400/40 transition-transform duration-200 group-hover:scale-105 group-active:scale-95 bg-gradient-to-br from-amber-500 via-orange-600 to-slate-900 flex items-center justify-center">
+                    <Trophy className="w-8 h-8 sm:w-11 sm:h-11 text-amber-100 drop-shadow-md" />
+                    {unclaimedLeagueRewardsCount > 0 && (
+                      <span className="absolute bottom-1.5 right-1.5 px-1.5 min-w-5 h-5 rounded-full bg-emerald-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center shadow tabular-nums">
+                        {unclaimedLeagueRewardsCount}
+                      </span>
+                    )}
+                  </div>
+                  <span className="font-display text-xs sm:text-base font-bold text-white drop-shadow">
+                    Profil
+                  </span>
+                </button>
               </div>
               <p className="mt-2.5 text-xs text-white/80 drop-shadow text-center">
                 {snapshot.pendingLoot > 0
                   ? `${formatNumber(snapshot.pendingLoot)} yığılmamış resurs gözləyir`
-                  : 'Oyunu, Gecə Kəndini, Klanı, Qalereyanı və ya Bələdçini açmaq üçün toxun'}
+                  : 'Oyunu, Klanı, Qalereyanı, Bələdçini və ya Profil tətbiqini açmaq üçün toxun'}
               </p>
             </div>
 
             <div className="relative z-10 text-xs text-white/70">
-              Yüngül Android Emulator · Clash of Clans, Gecə Kəndi, Klan, Qalereya və Bələdçi
+              Yüngül Android Emulator · Clash of Clans, Klan, Qalereya, Bələdçi və Profil Liqası
             </div>
 
             {widgetEditorOpen && (
@@ -1346,7 +1381,7 @@ export function AndroidShell({
             <div className="relative z-10 flex flex-col items-center w-full max-w-3xl max-h-full animate-pop-in">
               <div className="w-full flex items-center justify-between mb-4 px-1">
                 <h2 className="font-display text-lg font-bold text-white">Son tətbiqlər</h2>
-                {(gameRunning || builderBaseRunning || clanRunning || galleryRunning || wikiRunning) && (
+                {(gameRunning || builderBaseRunning || clanRunning || galleryRunning || wikiRunning || profileRunning) && (
                   <button
                     type="button"
                     onClick={onCloseAllApps}
@@ -1358,7 +1393,7 @@ export function AndroidShell({
                 )}
               </div>
 
-              {gameRunning || builderBaseRunning || clanRunning || galleryRunning || wikiRunning ? (
+              {gameRunning || builderBaseRunning || clanRunning || galleryRunning || wikiRunning || profileRunning ? (
                 <div className="w-full grid grid-cols-1 md:grid-cols-2 gap-3.5 overflow-y-auto thin-scroll pb-2">
                   {gameRunning && (
                     <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-white/15 shadow-2xl">
@@ -1560,6 +1595,43 @@ export function AndroidShell({
                       </button>
                     </div>
                   )}
+
+                  {profileRunning && (
+                    <div className="w-full rounded-2xl overflow-hidden bg-neutral-900 border border-amber-400/35 shadow-2xl">
+                      <div className="flex items-center justify-between px-4 py-2.5 bg-neutral-800/90 border-b border-white/10">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-6 h-6 rounded-md bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center">
+                            <Trophy className="w-3.5 h-3.5 text-neutral-950" />
+                          </div>
+                          <span className="text-sm font-semibold text-white">Profil &amp; Liqa</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={onCloseProfile}
+                          className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-white/10 text-xs font-medium text-neutral-300 hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                          Bağla
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={onLaunchProfile}
+                        className="w-full text-left p-4 bg-gradient-to-br from-amber-950/90 via-neutral-900 to-neutral-950 hover:brightness-110 transition-all cursor-pointer"
+                      >
+                        <div className="text-[11px] text-amber-300 font-medium mb-1 tabular-nums">
+                          {snapshot.trophies} Kubok · Town Hall {snapshot.thLevel}
+                        </div>
+                        <div className="font-display text-lg font-bold text-white mb-2">
+                          Başçı Profili &amp; Liqa
+                        </div>
+                        <p className="text-xs text-neutral-300 truncate">
+                          4 Qəhrəman vitrini, 8 pilləli Kubok Yolu və Əfsanə Liqası sıralaması
+                        </p>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="w-full max-w-md rounded-2xl bg-neutral-900/80 border border-white/10 p-8 text-center">
@@ -1600,6 +1672,13 @@ export function AndroidShell({
                     >
                       Bələdçi
                     </button>
+                    <button
+                      type="button"
+                      onClick={onLaunchProfile}
+                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:brightness-110 text-neutral-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      Profil
+                    </button>
                   </div>
                 </div>
               )}
@@ -1628,6 +1707,12 @@ export function AndroidShell({
         {screen === 'wiki' && (
           <div className="h-full w-full">
             {wikiContent}
+          </div>
+        )}
+
+        {screen === 'profile' && (
+          <div className="h-full w-full">
+            {profileContent}
           </div>
         )}
 

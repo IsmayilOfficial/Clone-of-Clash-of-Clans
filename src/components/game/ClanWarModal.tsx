@@ -145,6 +145,8 @@ export function ClanWarModal({
         return <Zap className="w-6 h-6" style={{ color: item.accent }} />;
       case 'resource_potion':
         return <TrendingUp className="w-6 h-6" style={{ color: item.accent }} />;
+      default:
+        return <Sparkles className="w-6 h-6" style={{ color: item.accent }} />;
     }
   };
 

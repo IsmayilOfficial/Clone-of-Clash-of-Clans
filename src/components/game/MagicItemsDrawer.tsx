@@ -1,9 +1,25 @@
-import { BookOpen, Clock, FlaskConical, Sparkles, TrendingUp, X, Zap } from 'lucide-react';
+import {
+  BookOpen,
+  Clock,
+  Coins,
+  Crown,
+  Droplet,
+  FlaskConical,
+  Shield,
+  Sparkles,
+  TrendingUp,
+  X,
+  Zap,
+} from 'lucide-react';
 import {
   BUILDING_DEFS,
   formatDuration,
+  formatNumber,
+  getResourceCapacities,
+  getTownHallLevel,
   MAGIC_ITEM_DEFS,
   MAGIC_ITEM_ORDER,
+  ROYAL_CHAMPION_UNLOCK_TH,
 } from '../../game/config';
 import type { GameState, MagicItemType } from '../../game/types';
 
@@ -37,16 +53,38 @@ export function MagicItemsDrawer({
     ? Math.max(0, (state.magicBoosts.resourceBoostEndsAt - nowMs) / 1000)
     : 0;
 
+  const { maxGold, maxElixir } = getResourceCapacities(state.buildings);
+  const thLevel = getTownHallLevel(state.buildings);
+  const upgradeableWallsCount = state.buildings.filter(
+    (b) => b.type === 'wall' && !b.buildEndsAt && b.level < BUILDING_DEFS.wall.maxLevel
+  ).length;
+  const heroCandidates: Array<{ name: string; lv: number }> = [
+    { name: 'Barbar Kralı', lv: state.kingLevel || 1 },
+    ...(thLevel >= 3 ? [{ name: 'Oxçu Kraliçası', lv: state.queenLevel || 1 }] : []),
+    ...(thLevel >= 5 ? [{ name: 'Böyük Mühafiz', lv: state.wardenLevel || 1 }] : []),
+    ...(thLevel >= ROYAL_CHAMPION_UNLOCK_TH ? [{ name: 'Kral Çempionu', lv: state.championLevel || 1 }] : []),
+  ].filter((h) => h.lv < 8);
+  const nextHeroTarget =
+    heroCandidates.length > 0 ? [...heroCandidates].sort((a, b) => a.lv - b.lv)[0] : null;
+
   const totalOwned = MAGIC_ITEM_ORDER.reduce((sum, t) => sum + (state.magicItems[t] || 0), 0);
 
   const renderIcon = (type: MagicItemType, accent: string) => {
     switch (type) {
       case 'book_of_building':
         return <BookOpen className="w-7 h-7" style={{ color: accent }} />;
+      case 'book_of_heroes':
+        return <Crown className="w-7 h-7" style={{ color: accent }} />;
       case 'training_potion':
         return <Zap className="w-7 h-7" style={{ color: accent }} />;
       case 'resource_potion':
         return <TrendingUp className="w-7 h-7" style={{ color: accent }} />;
+      case 'rune_of_gold':
+        return <Coins className="w-7 h-7" style={{ color: accent }} />;
+      case 'rune_of_elixir':
+        return <Droplet className="w-7 h-7" style={{ color: accent }} />;
+      case 'wall_ring':
+        return <Shield className="w-7 h-7" style={{ color: accent }} />;
     }
   };
 
@@ -140,6 +178,14 @@ export function MagicItemsDrawer({
                   statusLine = 'Aktiv bina tikintisi yoxdur';
                   disabled = true;
                 }
+              } else if (type === 'book_of_heroes') {
+                if (nextHeroTarget) {
+                  statusLine = `Hədəf: ${nextHeroTarget.name} (Sv.${nextHeroTarget.lv} → ${nextHeroTarget.lv + 1})`;
+                  buttonLabel = 'Qəhrəmanı Yüksəlt';
+                } else {
+                  statusLine = 'Bütün açıq qəhrəmanlar maksimumdur';
+                  disabled = true;
+                }
               } else if (type === 'training_potion') {
                 if (trainingRemSec > 0) {
                   statusLine = `Aktiv: ${formatDuration(trainingRemSec)} qalıb`;
@@ -155,6 +201,32 @@ export function MagicItemsDrawer({
                   buttonLabel = 'Uzat (+10 dəq)';
                 } else {
                   statusLine = `${collectorCount} mədən/toplayıcıya təsir edir`;
+                }
+              } else if (type === 'rune_of_gold') {
+                const gain = Math.max(0, maxGold - state.gold);
+                if (gain > 0) {
+                  statusLine = `+${formatNumber(gain)} Qızıl doldurur`;
+                  buttonLabel = 'Anbarı Doldur';
+                } else {
+                  statusLine = 'Qızıl anbarı artıq doludur';
+                  disabled = true;
+                }
+              } else if (type === 'rune_of_elixir') {
+                const gain = Math.max(0, maxElixir - state.elixir);
+                if (gain > 0) {
+                  statusLine = `+${formatNumber(gain)} Eliksir doldurur`;
+                  buttonLabel = 'Anbarı Doldur';
+                } else {
+                  statusLine = 'Eliksir anbarı artıq doludur';
+                  disabled = true;
+                }
+              } else if (type === 'wall_ring') {
+                if (upgradeableWallsCount > 0) {
+                  statusLine = `${upgradeableWallsCount} divar yüksəldilə bilər`;
+                  buttonLabel = '1 Divarı Yüksəlt';
+                } else {
+                  statusLine = 'Yüksəldiləcək divar yoxdur';
+                  disabled = true;
                 }
               }
 

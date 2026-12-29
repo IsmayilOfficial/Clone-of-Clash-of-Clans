@@ -1,4 +1,5 @@
 import { createInitialClanCapitalDistricts, createInitialClanCapitalState } from './clanCapital';
+import { createInitialClanGamesState } from './clanGames';
 import {
   createEmptyDailyQuests,
   createInitialArmy,
@@ -346,6 +347,23 @@ export function loadGameState(): { state: GameState; offlineCollectedMinutes: nu
               districtReplays: parsed.clanCapital.districtReplays ?? {},
             }
           : createInitialClanCapitalState(),
+        clanGames: parsed.clanGames
+          ? {
+              ...createInitialClanGamesState(),
+              ...parsed.clanGames,
+              boardIds:
+                Array.isArray(parsed.clanGames.boardIds) && parsed.clanGames.boardIds.length > 0
+                  ? parsed.clanGames.boardIds
+                  : createInitialClanGamesState().boardIds,
+              claimedTiers: Array.isArray(parsed.clanGames.claimedTiers)
+                ? parsed.clanGames.claimedTiers
+                : [],
+              selectedTierRewards: parsed.clanGames.selectedTierRewards ?? {},
+            }
+          : createInitialClanGamesState(),
+        chiefName: typeof parsed.chiefName === 'string' && parsed.chiefName.trim() ? parsed.chiefName : 'Başçı',
+        claimedLeagueRewards: Array.isArray(parsed.claimedLeagueRewards) ? parsed.claimedLeagueRewards : [],
+        bestDestructionPct: typeof parsed.bestDestructionPct === 'number' ? parsed.bestDestructionPct : 0,
         clanCastleReinforcements: parsed.clanCastleReinforcements
           ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
           : base.clanCastleReinforcements,
@@ -550,6 +568,23 @@ export function importSaveJson(raw: string): GameState | null {
             districtReplays: parsed.clanCapital.districtReplays ?? {},
           }
         : createInitialClanCapitalState(),
+      clanGames: parsed.clanGames
+        ? {
+            ...createInitialClanGamesState(),
+            ...parsed.clanGames,
+            boardIds:
+              Array.isArray(parsed.clanGames.boardIds) && parsed.clanGames.boardIds.length > 0
+                ? parsed.clanGames.boardIds
+                : createInitialClanGamesState().boardIds,
+            claimedTiers: Array.isArray(parsed.clanGames.claimedTiers)
+              ? parsed.clanGames.claimedTiers
+              : [],
+            selectedTierRewards: parsed.clanGames.selectedTierRewards ?? {},
+          }
+        : createInitialClanGamesState(),
+      chiefName: typeof parsed.chiefName === 'string' && parsed.chiefName.trim() ? parsed.chiefName : 'Başçı',
+      claimedLeagueRewards: Array.isArray(parsed.claimedLeagueRewards) ? parsed.claimedLeagueRewards : [],
+      bestDestructionPct: typeof parsed.bestDestructionPct === 'number' ? parsed.bestDestructionPct : 0,
       clanCastleReinforcements: parsed.clanCastleReinforcements
         ? { ...base.clanCastleReinforcements, ...parsed.clanCastleReinforcements }
         : base.clanCastleReinforcements,

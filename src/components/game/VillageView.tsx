@@ -114,9 +114,13 @@ interface VillageViewProps {
   onOpenLaboratory: () => void;
   onOpenMagicItems: () => void;
   onOpenQuests: () => void;
-  questAlertCount: number;
+  questAlertCount?: number;
   onOpenSeasonPass: () => void;
   seasonAlertCount: number;
+  onOpenClanGames?: () => void;
+  clanGamesAlertCount?: number;
+  onUpgradeNextAffordable?: () => void;
+  onUseWallRing?: (buildingId?: string) => void;
   onOpenWarLeague: () => void;
   warAlert: boolean;
   onOpenClanCapital: () => void;
@@ -162,9 +166,13 @@ export function VillageView({
   onOpenLaboratory,
   onOpenMagicItems,
   onOpenQuests,
-  questAlertCount,
+  questAlertCount = 0,
   onOpenSeasonPass,
   seasonAlertCount,
+  onOpenClanGames,
+  clanGamesAlertCount = 0,
+  onUpgradeNextAffordable,
+  onUseWallRing,
   onOpenWarLeague,
   warAlert,
   onOpenClanCapital,
@@ -213,12 +221,33 @@ export function VillageView({
     .filter((b) => b.type === 'dark_elixir_drill')
     .reduce((sum, b) => sum + Math.floor(b.storedResource), 0);
   const pendingTotal = pendingGold + pendingElixir + pendingDark;
-  const hasPendingLoot = pendingGold >= 5 || pendingElixir >= 5 || pendingDark >= 2;
+  const hasPendingLoot = pendingTotal > 0;
   const resourceBoostRemSec =
     state.magicBoosts.resourceBoostEndsAt && state.magicBoosts.resourceBoostEndsAt > nowMs
       ? (state.magicBoosts.resourceBoostEndsAt - nowMs) / 1000
       : 0;
   const resourcePotionCount = state.magicItems.resource_potion || 0;
+  const wallRingCount = state.magicItems.wall_ring || 0;
+
+  const upgradeableWalls = state.buildings
+    .filter((b) => b.type === 'wall' && !b.buildEndsAt && b.level < BUILDING_DEFS.wall.maxLevel)
+    .sort((a, b) => a.level - b.level);
+  const lowestWall = upgradeableWalls[0] ?? null;
+
+  const nextAffordableBuilding = (() => {
+    if (buildersBusy >= buildersTotal) return null;
+    const candidates = state.buildings
+      .filter((b) => b.type !== 'wall' && !b.buildEndsAt && b.level < BUILDING_DEFS[b.type].maxLevel)
+      .map((b) => {
+        const def = BUILDING_DEFS[b.type];
+        const cost = getBuildingUpgradeCost(b.type, b.level + 1);
+        const canAfford = def.costResource === 'gold' ? state.gold >= cost : state.elixir >= cost;
+        return { building: b, def, cost, canAfford };
+      })
+      .filter((item) => item.canAfford)
+      .sort((a, b) => a.building.level - b.building.level || a.cost - b.cost);
+    return candidates[0] ?? null;
+  })();
 
   const selectedBuilding: BuildingInstance | null = selectedBuildingId
     ? state.buildings.find((b) => b.id === selectedBuildingId) ?? null
@@ -1018,23 +1047,41 @@ export function VillageView({
                   return <span className="text-xs font-semibold text-emerald-300 px-2">Maksimum səviyyə</span>;
                 }
                 return (
-                  <button
-                    type="button"
-                    disabled={!canAfford || !hasBuilder}
-                    onClick={() => onUpgradeBuilding(selectedBuilding.id)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold tabular-nums transition-colors ${
-                      canAfford && hasBuilder
-                        ? 'bg-amber-500 hover:bg-amber-400 text-neutral-950 cursor-pointer'
-                        : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <ArrowUpCircle className="w-3.5 h-3.5" />
-                    {formatNumber(cost)} {def.costResource === 'gold' ? 'qızıl' : 'eliksir'}
-                    <span className="opacity-70 flex items-center gap-0.5">
-                      <Clock className="w-3 h-3" />
-                      {formatDuration(time)}
-                    </span>
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={!canAfford || !hasBuilder}
+                      onClick={() => onUpgradeBuilding(selectedBuilding.id)}
+                      className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold tabular-nums transition-colors ${
+                        canAfford && hasBuilder
+                          ? 'bg-amber-500 hover:bg-amber-400 text-neutral-950 cursor-pointer'
+                          : 'bg-neutral-700 text-neutral-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <ArrowUpCircle className="w-3.5 h-3.5" />
+                      {formatNumber(cost)} {def.costResource === 'gold' ? 'qızıl' : 'eliksir'}
+                      <span className="opacity-70 flex items-center gap-0.5">
+                        <Clock className="w-3 h-3" />
+                        {formatDuration(time)}
+                      </span>
+                    </button>
+                    {selectedBuilding.type === 'wall' && (
+                      <button
+                        type="button"
+                        disabled={wallRingCount <= 0}
+                        onClick={() => onUseWallRing?.(selectedBuilding.id)}
+                        className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold tabular-nums transition-colors ${
+                          wallRingCount > 0
+                            ? 'bg-orange-500 hover:bg-orange-400 text-neutral-950 cursor-pointer'
+                            : 'bg-neutral-800 text-neutral-500 cursor-not-allowed'
+                        }`}
+                        title="1 Divar Üzüyü ilə dərhal və pulsuz yüksəlt"
+                      >
+                        <Shield className="w-3.5 h-3.5" />
+                        Üzüklə (×{wallRingCount})
+                      </button>
+                    )}
+                  </div>
                 );
               })()}
 
@@ -1143,6 +1190,56 @@ export function VillageView({
         </div>
       )}
 
+      {/* Quick Builder & Wall Ring Helper Strip */}
+      {!selectedBuilding && !selectedObstacle && !placingType && !movingBuildingId && !wallPaintActive && (
+        <div className="relative z-20 flex items-center justify-center gap-2 px-3 py-1.5 bg-neutral-950/75 backdrop-blur-xs border-t border-white/5 text-xs flex-wrap">
+          {nextAffordableBuilding ? (
+            <button
+              type="button"
+              onClick={onUpgradeNextAffordable}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-amber-200 text-[11px] font-bold cursor-pointer transition-colors tabular-nums"
+              title="Bir toxunuşla ən münasib binanı dərhal inşaata ver"
+            >
+              <Hammer className="w-3.5 h-3.5 text-amber-300" />
+              <span>Növbəti İnşaat: {nextAffordableBuilding.def.name} Sv.{nextAffordableBuilding.building.level + 1}</span>
+              <span className="opacity-80">
+                ({formatNumber(nextAffordableBuilding.cost)} {nextAffordableBuilding.def.costResource === 'gold' ? 'qızıl' : 'eliksir'})
+              </span>
+            </button>
+          ) : buildersBusy < buildersTotal ? (
+            <span className="text-[11px] text-neutral-400 font-medium">
+              İnşaatçı hazırdır ({buildersTotal - buildersBusy} boş)
+            </span>
+          ) : (
+            <span className="text-[11px] text-amber-300 font-medium">
+              Bütün inşaatçılar məşğuldur ({buildersBusy}/{buildersTotal})
+            </span>
+          )}
+
+          {lowestWall && (
+            <button
+              type="button"
+              onClick={() => onUseWallRing?.(lowestWall.id)}
+              disabled={wallRingCount <= 0}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-colors tabular-nums ${
+                wallRingCount > 0
+                  ? 'bg-orange-500/20 hover:bg-orange-500/30 border-orange-400/50 text-orange-200 cursor-pointer'
+                  : 'bg-neutral-800/40 border-white/10 text-neutral-500 cursor-not-allowed'
+              }`}
+              title={
+                wallRingCount > 0
+                  ? `1 Divar Üzüyü ilə ən aşağı divarı (Sv.${lowestWall.level}) pulsuz yüksəlt`
+                  : 'Divar Üzüyün yoxdur (Klan Oyunları və ya Liqadan qazan)'
+              }
+            >
+              <Shield className="w-3.5 h-3.5 text-orange-400" />
+              <span>Divar Üzüyü: Sv.{lowestWall.level + 1}</span>
+              <span className="font-extrabold text-orange-300">×{wallRingCount}</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Bottom Action Dock */}
       <div className="relative z-20 flex items-center justify-center gap-2 sm:gap-3 px-2 sm:px-5 py-2.5 bg-neutral-950/85 backdrop-blur-md border-t border-white/10 overflow-x-auto">
         <button
@@ -1199,6 +1296,20 @@ export function VillageView({
           {seasonAlertCount > 0 && (
             <span className="ml-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-emerald-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
               {seasonAlertCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenClanGames}
+          className="relative flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600/20 to-teal-600/20 hover:from-emerald-600/30 hover:to-teal-600/30 border border-emerald-400/40 text-emerald-100 text-xs sm:text-sm font-bold transition-transform active:scale-95 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <Trophy className="w-4 h-4 text-emerald-300" />
+          Oyunlar
+          {clanGamesAlertCount > 0 && (
+            <span className="ml-0.5 min-w-4.5 h-4.5 px-1 rounded-full bg-amber-400 text-neutral-950 text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+              {clanGamesAlertCount}
             </span>
           )}
         </button>

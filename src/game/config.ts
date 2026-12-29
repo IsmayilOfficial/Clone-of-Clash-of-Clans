@@ -39,6 +39,7 @@ import type {
 } from './types';
 import { createInitialClanChat } from './campaign';
 import { createInitialClanCapitalState } from './clanCapital';
+import { createInitialClanGamesState } from './clanGames';
 import { createInitialWarLeagueState } from './warLeague';
 
 export const GRID_COLS = 12;
@@ -1356,6 +1357,7 @@ export const SIEGE_ORDER: SiegeMachineType[] = [
 ];
 
 export const MAX_MAGIC_ITEM_STACK = 5;
+export const MAX_WALL_RING_STACK = 10;
 export const TRAINING_POTION_DURATION_SEC = 600; // 10 minutes
 export const RESOURCE_POTION_DURATION_SEC = 600; // 10 minutes
 export const TRAINING_POTION_MULTIPLIER = 4;
@@ -1368,6 +1370,15 @@ export const MAGIC_ITEM_DEFS: Record<MagicItemType, MagicItemDefinition> = {
     shortDesc: 'Aktiv olan bir bina tikintisini və ya təkmilləşdirməsini dərhal tamamlayır.',
     effectLabel: 'Ani tamamlama',
     accent: '#f59e0b',
+    durationSec: 0,
+    maxStack: MAX_MAGIC_ITEM_STACK,
+  },
+  book_of_heroes: {
+    type: 'book_of_heroes',
+    name: 'Qəhrəman Kitabı',
+    shortDesc: 'Seçilmiş və ya ən aşağı səviyyəli açıq Qəhrəmanı dərhal +1 səviyyə yüksəldir.',
+    effectLabel: '+1 Qəhrəman Sv.',
+    accent: '#38bdf8',
     durationSec: 0,
     maxStack: MAX_MAGIC_ITEM_STACK,
   },
@@ -1389,19 +1400,54 @@ export const MAGIC_ITEM_DEFS: Record<MagicItemType, MagicItemDefinition> = {
     durationSec: RESOURCE_POTION_DURATION_SEC,
     maxStack: MAX_MAGIC_ITEM_STACK,
   },
+  rune_of_gold: {
+    type: 'rune_of_gold',
+    name: 'Qızıl Runası',
+    shortDesc: 'Qızıl anbarlarını dərhal maksimum tutuma qədər doldurur.',
+    effectLabel: 'Tam Qızıl Anbarı',
+    accent: '#fbbf24',
+    durationSec: 0,
+    maxStack: MAX_MAGIC_ITEM_STACK,
+  },
+  rune_of_elixir: {
+    type: 'rune_of_elixir',
+    name: 'Eliksir Runası',
+    shortDesc: 'Eliksir anbarlarını dərhal maksimum tutuma qədər doldurur.',
+    effectLabel: 'Tam Eliksir Anbarı',
+    accent: '#e879f9',
+    durationSec: 0,
+    maxStack: MAX_MAGIC_ITEM_STACK,
+  },
+  wall_ring: {
+    type: 'wall_ring',
+    name: 'Divar Üzüyü',
+    shortDesc: 'Bir Divar blokunu Qızıl və ya Eliksir xərcləmədən dərhal +1 səviyyə gücləndirir.',
+    effectLabel: 'Pulsuz Divar Yüksəltmə',
+    accent: '#fb923c',
+    durationSec: 0,
+    maxStack: MAX_WALL_RING_STACK,
+  },
 };
 
 export const MAGIC_ITEM_ORDER: MagicItemType[] = [
   'book_of_building',
+  'book_of_heroes',
   'training_potion',
   'resource_potion',
+  'rune_of_gold',
+  'rune_of_elixir',
+  'wall_ring',
 ];
 
 export function createInitialMagicItems(): MagicItemCounts {
   return {
     book_of_building: 1,
+    book_of_heroes: 0,
     training_potion: 1,
     resource_potion: 1,
+    rune_of_gold: 0,
+    rune_of_elixir: 0,
+    wall_ring: 2,
   };
 }
 
@@ -2783,12 +2829,15 @@ export function createInitialGameState(): GameState {
 
   return {
     version: SAVE_VERSION,
+    chiefName: 'Başçı',
     gold: 13500,
     elixir: 9200,
     darkElixir: 650,
     gems: 135,
     warMedals: 0,
     trophies: 155,
+    bestDestructionPct: 0,
+    claimedLeagueRewards: [],
     buildings,
     builderBase: createInitialBuilderBaseState(),
     obstacles,
@@ -2828,6 +2877,7 @@ export function createInitialGameState(): GameState {
     magicBoosts: createInitialMagicBoosts(),
     seasonPass: createInitialSeasonPassState(),
     clanCapital: createInitialClanCapitalState(),
+    clanGames: createInitialClanGamesState(),
     clanCastleReinforcements: { troops: { archer: 5, giant: 1, wizard: 2 }, count: 15, maxCount: 15 },
     clanCastleLoot: { gold: 3500, elixir: 2800 },
     layouts: [

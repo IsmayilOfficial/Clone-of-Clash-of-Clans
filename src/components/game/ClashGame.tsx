@@ -122,10 +122,23 @@ import {
   type CapitalForgeRecipe,
   type RaidMedalShopItem,
 } from '../../game/clanCapital';
+import {
+  CLAN_GAME_CHALLENGES,
+  CLAN_GAMES_BONUS_PICK_POINTS,
+  CLAN_GAMES_PERSONAL_CAP,
+  CLAN_GAMES_TIERS,
+  advanceClanGamesProgress,
+  createInitialClanGamesState,
+  getClanGamesAlertCount,
+  getClanGamesTotalPoints,
+  pickBoardChallenges,
+  type ClanGamesRewardOption,
+} from '../../game/clanGames';
 import { BuildDrawer } from './BuildDrawer';
 import { CampaignModal } from './CampaignModal';
 import { ClanCapitalModal } from './ClanCapitalModal';
 import { ClanCastleModal } from './ClanCastleModal';
+import { ClanGamesModal } from './ClanGamesModal';
 import { ClanWarModal } from './ClanWarModal';
 import { LaboratoryDrawer } from './LaboratoryDrawer';
 import { LayoutEditorModal } from './LayoutEditorModal';
@@ -180,6 +193,7 @@ export function ClashGame({
   const [magicOpen, setMagicOpen] = useState(false);
   const [questsOpen, setQuestsOpen] = useState(false);
   const [seasonPassOpen, setSeasonPassOpen] = useState(false);
+  const [clanGamesOpen, setClanGamesOpen] = useState(false);
   const [warOpen, setWarOpen] = useState(false);
   const [capitalOpen, setCapitalOpen] = useState(false);
   const [clanCastleOpen, setClanCastleOpen] = useState(false);
@@ -215,6 +229,7 @@ export function ClashGame({
     else if (magicOpen) setMagicOpen(false);
     else if (questsOpen) setQuestsOpen(false);
     else if (seasonPassOpen) setSeasonPassOpen(false);
+    else if (clanGamesOpen) setClanGamesOpen(false);
     else if (warOpen) setWarOpen(false);
     else if (capitalOpen) setCapitalOpen(false);
     else if (clanCastleOpen) setClanCastleOpen(false);
@@ -314,11 +329,14 @@ export function ClashGame({
         let nextElixir = prev.elixir;
         let nextDark = prev.darkElixir;
         let nextDaily = prev.dailyQuests;
+        let nextClanGames = prev.clanGames;
         let finalBuildings = nextBuildings;
 
         if (prev.autoCollectEnabled) {
           const caps = getResourceCapacities(nextBuildings);
           let autoCollectedSum = 0;
+          let autoGoldSum = 0;
+          let autoElixirSum = 0;
           finalBuildings = nextBuildings.map((b) => {
             if (b.buildEndsAt || b.storedResource < 1) return b;
             if (b.type === 'gold_mine') {
@@ -326,6 +344,7 @@ export function ClashGame({
               if (take > 0) {
                 nextGold += take;
                 autoCollectedSum += take;
+                autoGoldSum += take;
                 changed = true;
                 return { ...b, storedResource: b.storedResource - take };
               }
@@ -335,6 +354,7 @@ export function ClashGame({
               if (take > 0) {
                 nextElixir += take;
                 autoCollectedSum += take;
+                autoElixirSum += take;
                 changed = true;
                 return { ...b, storedResource: b.storedResource - take };
               }
@@ -354,6 +374,10 @@ export function ClashGame({
               ...nextDaily,
               resourcesCollected: nextDaily.resourcesCollected + autoCollectedSum,
             };
+            nextClanGames = advanceClanGamesProgress(nextClanGames, {
+              gold_loot: autoGoldSum,
+              elixir_loot: autoElixirSum,
+            });
           }
         }
 
@@ -373,6 +397,9 @@ export function ClashGame({
               ...nextDaily,
               troopsTrained: nextDaily.troopsTrained + completed.length,
             };
+            nextClanGames = advanceClanGamesProgress(nextClanGames, {
+              troops_trained: completed.length,
+            });
           }
         }
 
@@ -434,6 +461,7 @@ export function ClashGame({
           siegeLevels: nextSiegeLevels,
           activeResearch: nextActiveResearch,
           dailyQuests: nextDaily,
+          clanGames: nextClanGames,
           warLeague: nextWarLeague,
         };
       });
@@ -518,6 +546,7 @@ export function ClashGame({
             ...curr.dailyQuests,
             resourcesCollected: curr.dailyQuests.resourcesCollected + take,
           },
+          clanGames: advanceClanGamesProgress(curr.clanGames, { gold_loot: take }),
           buildings: curr.buildings.map((b) =>
             b.id === id ? { ...b, storedResource: b.storedResource - take } : b
           ),
@@ -548,6 +577,7 @@ export function ClashGame({
             ...curr.dailyQuests,
             resourcesCollected: curr.dailyQuests.resourcesCollected + take,
           },
+          clanGames: advanceClanGamesProgress(curr.clanGames, { elixir_loot: take }),
           buildings: curr.buildings.map((b) =>
             b.id === id ? { ...b, storedResource: b.storedResource - take } : b
           ),
@@ -641,6 +671,10 @@ export function ClashGame({
         ...prev.dailyQuests,
         resourcesCollected: prev.dailyQuests.resourcesCollected + goldGained + elixirGained,
       },
+      clanGames: advanceClanGamesProgress(prev.clanGames, {
+        gold_loot: goldGained,
+        elixir_loot: elixirGained,
+      }),
       buildings: nextBuildings,
     };
     stateRef.current = nextState;
@@ -690,6 +724,7 @@ export function ClashGame({
       gold: def.costResource === 'gold' ? prev.gold - cost : prev.gold,
       elixir: def.costResource === 'elixir' ? prev.elixir - cost : prev.elixir,
       seasonPass: addSeasonPassPoints(prev.seasonPass, 20, 'upgrades'),
+      clanGames: advanceClanGamesProgress(prev.clanGames, { upgrades: 1 }),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: [
         ...prev.buildings,
@@ -755,6 +790,7 @@ export function ClashGame({
       gold: def.costResource === 'gold' ? prev.gold - cost : prev.gold,
       elixir: def.costResource === 'elixir' ? prev.elixir - cost : prev.elixir,
       seasonPass: addSeasonPassPoints(prev.seasonPass, 20, 'upgrades'),
+      clanGames: advanceClanGamesProgress(prev.clanGames, { upgrades: 1 }),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: prev.buildings.map((item) =>
         item.id === id
@@ -763,6 +799,84 @@ export function ClashGame({
       ),
     }));
     onNotify(`${def.name} təkmilləşdirilir!`);
+  };
+
+  const handleUpgradeNextAffordable = () => {
+    const prev = stateRef.current;
+    const busy = prev.buildings.filter((b) => b.buildEndsAt !== null).length;
+    const total = getBuilderCapacity(prev.buildings);
+    if (busy >= total) {
+      sound.playError();
+      onNotify('Bütün inşaatçılar məşğuldur.');
+      return;
+    }
+    const candidates = prev.buildings
+      .filter((b) => b.type !== 'wall' && !b.buildEndsAt && b.level < BUILDING_DEFS[b.type].maxLevel)
+      .map((b) => {
+        const def = BUILDING_DEFS[b.type];
+        const cost = getBuildingUpgradeCost(b.type, b.level + 1);
+        const canAfford = def.costResource === 'gold' ? prev.gold >= cost : prev.elixir >= cost;
+        return { building: b, cost, canAfford };
+      })
+      .filter((item) => item.canAfford)
+      .sort((a, b) => a.building.level - b.building.level || a.cost - b.cost);
+
+    if (candidates.length === 0) {
+      sound.playError();
+      onNotify('Hazırda gücləndirməyə uyğun ucuz bina yoxdur.');
+      return;
+    }
+    const chosen = candidates[0].building;
+    setSelectedObstacleId(null);
+    setSelectedBuildingId(chosen.id);
+    handleUpgradeBuilding(chosen.id);
+  };
+
+  const handleUpgradeWallWithRing = (targetBuildingId?: string) => {
+    const prev = stateRef.current;
+    if ((prev.magicItems.wall_ring || 0) <= 0) {
+      sound.playError();
+      onNotify('Divar Üzüyün qalmayıb. Klan Oyunları və ya Liqadan qazan!');
+      return;
+    }
+    const wallMaxLv = BUILDING_DEFS.wall.maxLevel;
+    const targetWall =
+      (targetBuildingId
+        ? prev.buildings.find(
+            (b) => b.id === targetBuildingId && b.type === 'wall' && !b.buildEndsAt && b.level < wallMaxLv
+          )
+        : undefined) ??
+      prev.buildings
+        .filter((b) => b.type === 'wall' && !b.buildEndsAt && b.level < wallMaxLv)
+        .sort((a, b) => a.level - b.level)[0];
+
+    if (!targetWall) {
+      sound.playError();
+      onNotify('Təkmilləşdiriləcək divar yoxdur!');
+      return;
+    }
+
+    const nextLv = targetWall.level + 1;
+    sound.playUpgradeComplete();
+    spawnFloatAt(targetWall.x, targetWall.y, 1, 1, `Üzük Sv.${nextLv}`, '#fb923c');
+    setState((curr) => {
+      if ((curr.magicItems.wall_ring || 0) <= 0) return curr;
+      return {
+        ...curr,
+        magicItems: {
+          ...curr.magicItems,
+          wall_ring: Math.max(0, (curr.magicItems.wall_ring || 0) - 1),
+        },
+        seasonPass: addSeasonPassPoints(curr.seasonPass, 20, 'upgrades'),
+        clanGames: advanceClanGamesProgress(curr.clanGames, { upgrades: 1 }),
+        stats: { ...curr.stats, totalUpgrades: curr.stats.totalUpgrades + 1 },
+        buildings: curr.buildings.map((b) =>
+          b.id === targetWall.id ? { ...b, level: nextLv } : b
+        ),
+      };
+    });
+    onLogActivity('magic', 'Divar Üzüyü işlədildi', `Divar Sv. ${nextLv} səviyyəsinə yüksəldi.`);
+    onNotify(`Divar Üzüyü ilə divar Sv. ${nextLv} oldu!`);
   };
 
   const handleFinishBuildWithGems = (id: string) => {
@@ -824,6 +938,7 @@ export function ClashGame({
       gold: obs.clearResource === 'gold' ? prev.gold - obs.clearCost : prev.gold,
       elixir: obs.clearResource === 'elixir' ? prev.elixir - obs.clearCost : prev.elixir,
       gems: prev.gems + obs.gemReward,
+      clanGames: advanceClanGamesProgress(prev.clanGames, { obstacles: 1 }),
       stats: { ...prev.stats, obstaclesCleared: prev.stats.obstaclesCleared + 1 },
       obstacles: prev.obstacles.filter((o) => o.id !== id),
     }));
@@ -1555,10 +1670,11 @@ export function ClashGame({
     }
     sound.playBuild();
     spawnFloatAt(x, y, 1, 1, 'Divar', '#cbd5e1');
-    const newId = `b-w-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const newId = 'b_wall_' + Math.random().toString(36).substring(2, 9);
     const nextState: GameState = {
       ...prev,
       gold: prev.gold - cost,
+      clanGames: advanceClanGamesProgress(prev.clanGames, { upgrades: 1 }),
       stats: { ...prev.stats, totalUpgrades: prev.stats.totalUpgrades + 1 },
       buildings: [
         ...prev.buildings,
@@ -1718,6 +1834,7 @@ export function ClashGame({
     setState((curr) => ({
       ...curr,
       gold: curr.gold - totalCost,
+      clanGames: advanceClanGamesProgress(curr.clanGames, { upgrades: targets.length }),
       stats: { ...curr.stats, totalUpgrades: curr.stats.totalUpgrades + targets.length },
       buildings: curr.buildings.map((b) =>
         b.type === 'wall' && !b.buildEndsAt && b.level < wallMaxLv ? { ...b, level: b.level + 1 } : b
@@ -2304,11 +2421,24 @@ export function ClashGame({
       ),
       wins: nextWins,
       totalRaids: prev.totalRaids + (summary.isDefense ? 0 : 1),
+      bestDestructionPct: Math.max(
+        prev.bestDestructionPct ?? 0,
+        summary.isDefense ? 0 : summary.destructionPct
+      ),
       dailyQuests: {
         ...prev.dailyQuests,
         raidsWon: prev.dailyQuests.raidsWon + (!summary.isDefense && !isCap && summary.victory ? 1 : 0),
         spellsCast: prev.dailyQuests.spellsCast + summary.spellsUsed,
       },
+      clanGames: summary.isDefense
+        ? prev.clanGames
+        : advanceClanGamesProgress(prev.clanGames, {
+            stars: summary.stars,
+            raids_won: summary.victory ? 1 : 0,
+            spells_cast: summary.spellsUsed,
+            gold_loot: summary.goldEarned,
+            elixir_loot: summary.elixirEarned,
+          }),
       stats: {
         ...prev.stats,
         totalStarsEarned: nextTotalStars,
@@ -3305,7 +3435,235 @@ export function ClashGame({
     onNotify(`${item.name} alındı!`);
   };
 
+  // ============================================================
+  // CLAN GAMES CHALLENGE LADDER & TIER REWARDS
+  // ============================================================
+  const applyClanGamesReward = (curr: GameState, opt: ClanGamesRewardOption): GameState => {
+    const { maxGold, maxElixir, maxDarkElixir } = getResourceCapacities(curr.buildings);
+    const next: GameState = { ...curr };
+    if (opt.kind === 'gems') {
+      next.gems = curr.gems + (opt.amount ?? 0);
+    } else if (opt.kind === 'gold') {
+      next.gold = Math.min(maxGold, curr.gold + (opt.amount ?? 0));
+    } else if (opt.kind === 'elixir') {
+      next.elixir = Math.min(maxElixir, curr.elixir + (opt.amount ?? 0));
+    } else if (opt.kind === 'dark_elixir') {
+      next.darkElixir = Math.min(maxDarkElixir, curr.darkElixir + (opt.amount ?? 0));
+    } else if (opt.kind === 'ore') {
+      next.heroOre = (curr.heroOre ?? 0) + (opt.amount ?? 0);
+    } else if (opt.kind === 'magic_item' && opt.magicItem) {
+      const cap = MAGIC_ITEM_DEFS[opt.magicItem]?.maxStack ?? MAX_MAGIC_ITEM_STACK;
+      next.magicItems = {
+        ...curr.magicItems,
+        [opt.magicItem]: Math.min(cap, (curr.magicItems[opt.magicItem] || 0) + (opt.magicQty ?? 1)),
+      };
+    } else if (opt.kind === 'combo_book_ore') {
+      const item = opt.magicItem ?? 'book_of_building';
+      const cap = MAGIC_ITEM_DEFS[item]?.maxStack ?? MAX_MAGIC_ITEM_STACK;
+      next.heroOre = (curr.heroOre ?? 0) + (opt.bonusOre ?? 55);
+      next.magicItems = {
+        ...curr.magicItems,
+        [item]: Math.min(cap, (curr.magicItems[item] || 0) + (opt.magicQty ?? 1)),
+      };
+    }
+    return next;
+  };
+
+  const handleStartClanChallenge = (challengeId: string) => {
+    const prev = stateRef.current;
+    const cg = prev.clanGames ?? createInitialClanGamesState();
+    if (cg.activeChallenge) {
+      sound.playError();
+      onNotify('Əvvəlcə aktiv tapşırığı bitir və ya ləğv et.');
+      return;
+    }
+    if (cg.personalPoints >= CLAN_GAMES_PERSONAL_CAP) {
+      sound.playError();
+      onNotify(`Şəxsi xal limitinə (${CLAN_GAMES_PERSONAL_CAP}) çatdın!`);
+      return;
+    }
+    const def = CLAN_GAME_CHALLENGES.find((c) => c.id === challengeId);
+    if (!def) return;
+    sound.playTap();
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      if (base.activeChallenge) return curr;
+      return {
+        ...curr,
+        clanGames: {
+          ...base,
+          activeChallenge: {
+            id: def.id,
+            progress: 0,
+            target: def.target,
+            points: def.points,
+            startedAt: Date.now(),
+            completed: false,
+          },
+        },
+      };
+    });
+    onNotify(`Klan tapşırığı başladı: ${def.title}`);
+  };
+
+  const handleAbandonClanChallenge = () => {
+    const prev = stateRef.current;
+    const cg = prev.clanGames ?? createInitialClanGamesState();
+    if (!cg.activeChallenge) return;
+    sound.playTap();
+    const abandonId = cg.activeChallenge.id;
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      const nextBoard = pickBoardChallenges([abandonId]);
+      return {
+        ...curr,
+        clanGames: {
+          ...base,
+          activeChallenge: null,
+          boardIds: nextBoard,
+        },
+      };
+    });
+    onNotify('Aktiv tapşırıq ləğv edildi, lövhə yeniləndi.');
+  };
+
+  const handleCompleteClanChallenge = () => {
+    const prev = stateRef.current;
+    const cg = prev.clanGames ?? createInitialClanGamesState();
+    if (!cg.activeChallenge || !cg.activeChallenge.completed) return;
+    const def = CLAN_GAME_CHALLENGES.find((c) => c.id === cg.activeChallenge!.id);
+    const challengePts = def?.points ?? 250;
+    const roomLeft = Math.max(0, CLAN_GAMES_PERSONAL_CAP - cg.personalPoints);
+    const pointsGained = Math.min(roomLeft, challengePts);
+    const teamSurge = Math.max(250, Math.round(pointsGained * 1.45));
+
+    sound.playVictory();
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      if (!base.activeChallenge || !base.activeChallenge.completed) return curr;
+      const activeDef = CLAN_GAME_CHALLENGES.find((c) => c.id === base.activeChallenge!.id);
+      const room = Math.max(0, CLAN_GAMES_PERSONAL_CAP - base.personalPoints);
+      const gain = Math.min(room, activeDef?.points ?? challengePts);
+      const nextBoard = pickBoardChallenges([base.activeChallenge.id]);
+      return {
+        ...curr,
+        seasonPass: addSeasonPassPoints(curr.seasonPass, 30, 'quests'),
+        clanGames: {
+          ...base,
+          personalPoints: base.personalPoints + gain,
+          teamBonusPoints: base.teamBonusPoints + teamSurge,
+          completedCount: base.completedCount + 1,
+          activeChallenge: null,
+          boardIds: nextBoard,
+        },
+      };
+    });
+    onLogActivity('clan', 'Klan Oyunları tapşırığı bitdi', `${def?.title ?? 'Tapşırıq'}: +${pointsGained} xal`);
+    onNotify(`+${pointsGained} xal qazandın! Klan üzvləri də +${teamSurge} xal əlavə etdi.`);
+  };
+
+  const handleSelectClanGamesTierReward = (tier: number, rewardId: string) => {
+    sound.playTap();
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      return {
+        ...curr,
+        clanGames: {
+          ...base,
+          selectedTierRewards: {
+            ...base.selectedTierRewards,
+            [tier]: rewardId,
+          },
+        },
+      };
+    });
+  };
+
+  const handleClaimClanGamesTier = (tier: number) => {
+    const prev = stateRef.current;
+    const cg = prev.clanGames ?? createInitialClanGamesState();
+    const tierDef = CLAN_GAMES_TIERS.find((t) => t.tier === tier);
+    if (!tierDef) return;
+    if (cg.personalPoints <= 0) {
+      sound.playError();
+      onNotify('Mükafat götürmək üçün ən azı 1 Klan tapşırığı tamamla.');
+      return;
+    }
+    if (getClanGamesTotalPoints(cg) < tierDef.requiredTeamPoints || cg.claimedTiers.includes(tier)) {
+      sound.playError();
+      return;
+    }
+    const chosenId = cg.selectedTierRewards[tier] ?? tierDef.choices[0].id;
+    const reward = tierDef.choices.find((c) => c.id === chosenId) ?? tierDef.choices[0];
+
+    sound.playRewardClaim(reward.kind === 'gems' ? 'gems' : reward.kind === 'magic_item' ? 'magic_item' : 'bundle');
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      if (base.personalPoints <= 0 || base.claimedTiers.includes(tier)) return curr;
+      if (getClanGamesTotalPoints(base) < tierDef.requiredTeamPoints) return curr;
+      const selId = base.selectedTierRewards[tier] ?? tierDef.choices[0].id;
+      const opt = tierDef.choices.find((c) => c.id === selId) ?? tierDef.choices[0];
+      const rewarded = applyClanGamesReward(curr, opt);
+      return {
+        ...rewarded,
+        clanGames: {
+          ...base,
+          claimedTiers: [...base.claimedTiers, tier],
+        },
+      };
+    });
+    onLogActivity('magic', `Klan Oyunları ${tierDef.roman} mərhələsi`, `${reward.label} götürüldü.`);
+    onNotify(`Mərhələ ${tierDef.roman} mükafatı alındı: ${reward.label}!`);
+  };
+
+  const handleClaimClanGamesBonusPick = (tier: number, rewardId: string) => {
+    const prev = stateRef.current;
+    const cg = prev.clanGames ?? createInitialClanGamesState();
+    const tierDef = CLAN_GAMES_TIERS.find((t) => t.tier === tier);
+    if (!tierDef) return;
+    if (cg.personalPoints < CLAN_GAMES_BONUS_PICK_POINTS || cg.bonusPickRewardId) {
+      sound.playError();
+      return;
+    }
+    if (getClanGamesTotalPoints(cg) < tierDef.requiredTeamPoints) {
+      sound.playError();
+      return;
+    }
+    const reward = tierDef.choices.find((c) => c.id === rewardId);
+    if (!reward) return;
+
+    sound.playVictory();
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      if (base.personalPoints < CLAN_GAMES_BONUS_PICK_POINTS || base.bonusPickRewardId) return curr;
+      const rewarded = applyClanGamesReward(curr, reward);
+      return {
+        ...rewarded,
+        clanGames: {
+          ...base,
+          bonusPickTier: tier,
+          bonusPickRewardId: reward.id,
+        },
+      };
+    });
+    onLogActivity('magic', 'Klan Oyunları Bonus Seçim!', `${tierDef.roman} mərhələsindən ${reward.label} alındı.`);
+    onNotify(`Bonus Mükafat alındı: ${reward.label}!`);
+  };
+
+  const handleStartNewClanGamesSeason = () => {
+    sound.playUpgradeComplete();
+    setState((curr) => {
+      const base = curr.clanGames ?? createInitialClanGamesState();
+      return {
+        ...curr,
+        clanGames: createInitialClanGamesState(base.seasonNumber + 1),
+      };
+    });
+    onNotify('Yeni Klan Oyunları mövsümü başladı!');
+  };
+
   const seasonAlertCount = getUnclaimedSeasonPassCount(state.seasonPass);
+  const clanGamesAlertCount = getClanGamesAlertCount(state.clanGames);
 
   if (mode === 'raid' || mode === 'defense') {
     const capState = state.clanCapital ?? createInitialClanCapitalState();
@@ -3418,6 +3776,8 @@ export function ClashGame({
         onToggleAutoCollect={handleToggleAutoCollect}
         onBatchBoostResources={handleBatchBoostResources}
         onUpgradeBuilding={handleUpgradeBuilding}
+        onUpgradeNextAffordable={handleUpgradeNextAffordable}
+        onUseWallRing={handleUpgradeWallWithRing}
         onFinishBuildWithGems={handleFinishBuildWithGems}
         onUseBookOnBuilding={(id) => handleUseMagicItem('book_of_building', id)}
         onDemolishBuilding={handleDemolishBuilding}
@@ -3460,6 +3820,11 @@ export function ClashGame({
           setSeasonPassOpen(true);
         }}
         seasonAlertCount={seasonAlertCount}
+        onOpenClanGames={() => {
+          sound.playTap();
+          setClanGamesOpen(true);
+        }}
+        clanGamesAlertCount={clanGamesAlertCount}
         onOpenWarLeague={() => {
           sound.playTap();
           setWarOpen(true);
@@ -3642,6 +4007,20 @@ export function ClashGame({
           onClaimReward={handleClaimSeasonReward}
           onClaimAll={handleClaimAllSeasonRewards}
           onClose={() => setSeasonPassOpen(false)}
+        />
+      )}
+
+      {clanGamesOpen && (
+        <ClanGamesModal
+          state={state}
+          onStartChallenge={handleStartClanChallenge}
+          onAbandonChallenge={handleAbandonClanChallenge}
+          onCompleteChallenge={handleCompleteClanChallenge}
+          onSelectTierReward={handleSelectClanGamesTierReward}
+          onClaimTier={handleClaimClanGamesTier}
+          onClaimBonusPick={handleClaimClanGamesBonusPick}
+          onStartNewSeason={handleStartNewClanGamesSeason}
+          onClose={() => setClanGamesOpen(false)}
         />
       )}
 
