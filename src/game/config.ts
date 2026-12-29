@@ -1731,6 +1731,166 @@ export function getChampionAbilityStats(level: number) {
   };
 }
 
+export const HERO_MAX_LEVEL = 8;
+
+export type HeroUpgradeResource = 'gold' | 'elixir' | 'dark_elixir';
+
+export interface HeroAltarDefinition {
+  id: HeroId;
+  name: string;
+  altarName: string;
+  unlockTH: number;
+  resource: HeroUpgradeResource;
+  baseTrainTimeSec: number;
+  reductionPerLevelPct: number;
+  accentText: string;
+  accentBorder: string;
+  accentBg: string;
+}
+
+export const HERO_ALTAR_DEFS: Record<HeroId, HeroAltarDefinition> = {
+  champion: {
+    id: 'champion',
+    name: 'Kral Çempionu',
+    altarName: 'Çempion Altarı',
+    unlockTH: ROYAL_CHAMPION_UNLOCK_TH,
+    resource: 'dark_elixir',
+    baseTrainTimeSec: 65,
+    reductionPerLevelPct: 6,
+    accentText: 'text-sky-300',
+    accentBorder: 'border-sky-400/35',
+    accentBg: 'from-sky-500/15 via-neutral-900 to-teal-500/10',
+  },
+  king: {
+    id: 'king',
+    name: 'Barbar Kralı',
+    altarName: 'Barbar Kralı Altarı',
+    unlockTH: 1,
+    resource: 'gold',
+    baseTrainTimeSec: 50,
+    reductionPerLevelPct: 6,
+    accentText: 'text-amber-300',
+    accentBorder: 'border-amber-400/35',
+    accentBg: 'from-amber-500/15 via-neutral-900 to-rose-500/10',
+  },
+  queen: {
+    id: 'queen',
+    name: 'Oxçu Kraliçası',
+    altarName: 'Oxçu Kraliçası Altarı',
+    unlockTH: 3,
+    resource: 'dark_elixir',
+    baseTrainTimeSec: 55,
+    reductionPerLevelPct: 6,
+    accentText: 'text-purple-300',
+    accentBorder: 'border-purple-400/35',
+    accentBg: 'from-purple-500/15 via-neutral-900 to-fuchsia-500/10',
+  },
+  warden: {
+    id: 'warden',
+    name: 'Böyük Mühafiz',
+    altarName: 'Böyük Mühafiz Altarı',
+    unlockTH: 5,
+    resource: 'elixir',
+    baseTrainTimeSec: 60,
+    reductionPerLevelPct: 6,
+    accentText: 'text-cyan-300',
+    accentBorder: 'border-cyan-400/35',
+    accentBg: 'from-cyan-500/15 via-neutral-900 to-indigo-500/10',
+  },
+};
+
+export function getHeroAltarLevelStats(hero: HeroId, level: number) {
+  const lv = Math.max(1, Math.min(HERO_MAX_LEVEL, Math.round(level)));
+  const def = HERO_ALTAR_DEFS[hero];
+  const reductionPct = (lv - 1) * def.reductionPerLevelPct;
+  const trainTimeSec = Math.max(10, Math.round(def.baseTrainTimeSec * (1 - reductionPct / 100)));
+  const timeSavedFromLv1Sec = def.baseTrainTimeSec - trainTimeSec;
+
+  const combat =
+    hero === 'king'
+      ? getKingStats(lv)
+      : hero === 'queen'
+      ? getQueenStats(lv)
+      : hero === 'warden'
+      ? getWardenStats(lv)
+      : getChampionStats(lv);
+
+  const upgradeCost =
+    lv >= HERO_MAX_LEVEL
+      ? 0
+      : hero === 'king'
+      ? getKingStats(lv).upgradeGold
+      : hero === 'queen'
+      ? getQueenStats(lv).upgradeDarkElixir
+      : hero === 'warden'
+      ? getWardenStats(lv).upgradeElixir
+      : getChampionStats(lv).upgradeDarkElixir;
+
+  return {
+    level: lv,
+    hp: combat.hp,
+    damage: combat.damage,
+    trainTimeSec,
+    reductionPct,
+    timeSavedFromLv1Sec,
+    upgradeCost,
+    resource: def.resource,
+  };
+}
+
+export function getHeroAltarUpgradePlan(hero: HeroId, fromLevel: number, toLevel: number) {
+  const fromLv = Math.max(1, Math.min(HERO_MAX_LEVEL, Math.round(fromLevel)));
+  const toLv = Math.max(fromLv, Math.min(HERO_MAX_LEVEL, Math.round(toLevel)));
+  const fromStats = getHeroAltarLevelStats(hero, fromLv);
+  const toStats = getHeroAltarLevelStats(hero, toLv);
+
+  let totalCost = 0;
+  const steps: Array<{
+    from: number;
+    to: number;
+    cost: number;
+    trainTimeSec: number;
+    timeSavedStepSec: number;
+    reductionPct: number;
+    hpGain: number;
+    damageGain: number;
+  }> = [];
+
+  for (let lv = fromLv; lv < toLv; lv += 1) {
+    const curr = getHeroAltarLevelStats(hero, lv);
+    const next = getHeroAltarLevelStats(hero, lv + 1);
+    totalCost += curr.upgradeCost;
+    steps.push({
+      from: lv,
+      to: lv + 1,
+      cost: curr.upgradeCost,
+      trainTimeSec: next.trainTimeSec,
+      timeSavedStepSec: Math.max(0, curr.trainTimeSec - next.trainTimeSec),
+      reductionPct: next.reductionPct,
+      hpGain: next.hp - curr.hp,
+      damageGain: next.damage - curr.damage,
+    });
+  }
+
+  const timeSavedSec = Math.max(0, fromStats.trainTimeSec - toStats.trainTimeSec);
+  const relativeReductionPct =
+    fromStats.trainTimeSec > 0 ? Math.round((timeSavedSec / fromStats.trainTimeSec) * 100) : 0;
+
+  return {
+    fromLv,
+    toLv,
+    fromStats,
+    toStats,
+    totalCost,
+    resource: HERO_ALTAR_DEFS[hero].resource,
+    timeSavedSec,
+    relativeReductionPct,
+    hpGain: toStats.hp - fromStats.hp,
+    damageGain: toStats.damage - fromStats.damage,
+    steps,
+  };
+}
+
 export function getTownHallGigaStats(thLevel: number) {
   if (thLevel < 6) {
     return { active: false, beams: 0, damagePerTick: 0, range: 0, deathBurstDamage: 0, deathBurstRadius: 0 };

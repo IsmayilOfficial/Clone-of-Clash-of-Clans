@@ -2,10 +2,16 @@ import { useMemo, useState } from 'react';
 import {
   BookOpen,
   Calculator,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Coins,
   Crown,
   Droplet,
   Flame,
   Heart,
+  Lock,
   Minus,
   Plus,
   RotateCcw,
@@ -13,6 +19,7 @@ import {
   Shield,
   Sparkles,
   Swords,
+  TrendingDown,
   Users,
   Wind,
   X,
@@ -21,12 +28,15 @@ import {
 import {
   BUILDING_DEFS,
   BUILDING_LIST,
+  HERO_ALTAR_DEFS,
+  HERO_MAX_LEVEL,
   ROYAL_CHAMPION_UNLOCK_TH,
   SIEGE_DEFS,
   SIEGE_ORDER,
   SPELL_DEFS,
   SPELL_ORDER,
   SUPER_TROOP_DEFS,
+  TRAINING_POTION_MULTIPLIER,
   TROOP_DEFS,
   TROOP_ORDER,
   formatDuration,
@@ -36,6 +46,8 @@ import {
   getChampionAbilityStats,
   getChampionStats,
   getDefenseDamage,
+  getHeroAltarLevelStats,
+  getHeroAltarUpgradePlan,
   getKingAbilityStats,
   getKingStats,
   getQueenAbilityStats,
@@ -49,9 +61,10 @@ import {
   getWardenAbilityStats,
   getWardenStats,
   isSuperTroopActive,
+  type HeroUpgradeResource,
 } from '../../game/config';
 import { sound } from '../../game/sound';
-import type { ArmyCounts, BuildingType, GameState, HeroId, TroopType } from '../../game/types';
+import type { ArmyCounts, BuildingType, GameState, HeroId } from '../../game/types';
 import { BuildingSprite } from '../sprites/BuildingSprite';
 import { TroopSprite } from '../sprites/TroopSprite';
 
@@ -79,6 +92,32 @@ const ZAP_TARGET_TYPES: BuildingType[] = [
 ];
 
 const HERO_ORDER: HeroId[] = ['king', 'queen', 'warden', 'champion'];
+const HERO_ALTAR_ORDER: HeroId[] = ['champion', 'king', 'queen', 'warden'];
+
+function getHeroResourceMeta(resource: HeroUpgradeResource) {
+  if (resource === 'gold') {
+    return {
+      label: 'Qızıl',
+      shortLabel: 'Qızıl',
+      textClass: 'text-amber-300',
+      badgeClass: 'bg-amber-500/20 border-amber-400/40 text-amber-200',
+    };
+  }
+  if (resource === 'elixir') {
+    return {
+      label: 'Eliksir',
+      shortLabel: 'Eliksir',
+      textClass: 'text-fuchsia-300',
+      badgeClass: 'bg-fuchsia-500/20 border-fuchsia-400/40 text-fuchsia-200',
+    };
+  }
+  return {
+    label: 'Qara Eliksir',
+    shortLabel: 'QE',
+    textClass: 'text-purple-300',
+    badgeClass: 'bg-purple-500/20 border-purple-400/40 text-purple-200',
+  };
+}
 
 function createEmptyArmy(): ArmyCounts {
   return {
@@ -101,9 +140,38 @@ export function StrategyWikiApp({ state, onOpenArmyDrawer, onClose }: StrategyWi
   const armyCap = getArmyCapacity(state.buildings);
   const trainSpeedMult = getTrainingSpeedMultiplier(state.buildings);
 
-  const [tab, setTab] = useState<'wiki' | 'calc'>('wiki');
+  const [tab, setTab] = useState<'wiki' | 'altar' | 'calc'>('wiki');
   const [wikiCategory, setWikiCategory] = useState<WikiCategory>('all');
   const [search, setSearch] = useState('');
+
+  // Hero Altar Upgrade Planner State
+  const currentHeroLevels: Record<HeroId, number> = {
+    king: Math.min(HERO_MAX_LEVEL, Math.max(1, state.kingLevel || 1)),
+    queen: Math.min(HERO_MAX_LEVEL, Math.max(1, state.queenLevel || 1)),
+    warden: Math.min(HERO_MAX_LEVEL, Math.max(1, state.wardenLevel || 1)),
+    champion: Math.min(HERO_MAX_LEVEL, Math.max(1, state.championLevel || 1)),
+  };
+
+  const [altarRange, setAltarRange] = useState<Record<HeroId, { from: number; to: number }>>(() => ({
+    champion: {
+      from: Math.min(HERO_MAX_LEVEL, Math.max(1, state.championLevel || 1)),
+      to: HERO_MAX_LEVEL,
+    },
+    king: {
+      from: Math.min(HERO_MAX_LEVEL, Math.max(1, state.kingLevel || 1)),
+      to: HERO_MAX_LEVEL,
+    },
+    queen: {
+      from: Math.min(HERO_MAX_LEVEL, Math.max(1, state.queenLevel || 1)),
+      to: HERO_MAX_LEVEL,
+    },
+    warden: {
+      from: Math.min(HERO_MAX_LEVEL, Math.max(1, state.wardenLevel || 1)),
+      to: HERO_MAX_LEVEL,
+    },
+  }));
+  const [altarPotionBoost, setAltarPotionBoost] = useState(false);
+  const [expandedAltarHero, setExpandedAltarHero] = useState<HeroId | null>('champion');
 
   // Zap Calculator State
   const [zapTarget, setZapTarget] = useState<BuildingType>('air_defense');
@@ -273,6 +341,132 @@ export function StrategyWikiApp({ state, onOpenArmyDrawer, onClose }: StrategyWi
     });
   }, [state.kingLevel, state.queenLevel, state.wardenLevel, state.championLevel, thLevel]);
 
+  const altarPlans = useMemo(() => {
+    const timeDivisor = altarPotionBoost ? TRAINING_POTION_MULTIPLIER : 1;
+    let totalGold = 0;
+    let totalElixir = 0;
+    let totalDarkElixir = 0;
+    let totalFromTrainSec = 0;
+    let totalToTrainSec = 0;
+
+    const byHero = HERO_ALTAR_ORDER.map((heroId) => {
+      const def = HERO_ALTAR_DEFS[heroId];
+      const range = altarRange[heroId];
+      const plan = getHeroAltarUpgradePlan(heroId, range.from, range.to);
+      const nextStepCost =
+        range.from < HERO_MAX_LEVEL ? getHeroAltarLevelStats(heroId, range.from).upgradeCost : 0;
+
+      if (plan.resource === 'gold') totalGold += plan.totalCost;
+      else if (plan.resource === 'elixir') totalElixir += plan.totalCost;
+      else totalDarkElixir += plan.totalCost;
+
+      const fromTimeSec = Math.max(3, Math.round(plan.fromStats.trainTimeSec / timeDivisor));
+      const toTimeSec = Math.max(3, Math.round(plan.toStats.trainTimeSec / timeDivisor));
+      const savedSec = Math.max(0, fromTimeSec - toTimeSec);
+
+      totalFromTrainSec += fromTimeSec;
+      totalToTrainSec += toTimeSec;
+
+      const abilityFrom =
+        heroId === 'king'
+          ? `${getKingAbilityStats(plan.fromLv).name} (+${getKingAbilityStats(plan.fromLv).heal} HP)`
+          : heroId === 'queen'
+          ? `${getQueenAbilityStats(plan.fromLv).name} (+${getQueenAbilityStats(plan.fromLv).heal} HP)`
+          : heroId === 'warden'
+          ? `${getWardenAbilityStats(plan.fromLv).name} (${getWardenAbilityStats(plan.fromLv).durationSec.toFixed(1)}s)`
+          : `${getChampionAbilityStats(plan.fromLv).name} (${getChampionAbilityStats(plan.fromLv).shieldDamage} zərər)`;
+
+      const abilityTo =
+        heroId === 'king'
+          ? `+${getKingAbilityStats(plan.toLv).heal} HP`
+          : heroId === 'queen'
+          ? `+${getQueenAbilityStats(plan.toLv).heal} HP`
+          : heroId === 'warden'
+          ? `${getWardenAbilityStats(plan.toLv).durationSec.toFixed(1)}s`
+          : `${getChampionAbilityStats(plan.toLv).shieldDamage} zərər`;
+
+      return {
+        heroId,
+        def,
+        plan,
+        nextStepCost,
+        unlocked: thLevel >= def.unlockTH,
+        currentActualLv: currentHeroLevels[heroId],
+        fromTimeSec,
+        toTimeSec,
+        savedSec,
+        abilityFrom,
+        abilityTo,
+      };
+    });
+
+    const totalSavedSec = Math.max(0, totalFromTrainSec - totalToTrainSec);
+    const totalReductionPct =
+      totalFromTrainSec > 0 ? Math.round((totalSavedSec / totalFromTrainSec) * 100) : 0;
+
+    return {
+      byHero,
+      totalGold,
+      totalElixir,
+      totalDarkElixir,
+      totalFromTrainSec,
+      totalToTrainSec,
+      totalSavedSec,
+      totalReductionPct,
+    };
+  }, [
+    altarPotionBoost,
+    altarRange,
+    currentHeroLevels.champion,
+    currentHeroLevels.king,
+    currentHeroLevels.queen,
+    currentHeroLevels.warden,
+    thLevel,
+  ]);
+
+  const applyAltarPreset = (preset: 'next' | 'max' | 'full') => {
+    sound.playTap();
+    setAltarRange({
+      champion: {
+        from: preset === 'full' ? 1 : currentHeroLevels.champion,
+        to:
+          preset === 'next'
+            ? Math.min(HERO_MAX_LEVEL, currentHeroLevels.champion + 1)
+            : HERO_MAX_LEVEL,
+      },
+      king: {
+        from: preset === 'full' ? 1 : currentHeroLevels.king,
+        to:
+          preset === 'next'
+            ? Math.min(HERO_MAX_LEVEL, currentHeroLevels.king + 1)
+            : HERO_MAX_LEVEL,
+      },
+      queen: {
+        from: preset === 'full' ? 1 : currentHeroLevels.queen,
+        to:
+          preset === 'next'
+            ? Math.min(HERO_MAX_LEVEL, currentHeroLevels.queen + 1)
+            : HERO_MAX_LEVEL,
+      },
+      warden: {
+        from: preset === 'full' ? 1 : currentHeroLevels.warden,
+        to:
+          preset === 'next'
+            ? Math.min(HERO_MAX_LEVEL, currentHeroLevels.warden + 1)
+            : HERO_MAX_LEVEL,
+      },
+    });
+  };
+
+  const updateHeroAltarBounds = (heroId: HeroId, nextFrom: number, nextTo: number) => {
+    const clampedFrom = Math.max(1, Math.min(HERO_MAX_LEVEL, nextFrom));
+    const clampedTo = Math.max(clampedFrom, Math.min(HERO_MAX_LEVEL, nextTo));
+    setAltarRange((prev) => ({
+      ...prev,
+      [heroId]: { from: clampedFrom, to: clampedTo },
+    }));
+  };
+
   const showTroops = wikiCategory === 'all' || wikiCategory === 'troops';
   const showHeroes = wikiCategory === 'all' || wikiCategory === 'heroes';
   const showSiege = wikiCategory === 'all' || wikiCategory === 'siege';
@@ -310,7 +504,7 @@ export function StrategyWikiApp({ state, onOpenArmyDrawer, onClose }: StrategyWi
                 sound.playTap();
                 setTab('wiki');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 tab === 'wiki' ? 'bg-sky-400 text-neutral-950' : 'text-neutral-300 hover:text-white'
               }`}
             >
@@ -321,9 +515,22 @@ export function StrategyWikiApp({ state, onOpenArmyDrawer, onClose }: StrategyWi
               type="button"
               onClick={() => {
                 sound.playTap();
+                setTab('altar');
+              }}
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                tab === 'altar' ? 'bg-emerald-400 text-neutral-950' : 'text-neutral-300 hover:text-white'
+              }`}
+            >
+              <Crown className="w-3.5 h-3.5" />
+              <span>Altar</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                sound.playTap();
                 setTab('calc');
               }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 tab === 'calc' ? 'bg-amber-400 text-neutral-950' : 'text-neutral-300 hover:text-white'
               }`}
             >
@@ -403,10 +610,23 @@ export function StrategyWikiApp({ state, onOpenArmyDrawer, onClose }: StrategyWi
           <div className="flex-1 min-h-0 overflow-y-auto thin-scroll p-4 space-y-5">
             {showHeroes && heroItems.some((h) => matches(h.name, h.desc)) && (
               <section className="space-y-2.5">
-                <h2 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
-                  <Crown className="w-4 h-4" />
-                  Qəhrəmanlar (Cari vs Maksimum Səviyyə 8)
-                </h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                    <Crown className="w-4 h-4" />
+                    Qəhrəmanlar (Cari vs Maksimum Səviyyə 8)
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playTap();
+                      setTab('altar');
+                    }}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                  >
+                    <TrendingDown className="w-3.5 h-3.5" />
+                    Altar Xərc &amp; Vaxt Paneli →
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {heroItems
                     .filter((h) => matches(h.name, h.desc))
@@ -733,6 +953,460 @@ export function StrategyWikiApp({ state, onOpenArmyDrawer, onClose }: StrategyWi
                   </div>
                 </section>
               )}
+          </div>
+        </div>
+      ) : tab === 'altar' ? (
+        /* Dedicated Hero Altar Upgrade Panel */
+        <div className="flex-1 min-h-0 overflow-y-auto thin-scroll p-4 space-y-4">
+          {/* Global Altar Summary & Presets */}
+          <section className="rounded-2xl bg-gradient-to-br from-emerald-950/55 via-neutral-900 to-sky-950/55 border border-emerald-400/30 p-4 space-y-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0">
+                  <Crown className="w-5 h-5 text-emerald-300" />
+                </div>
+                <div>
+                  <h2 className="font-display text-sm sm:text-base font-extrabold text-white">
+                    Qəhrəman Altarı Yüksəltmə Paneli
+                  </h2>
+                  <p className="text-[11px] text-neutral-300">
+                    Kral Çempionu, Barbar Kralı, Oxçu Kraliçası və Böyük Mühafiz üçün resurs xərci və təlim müddəti azalması
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => applyAltarPreset('next')}
+                  className="px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/15 text-[11px] font-bold text-neutral-200 cursor-pointer"
+                >
+                  Növbəti (+1 Sv.)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyAltarPreset('max')}
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-[11px] font-bold text-emerald-200 cursor-pointer"
+                >
+                  Cari → Sv.8
+                </button>
+                <button
+                  type="button"
+                  onClick={() => applyAltarPreset('full')}
+                  className="px-2.5 py-1.5 rounded-lg bg-neutral-900 hover:bg-neutral-800 border border-white/15 text-[11px] font-bold text-neutral-200 cursor-pointer"
+                >
+                  Tam (Sv.1 → 8)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playTap();
+                    setAltarPotionBoost((v) => !v);
+                  }}
+                  className={`flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
+                    altarPotionBoost
+                      ? 'bg-sky-500/25 border-sky-400/50 text-sky-200'
+                      : 'bg-neutral-900 border-white/15 text-neutral-400 hover:text-white'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  4× Təlim İksiri
+                </button>
+              </div>
+            </div>
+
+            {/* Resource Totals & Combined Training Time Reduction */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 tabular-nums">
+              <div className="rounded-xl bg-neutral-950/80 border border-amber-400/25 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                  <Coins className="w-3.5 h-3.5 text-amber-300" />
+                  Qızıl Xərci (Kral)
+                </div>
+                <div className="font-display text-base sm:text-lg font-extrabold text-amber-300 mt-0.5">
+                  {formatNumber(altarPlans.totalGold)}
+                </div>
+                <div
+                  className={`text-[10px] font-semibold mt-0.5 ${
+                    state.gold >= altarPlans.totalGold ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {state.gold >= altarPlans.totalGold
+                    ? `Kənddə çatır (${formatNumber(state.gold)})`
+                    : `Eksik: ${formatNumber(altarPlans.totalGold - state.gold)}`}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-neutral-950/80 border border-fuchsia-400/25 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                  <Droplet className="w-3.5 h-3.5 text-fuchsia-300" />
+                  Eliksir Xərci (Mühafiz)
+                </div>
+                <div className="font-display text-base sm:text-lg font-extrabold text-fuchsia-300 mt-0.5">
+                  {formatNumber(altarPlans.totalElixir)}
+                </div>
+                <div
+                  className={`text-[10px] font-semibold mt-0.5 ${
+                    state.elixir >= altarPlans.totalElixir ? 'text-emerald-300' : 'text-rose-300'
+                  }`}
+                >
+                  {state.elixir >= altarPlans.totalElixir
+                    ? `Kənddə çatır (${formatNumber(state.elixir)})`
+                    : `Eksik: ${formatNumber(altarPlans.totalElixir - state.elixir)}`}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-neutral-950/80 border border-purple-400/25 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                  <Flame className="w-3.5 h-3.5 text-purple-300" />
+                  Qara Eliksir (Kraliça + Çempion)
+                </div>
+                <div className="font-display text-base sm:text-lg font-extrabold text-purple-300 mt-0.5">
+                  {formatNumber(altarPlans.totalDarkElixir)}
+                </div>
+                <div
+                  className={`text-[10px] font-semibold mt-0.5 ${
+                    state.darkElixir >= altarPlans.totalDarkElixir
+                      ? 'text-emerald-300'
+                      : 'text-rose-300'
+                  }`}
+                >
+                  {state.darkElixir >= altarPlans.totalDarkElixir
+                    ? `Kənddə çatır (${formatNumber(state.darkElixir)})`
+                    : `Eksik: ${formatNumber(altarPlans.totalDarkElixir - state.darkElixir)}`}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-neutral-950/80 border border-emerald-400/30 p-3">
+                <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
+                  <Clock className="w-3.5 h-3.5 text-emerald-300" />
+                  Ümumi Altar Təlim Azalması
+                </div>
+                <div className="font-display text-base sm:text-lg font-extrabold text-emerald-300 mt-0.5">
+                  -{altarPlans.totalSavedSec}s ({altarPlans.totalReductionPct}%)
+                </div>
+                <div className="text-[10px] text-neutral-300 mt-0.5">
+                  {formatDuration(altarPlans.totalFromTrainSec)} →{' '}
+                  <span className="text-emerald-300 font-bold">
+                    {formatDuration(altarPlans.totalToTrainSec)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Individual Hero Altar Upgrade Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+            {altarPlans.byHero.map((entry) => {
+              const {
+                heroId,
+                def,
+                plan,
+                nextStepCost,
+                unlocked,
+                currentActualLv,
+                fromTimeSec,
+                toTimeSec,
+                savedSec,
+                abilityFrom,
+                abilityTo,
+              } = entry;
+              const resMeta = getHeroResourceMeta(plan.resource);
+              const playerBalance =
+                plan.resource === 'gold'
+                  ? state.gold
+                  : plan.resource === 'elixir'
+                  ? state.elixir
+                  : state.darkElixir;
+              const canAffordPlan = playerBalance >= plan.totalCost;
+              const canAffordNext = nextStepCost > 0 && playerBalance >= nextStepCost;
+              const isExpanded = expandedAltarHero === heroId;
+              const allLevels = [1, 2, 3, 4, 5, 6, 7];
+
+              return (
+                <section
+                  key={heroId}
+                  className={`rounded-2xl bg-gradient-to-br ${def.accentBg} border ${def.accentBorder} p-4 space-y-3.5`}
+                >
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="relative w-14 h-14 rounded-2xl bg-neutral-950/85 border border-white/15 p-1 flex items-center justify-center shrink-0">
+                        <TroopSprite type={heroId} heroLevel={plan.toLv} />
+                        {!unlocked && (
+                          <div className="absolute inset-0 rounded-2xl bg-neutral-950/65 flex items-center justify-center">
+                            <Lock className="w-4 h-4 text-rose-300" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-center flex-wrap gap-1.5">
+                          <h3 className={`font-display text-sm sm:text-base font-extrabold ${def.accentText}`}>
+                            {def.name}
+                          </h3>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-neutral-950/70 border border-white/10 text-neutral-300 tabular-nums">
+                            TH {def.unlockTH}+
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-neutral-300 font-semibold">
+                          {def.altarName} · Cari: <span className="text-white tabular-nums">Sv.{currentActualLv}/8</span>
+                        </div>
+                        <div className="text-[10px] text-neutral-400 mt-0.5">
+                          Hər səviyyə Altar hazırlıq/bərpa müddətini -{def.reductionPerLevelPct}% qısaldır
+                        </div>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold border shrink-0 tabular-nums ${
+                        !unlocked
+                          ? 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+                          : currentActualLv >= HERO_MAX_LEVEL
+                          ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                          : resMeta.badgeClass
+                      }`}
+                    >
+                      {!unlocked
+                        ? `TH ${def.unlockTH} kilidli`
+                        : currentActualLv >= HERO_MAX_LEVEL
+                        ? 'Maksimum'
+                        : resMeta.label}
+                    </span>
+                  </div>
+
+                  {/* From -> To Level Steppers */}
+                  <div className="grid grid-cols-2 gap-2.5 rounded-xl bg-neutral-950/75 border border-white/10 p-2.5 tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] text-neutral-400 font-semibold">Başlanğıc</div>
+                        <div className="text-xs font-extrabold text-white">Sv. {plan.fromLv}</div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={plan.fromLv <= 1}
+                          onClick={() => {
+                            sound.playTap();
+                            updateHeroAltarBounds(heroId, plan.fromLv - 1, plan.toLv);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                          aria-label={`${def.name} başlanğıc səviyyəni azalt`}
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={plan.fromLv >= HERO_MAX_LEVEL}
+                          onClick={() => {
+                            sound.playTap();
+                            updateHeroAltarBounds(heroId, plan.fromLv + 1, plan.toLv);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                          aria-label={`${def.name} başlanğıc səviyyəni artır`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 border-l border-white/10 pl-2.5">
+                      <div>
+                        <div className="text-[10px] text-neutral-400 font-semibold">Hədəf Səviyyə</div>
+                        <div className="text-xs font-extrabold text-emerald-300">Sv. {plan.toLv}</div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={plan.toLv <= plan.fromLv}
+                          onClick={() => {
+                            sound.playTap();
+                            updateHeroAltarBounds(heroId, plan.fromLv, plan.toLv - 1);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-neutral-800 hover:bg-neutral-700 disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                          aria-label={`${def.name} hədəf səviyyəni azalt`}
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={plan.toLv >= HERO_MAX_LEVEL}
+                          onClick={() => {
+                            sound.playTap();
+                            updateHeroAltarBounds(heroId, plan.fromLv, plan.toLv + 1);
+                          }}
+                          className="w-7 h-7 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 disabled:opacity-35 text-emerald-200 flex items-center justify-center cursor-pointer"
+                          aria-label={`${def.name} hədəf səviyyəni artır`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Cost & Training Time Reduction Comparison */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 tabular-nums">
+                    {/* Resource Cost Box */}
+                    <div className="rounded-xl bg-neutral-950/80 border border-white/10 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                        <span>
+                          Plan Xərci ({plan.fromLv} → {plan.toLv})
+                        </span>
+                        <span className={`font-bold ${resMeta.textClass}`}>{resMeta.label}</span>
+                      </div>
+                      <div className={`font-display text-lg font-extrabold ${resMeta.textClass}`}>
+                        {plan.totalCost > 0 ? formatNumber(plan.totalCost) : '0 (Maks.)'}
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] pt-1 border-t border-white/5">
+                        <span className="text-neutral-400">
+                          Növbəti ({plan.fromLv < HERO_MAX_LEVEL ? `${plan.fromLv}→${plan.fromLv + 1}` : 'Maks'}):
+                        </span>
+                        <span className={canAffordNext ? 'text-emerald-300 font-bold' : 'text-neutral-300 font-bold'}>
+                          {nextStepCost > 0 ? `${formatNumber(nextStepCost)} ${resMeta.shortLabel}` : '—'}
+                        </span>
+                      </div>
+                      {plan.totalCost > 0 && (
+                        <div className={`text-[10px] font-semibold ${canAffordPlan ? 'text-emerald-300' : 'text-rose-300'}`}>
+                          {canAffordPlan
+                            ? 'Tam plan üçün resursun çatır'
+                            : `${formatNumber(plan.totalCost - playerBalance)} ${resMeta.shortLabel} çatışmır`}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Training Time Reduction Box */}
+                    <div className="rounded-xl bg-neutral-950/80 border border-emerald-400/20 p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-neutral-400">
+                        <span>Altar Təlim Müddəti</span>
+                        <span className="font-bold text-emerald-300">-{plan.relativeReductionPct}%</span>
+                      </div>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-xs text-neutral-400 line-through">{fromTimeSec}s</span>
+                        <span className="font-display text-lg font-extrabold text-emerald-300">
+                          {toTimeSec}s
+                        </span>
+                        {savedSec > 0 && (
+                          <span className="text-[11px] font-bold text-emerald-200">
+                            (-{savedSec}s qənaət)
+                          </span>
+                        )}
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-neutral-800 overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all"
+                          style={{
+                            width: `${Math.max(15, Math.min(100, Math.round((toTimeSec / def.baseTrainTimeSec) * 100)))}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="text-[10px] text-neutral-400">
+                        Sv.1 baza ({Math.max(3, Math.round(def.baseTrainTimeSec / (altarPotionBoost ? TRAINING_POTION_MULTIPLIER : 1)))}s) ilə müqayisədə{' '}
+                        <span className="text-sky-300 font-bold">-{plan.toStats.reductionPct}%</span> ümumi azalma
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Combat & Ability Gains */}
+                  <div className="grid grid-cols-3 gap-1.5 text-[11px] tabular-nums">
+                    <div className="rounded-lg bg-neutral-950/75 px-2.5 py-1.5">
+                      <div className="text-[10px] text-neutral-400">Can (HP)</div>
+                      <div className="font-bold text-emerald-300">
+                        {plan.toStats.hp}
+                        {plan.hpGain > 0 && <span className="text-[10px] text-emerald-200"> (+{plan.hpGain})</span>}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-neutral-950/75 px-2.5 py-1.5">
+                      <div className="text-[10px] text-neutral-400">Zərər</div>
+                      <div className="font-bold text-amber-300">
+                        {plan.toStats.damage}
+                        {plan.damageGain > 0 && <span className="text-[10px] text-amber-200"> (+{plan.damageGain})</span>}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-neutral-950/75 px-2.5 py-1.5">
+                      <div className="text-[10px] text-neutral-400">Bacarıq</div>
+                      <div className="font-bold text-sky-300 truncate" title={`${abilityFrom} → ${abilityTo}`}>
+                        {abilityTo}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Expandable Level-by-Level Matrix */}
+                  <div className="border-t border-white/10 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sound.playTap();
+                        setExpandedAltarHero(isExpanded ? null : heroId);
+                      }}
+                      className="w-full flex items-center justify-between text-xs font-bold text-neutral-200 hover:text-white py-1 cursor-pointer"
+                    >
+                      <span>Səviyyə üzrə Altar Cədvəli (Sv.1 → 8)</span>
+                      {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </button>
+
+                    {isExpanded && (
+                      <div className="mt-2 rounded-xl overflow-hidden border border-white/10 bg-neutral-950/85">
+                        <div className="grid grid-cols-5 gap-1 px-2.5 py-1.5 text-[10px] font-bold text-neutral-400 bg-neutral-900/90 border-b border-white/10">
+                          <span>Keçid</span>
+                          <span>Xərc</span>
+                          <span>Altar Vaxtı</span>
+                          <span>Azalma</span>
+                          <span className="text-right">HP / Zərər</span>
+                        </div>
+                        <div className="divide-y divide-white/5 tabular-nums text-[11px]">
+                          {allLevels.map((lv) => {
+                            const curr = getHeroAltarLevelStats(heroId, lv);
+                            const next = getHeroAltarLevelStats(heroId, lv + 1);
+                            const timeDivisor = altarPotionBoost ? TRAINING_POTION_MULTIPLIER : 1;
+                            const nextSec = Math.max(3, Math.round(next.trainTimeSec / timeDivisor));
+                            const currSec = Math.max(3, Math.round(curr.trainTimeSec / timeDivisor));
+                            const stepDiff = Math.max(0, currSec - nextSec);
+                            const isDone = lv < currentActualLv;
+                            const isInPlan = lv >= plan.fromLv && lv < plan.toLv;
+                            return (
+                              <div
+                                key={lv}
+                                className={`grid grid-cols-5 gap-1 px-2.5 py-1.5 items-center ${
+                                  isInPlan
+                                    ? 'bg-emerald-500/12 text-white'
+                                    : isDone
+                                    ? 'bg-neutral-900/40 text-neutral-400'
+                                    : 'text-neutral-300'
+                                }`}
+                              >
+                                <span className="font-bold flex items-center gap-1">
+                                  {isDone && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
+                                  Sv.{lv}→{lv + 1}
+                                </span>
+                                <span className={`font-semibold ${resMeta.textClass}`}>
+                                  {formatNumber(curr.upgradeCost)} {resMeta.shortLabel}
+                                </span>
+                                <span className="text-sky-300 font-semibold">{nextSec}s</span>
+                                <span className="text-emerald-300 font-semibold">
+                                  -{stepDiff}s (-{next.reductionPct}%)
+                                </span>
+                                <span className="text-right text-neutral-200">
+                                  {next.hp} / {next.damage}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onOpenArmyDrawer}
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-neutral-950 text-xs font-extrabold cursor-pointer"
+            >
+              <Crown className="w-4 h-4" />
+              Oyunda Qəhrəman Altarını Aç
+            </button>
           </div>
         </div>
       ) : (
